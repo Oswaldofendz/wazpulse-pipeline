@@ -9,7 +9,7 @@ Los carruseles reservan conjuntamente el cupo de todas las imágenes que faltan.
 ## Alternativas comprobadas
 
 - **AI Horde:** respaldo gratuito habilitable, sujeto a disponibilidad de voluntarios y a sus condiciones. La integración excluye criptomonedas y blockchain; no se disimula el tema para eludir esa restricción. Mantiene su límite independiente de dos intentos diarios y una espera acotada. Si no completa la imagen, el trabajo queda pendiente.
-- **Hugging Face Inference Providers:** ofrece a usuarios gratuitos 0,10 USD mensuales de crédito, sujeto a cambios. Requiere una cuenta y token, no configurados aquí. Ese crédito limitado no equivale a generación ilimitada ni a cinco respaldos operativos.
+- **Hugging Face Inference Providers:** la tabla oficial vigente indica que las cuentas gratuitas no reciben crédito mensual; requieren comprar crédito o suscribirse. No se configura como respaldo gratuito. Las referencias antiguas a 0,10 USD mensuales ya no coinciden con esa tabla.
 - **Pollinations, Together y Stability:** existen adaptadores, pero están desactivados en la política gratuita y no tienen claves instaladas. No se anuncian como capacidad gratuita disponible.
 - **Imagen y modelos de imagen de Gemini:** sus API consultadas no ofrecen un nivel gratuito para generación. Las promociones o interfaces web de consumo no constituyen una API gratuita para este bot.
 
