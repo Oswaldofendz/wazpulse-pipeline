@@ -1,0 +1,40 @@
+import test from'node:test';import assert from'node:assert/strict';
+import{setup,NOW}from'./helpers.js';import{validateNarrative,narrativePrompt,alignNarrative,generateNarrative}from'../src/news-narrative.js';import{createNarration,synthesizeNarration}from'../src/news-narration.js';
+import{calibrateSpeech}from'../src/motion-render.js';
+const id='d'.repeat(32),story={title:'Bybit’s completed report will not be public',snippet:'The CTO believes details could help attackers. Preliminary reports date from 2025.'};
+const plan={voice:'aquila',source:{name:'Fixture'},scenes:[{title:'Bybit no publicará su informe',detail:'Bybit tiene listo el informe del ataque, pero no lo publicará.'},{title:'Riesgo de revelar detalles',detail:'Su director técnico cree que revelar más detalles podría ayudar a atacantes.'}]};
+const value=()=>({beats:[{voice:'Bybit tiene listo el informe. No lo publicará.',headline:'El informe seguirá reservado',evidence:plan.scenes[0].detail},{voice:'Su director técnico cree que los detalles podrían ayudar a atacantes.',headline:'El riesgo de revelar detalles',evidence:plan.scenes[1].detail}]});
+const recognized=script=>({results:{channels:[{alternatives:[{words:script.beats.flatMap(b=>b.voice.split(/\s+/)).map((w,i)=>({word:w.replace(/[.!]/g,''),start:.2+i*.35,end:.5+i*.35}))}]}]}});
+function fixture(overrides={}){const s=setup(),count={script:0,speak:0,align:0};s.db.native.prepare("INSERT INTO stories(id,event_key,title,source,source_url,published_at,priority,snippet,state,created_at) VALUES(?,?,?,'Fixture','https://example.test',?,100,?,'approved',?)").run(id,id,story.title,NOW,story.snippet,NOW);const script=validateNarrative(story,plan,value());
+ const voice=createNarration(s.env,{now:()=>NOW,script:async()=>{count.script++;return script;},speak:async()=>{count.speak++;return new Uint8Array([73,68,51,...Array(120).fill(0)]);},transcribe:async()=>{count.align++;return recognized(script);},...overrides});return{...s,voice,count};}
+test('conversational script is grounded in individual source facts and preserves attribution and negation',()=>{
+ const good=validateNarrative(story,plan,value());assert.equal(good.beats.length,2);assert.equal(good.words,19);assert.match(narrativePrompt(story,plan).input.excerpt,/2025/);
+ let bad=value();bad.beats[1].voice='Los detalles ayudarán a todos los próximos atacantes.';assert.throws(()=>validateNarrative(story,plan,bad),/attribution/);
+ bad=value();bad.beats[0].voice='Bybit publicará pronto el informe completo del ataque.';assert.throws(()=>validateNarrative(story,plan,bad),/negation/);
+ bad=value();bad.beats[0].voice='Bybit no publicará su informe de 99 millones.';assert.throws(()=>validateNarrative(story,plan,bad),/number/);
+ bad=value();bad.beats[1].evidence='Esta cita no aparece en ninguna fuente';assert.throws(()=>validateNarrative(story,plan,bad),/evidence/);
+});
+test('subtitles follow measured speech, retain written brand names and never cross a scene boundary',()=>{
+ const script=validateNarrative(story,plan,value()),raw=recognized(script);raw.results.channels[0].alternatives[0].words[0].word='Báibit';const timing=alignNarrative(script,raw);
+ assert.equal(timing.words[0].text,'Bybit');assert.equal(timing.beatStarts[0],0);assert.ok(timing.beatStarts[1]>2);assert.ok(timing.cues.every(c=>c.words.length<=4&&c.words.every(w=>w.beat===c.beat)));
+ raw.results.channels[0].alternatives[0].words[1].start=-1;assert.throws(()=>alignNarrative(script,raw),/time/);
+ const other=recognized(script);other.results.channels[0].alternatives[0].words.forEach(w=>w.word='unrelated');assert.throws(()=>alignNarrative(script,other),/mismatch/);
+});
+test('script, continuous voice and word alignment are saved independently and rendering retries cannot spend more voice quota',async()=>{
+ const s=fixture();assert.equal((await s.voice.next(id,story,plan)).state,'script-ready');assert.equal((await s.voice.next(id,story,plan)).state,'voice-ready');assert.equal((await s.voice.next(id,story,plan)).state,'alignment-ready');
+ const ready=await s.voice.next(id,story,plan);assert.equal(ready.state,'ready');assert.equal(ready.speaker,'aquila');await s.voice.next(id,story,plan);assert.deepEqual(s.count,{script:1,speak:1,align:1});assert.ok(ready.audio);
+});
+test('uncertain voice completion preserves script and never repeats speech synthesis that day',async()=>{
+ let calls=0;const s=fixture({speak:async()=>{calls++;throw Error('response lost');}});await s.voice.next(id,story,plan);assert.equal((await s.voice.next(id,story,plan)).state,'wait');await s.voice.next(id,story,plan);assert.equal(calls,1);const row=await s.voice.material(id);assert.ok(row.script);assert.equal(row.mp3,null);
+});
+test('confirmed invalid scripts can be repaired but the free daily text budget bounds attempts',async()=>{
+ let calls=0;const s=fixture({script:async()=>{calls++;throw Error('script-evidence');}});for(let i=0;i<6;i++)assert.equal((await s.voice.next(id,story,plan)).state,'script-retry');assert.equal((await s.voice.next(id,story,plan)).reason,'script-budget');assert.equal(calls,6);
+});
+test('Spanish voice uses documented model fields and rejects unsupported voice and non-audio responses',async()=>{
+ let input;const env={AI:{run:async(model,args)=>{input={model,args};return new Uint8Array([73,68,51,...Array(120).fill(0)]);}}};assert.ok((await synthesizeNarration(env,'Una explicación breve de la noticia.')).length>100);assert.equal(input.model,'@cf/deepgram/aura-2-es');assert.deepEqual(Object.keys(input.args).sort(),['encoding','speaker','text']);await assert.rejects(synthesizeNarration(env,'Texto','invented'),/input/);
+ await assert.rejects(synthesizeNarration({AI:{run:async()=>({error:'no audio'})}},'Texto suficiente'),/response/);
+});
+test('structured model response accepts either JSON text or an already parsed object',async()=>{for(const response of[value(),JSON.stringify(value())]){const script=await generateNarrative({AI:{run:async()=>({response})}},story,plan);assert.equal(script.beats.length,2);}});
+test('plural conditional remains conditional and evidence IDs resolve to immutable source fragments',async()=>{const v=value();v.beats[1].voice='Revelar más detalles podría ayudar a futuros atacantes.';validateNarrative(story,plan,v);v.beats[1].voice='Los detalles podrían ayudar a los próximos atacantes.';const response={beats:v.beats.map((b,i)=>({voice:b.voice,headline:b.headline,evidenceId:'s'+i+'.detail'}))};assert.equal((await generateNarrative({AI:{run:async()=>({response})}},story,plan)).beats[1].evidence,plan.scenes[1].detail);});
+test('decoder timestamp drift is calibrated against measured speech without clipping the first word',()=>{const samples=new Float32Array(10000);for(let i=600;i<9000;i++)samples[i]=Math.sin(i)*.2;const timing={words:[{text:'Uno',start:1.5,end:2},{text:'dos',start:9,end:9.6}],cues:[{start:1.5,end:9.6,words:[{text:'Uno',start:1.5,end:2}]}],beatStarts:[0,5],speechEnd:9.6};const fixed=calibrateSpeech(samples,1000,timing);assert.ok(fixed.trim<.6);assert.ok(Math.abs(fixed.timing.words[0].start-.1)<.03);assert.ok(fixed.timing.words.at(-1).end<9);assert.equal(fixed.timing.beatStarts[0],0);assert.throws(()=>calibrateSpeech(new Float32Array(2000),1000,timing),/activity/);});
+test('shortening titles preserves the approved report context and a saved script cannot announce a fresh hack',()=>{const v=value();v.beats[0].headline='Bybit hackeado';assert.equal(validateNarrative(story,plan,v).beats[0].headline,plan.scenes[0].title);const historical={...story,title:'Bybit hack postmortem is ready'};v.beats[0].evidence=historical.title;v.beats[0].voice='Bybit ha sido hackeado por unos atacantes desconocidos.';assert.throws(()=>validateNarrative(historical,plan,v),/old-attack/);});

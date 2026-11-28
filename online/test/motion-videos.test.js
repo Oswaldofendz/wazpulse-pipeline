@@ -42,3 +42,12 @@ test('operator recovery after a confirmed missing-file error is bounded and cann
  assert.equal((await s.motion.retry(id)).state,'motion-clips');s.db.native.prepare("UPDATE video_jobs SET state='motion-wait' WHERE story_id=?").run(id);s.db.native.prepare("UPDATE motion_clips SET state='failed',error='404: Not Found' WHERE story_id=? AND position=0").run(id);assert.equal((await s.motion.retry(id)).state,'not-recoverable');
  s.db.native.prepare("UPDATE video_jobs SET state='blocked',delivery='uncertain' WHERE story_id=?").run(id);assert.equal((await s.motion.retry(id)).state,'not-recoverable');
 });
+
+test('narrated revision reuses real footage, caches speech and creates a separate unapproved edition',async()=>{
+ const s=await fixture(),old=await s.motion.enqueue(parent);s.db.native.prepare("UPDATE video_jobs SET state='review' WHERE story_id=?").run(old.id);s.env.VIDEO_NARRATION_ENABLED='true';let renders=0,narratedCalls=0;
+ const motion=createMotionVideos(s.env,{fetcher:s.fetcher,now:()=>s.st.now,narration:{next:async()=>{narratedCalls++;return{state:'ready',audio:'cached-speech',script:{},timing:{}};}},render:async(env,plan,clips,spoken)=>{renders++;assert.equal(plan.voice,'aquila');assert.equal(clips.length,3);assert.equal(spoken.audio,'cached-speech');return{bytes:MP4,duration:12,width:1080,height:1920,fps:30,originalFrames:192,audioCodec:'aac'};}});
+ const revision=await motion.narratedEdition(old.id);assert.notEqual(revision.id,old.id);assert.equal((await motion.narratedEdition(old.id)).id,revision.id);
+ assert.equal((await motion.importClip(old.id,0,MP4)).state,'invalid-import');for(let i=0;i<3;i++)await motion.importClip(revision.id,i,MP4);
+ assert.equal((await motion.importClip(revision.id,0,MP4)).state,'invalid-import');assert.equal((await motion.step()).state,'motion-narration-ready');s.st.now+=60000;assert.equal((await motion.step()).state,'motion-rendered');
+ const row=s.db.native.prepare('SELECT approved_at,state FROM video_jobs WHERE story_id=?').get(revision.id);assert.equal(row.approved_at,null);assert.equal(row.state,'ready');assert.equal(s.st.submits,0);assert.equal(renders,1);assert.equal(narratedCalls,2);assert.equal(JSON.parse(s.db.native.prepare('SELECT plan FROM video_jobs WHERE story_id=?').get(old.id).plan).voice,null);
+});

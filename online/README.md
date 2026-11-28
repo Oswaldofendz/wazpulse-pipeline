@@ -1,6 +1,6 @@
 # WaCapital online
 
-**28/11/2026:** [respaldos reales de IA](docs/image-fallbacks.md) y [vídeos con movimiento generado](docs/news-videos.md). Cada lámina recibe una imagen propia. El botón «Crear vídeo de esta noticia» genera planos con Wan 2.2, movimiento de personas y objetos, textos breves y logo; entrega un MP4 vertical sin narración para revisión humana. El montaje narrado de fotografías deja de ser el formato predeterminado. Las descripciones posteriores conservan el historial del proyecto.
+**28/11/2026:** [respaldos reales de IA](docs/image-fallbacks.md) y [vídeos con movimiento generado](docs/news-videos.md). Cada lámina recibe una imagen propia. El botón «Crear vídeo de esta noticia» genera planos con Wan 2.2, movimiento de personas y objetos, guion breve, narración continua en español, subtítulos sincronizados y logo; entrega un MP4 vertical para revisión humana. El montaje narrado de fotografías está retirado del formato predeterminado. Las descripciones posteriores conservan el historial del proyecto.
 
 **Última hora, 05/11/2026:** [vigilancia directa, fuentes rápidas y gráficos sin IA](../docs/ULTIMA-HORA-2026-11-05.md).
 Precios cada minuto y seis RSS directos cada dos minutos, independientes de la
