@@ -1,31 +1,41 @@
 # Imágenes y capacidad gratuita
 
-Actualizado: 28 de noviembre de 2026. Política activa: free-only; coste adicional autorizado de imágenes: 0 €.
+Actualizado: 28 de noviembre de 2026. Política activa: free-only; coste adicional autorizado: 0 €.
 
-Cloudflare es el generador principal. El límite anterior de tres intentos diarios era un límite interno de WaCapital, no el cupo completo de Cloudflare. Se amplía a 30 intentos compartidos entre portadas y escenas. Cada imagen Flux.1 Schnell a cuatro pasos consume aproximadamente 57,6 neuronas: 30 imágenes equivalen a unas 1.728 neuronas frente a las 10.000 diarias gratuitas publicadas. Otros usos de IA también consumen neuronas; se conserva la política gratuita y el circuito que detiene llamadas ante una respuesta de cuota. No se activa un plan de pago.
+La cadena automática es Cloudflare → Hugging Face ZeroGPU → AI Horde cuando el contenido cumple sus condiciones. Cada solicitud incluye el titular, el extracto y el detalle de la lámina. Todas las imágenes deben estar listas antes de entregar el carrusel; no se rellena con iconos o plantillas. Los resultados válidos se guardan para no regenerarlos al renderizar o recuperar una entrega.
 
-Los carruseles reservan conjuntamente el cupo de todas las imágenes que faltan. Los intentos fallidos también cuentan. Se almacenan los resultados válidos para no repetir generaciones al renderizar cada lámina o preparar el mismo plan para otra plataforma. Tras un fallo o falta de cupo, el borrador queda pendiente: el respaldo de dibujos está retirado incluso si una configuración antigua conserva EDITORIAL_FALLBACK_ENABLED=true.
+Cloudflare tiene un máximo interno de 30 intentos diarios compartidos entre portadas y escenas. Flux.1 Schnell a cuatro pasos consume aproximadamente 57,6 neuronas por imagen: 30 equivalen a unas 1.728 de las 10.000 gratuitas publicadas. Otros usos consumen neuronas; el circuito detiene llamadas si se recibe una respuesta de cuota. Los carruseles reservan conjuntamente los intentos que faltan.
 
-## Alternativas comprobadas
+## Respaldo de Hugging Face
 
-- **AI Horde:** respaldo gratuito habilitable, sujeto a disponibilidad de voluntarios y a sus condiciones. La integración excluye criptomonedas y blockchain; no se disimula el tema para eludir esa restricción. Mantiene su límite independiente de dos intentos diarios y una espera acotada. Si no completa la imagen, el trabajo queda pendiente.
-- **Hugging Face Inference Providers:** la tabla oficial vigente indica que las cuentas gratuitas no reciben crédito mensual; requieren comprar crédito o suscribirse. No se configura como respaldo gratuito. Las referencias antiguas a 0,10 USD mensuales ya no coinciden con esa tabla.
-- **Pollinations, Together y Stability:** existen adaptadores, pero están desactivados en la política gratuita y no tienen claves instaladas. No se anuncian como capacidad gratuita disponible.
-- **Imagen y modelos de imagen de Gemini:** sus API consultadas no ofrecen un nivel gratuito para generación. Las promociones o interfaces web de consumo no constituyen una API gratuita para este bot.
+ZeroGPU es distinto de la API de pago Inference Providers. Usa las API públicas de Spaces con un máximo interno de 12 intentos diarios de imagen. Z-Image-Turbo es la primera opción por su menor reserva de GPU; Flux.1 Schnell es el modelo alternativo. Ambos comparten la cuota de la cuenta y no se presentan como proveedores independientes.
 
-No se incorporan claves públicas compartidas, pruebas de pago, navegación automatizada por generadores web ni servicios sin condiciones verificadas. Para usar una alternativa autenticada hay que disponer primero de su cuenta, condiciones y crédito gratuito vigente.
+ZeroGPU publica dos minutos de GPU diarios para visitantes y cinco para cuentas gratuitas, renovados 24 horas después del primer uso. Los vídeos también consumen ese presupuesto. No garantiza disponibilidad continua ni un número fijo de imágenes. La tabla actual de Inference Providers no incluye crédito mensual para cuentas gratuitas; no se configura ese servicio.
 
-## Operación
+La clave se verifica antes de usarla. Solo se permiten cuentas personales no PRO para evitar consumo adicional de pago. Se transmite exclusivamente a los hosts fijos del servicio y a whoami-v2; se guarda como secreto de Cloudflare y en almacenamiento cifrado de Windows. No se registra la clave, el correo ni la identidad en la base de datos.
 
-GET /admin/image-providers informa de integraciones, límites y configuración sin exponer claves. El máximo de 30 corresponde solo al proveedor principal; los adaptadores autenticados mantienen sus límites independientes y el bloqueo free-only.
+Se comprobó en producción un carrusel completo de tres imágenes de una noticia cripto mediante Z-Image-Turbo, sin generaciones de Cloudflare. Las tres quedaron listas y Telegram confirmó su entrega para revisión humana. La aprobación final y la publicación siguen separadas.
 
-Las peticiones se registran antes del envío. Las respuestas perdidas no se reenvían automáticamente al mismo proveedor ese día. Cloudflare vuelve a comprobarse en el siguiente día UTC para imágenes pendientes. Telegram conserva su protección contra entregas duplicadas y la aprobación final sigue siendo humana.
+La API devuelve un identificador y una pista de réplica. Esa pista en la URL no garantiza afinidad desde Cloudflare: se observó un cambio de servidor al leer una referencia de vídeo. HF_PERSISTENT_CONNECTION_ENABLED activa una conexión TLS verificada con HTTP keep-alive para iniciar, consultar y descargar una generación, sin consumir tiempo del navegador. La autenticación de Spaces sigue x-hf-authorization como el cliente oficial de Gradio; la comprobación de identidad en el Hub utiliza Authorization. Las sesiones y archivos de una réplica incorrecta se recuperan con lecturas acotadas, sin iniciar otra generación. Una respuesta de inicio perdida no se reenvía al mismo modelo ese día. Los circuitos distinguen cuenta y visitante para no heredar una cuota anónima agotada al conectar la cuenta.
+
+## Otros adaptadores
+
+- AI Horde tiene un límite independiente de 12 intentos diarios y depende de voluntarios. Sus condiciones excluyen criptomonedas y blockchain; la integración respeta esa restricción. Para noticias cripto, Hugging Face es el respaldo elegible.
+- Pollinations, Together y Stability tienen adaptadores, pero permanecen desactivados con free-only. No se instalaron claves ni se compró crédito. No se anuncian como tres generadores gratuitos disponibles.
+- Los dibujos están retirados incluso si una configuración antigua conserva EDITORIAL_FALLBACK_ENABLED=true.
+
+No se usan claves compartidas, pruebas que exijan pago ni automatización de interfaces de consumo para eludir límites. Los intentos fallidos cuentan. Si todos los servicios elegibles agotan su cuota, el bot conserva lo preparado y reanuda las generaciones al renovarse; no inventa una imagen completada.
+
+GET /admin/image-providers informa de modelos, límites y configuración sin claves. POST /admin/hf-account devuelve solo el estado de uso gratuito. Ambos requieren autenticación. Las entregas inciertas de Telegram siguen protegidas contra duplicados.
 
 Fuentes primarias:
 
-- [Cloudflare: asignación gratuita y precios](https://developers.cloudflare.com/workers-ai/platform/pricing/).
-- [Cloudflare: Flux.1 Schnell y parámetros](https://developers.cloudflare.com/workers-ai/models/flux-1-schnell/).
+- [Cloudflare: asignación gratuita](https://developers.cloudflare.com/workers-ai/platform/pricing/).
+- [Cloudflare: Flux.1 Schnell](https://developers.cloudflare.com/workers-ai/models/flux-1-schnell/).
+- [ZeroGPU y cuotas](https://huggingface.co/docs/hub/en/spaces-zerogpu).
+- [Spaces como API](https://huggingface.co/docs/hub/en/spaces-api-endpoints).
+- [Cliente oficial de Gradio](https://github.com/gradio-app/gradio/blob/main/client/python/gradio_client/client.py).
+- [Z-Image-Turbo y licencia Apache 2.0](https://huggingface.co/Tongyi-MAI/Z-Image-Turbo).
+- [API pública de Flux Schnell](https://huggingface.co/spaces/black-forest-labs/FLUX.1-schnell/blob/main/app.py).
 - [AI Horde: condiciones](https://aihorde.net/terms/).
-- [Hugging Face: créditos de Inference Providers](https://huggingface.co/docs/inference-providers/pricing).
-- [Pollinations: API vigente](https://gen.pollinations.ai/docs).
-- [Google: precios de las API de imagen](https://ai.google.dev/gemini-api/docs/pricing/).
+- [Inference Providers: precios](https://huggingface.co/docs/inference-providers/pricing).

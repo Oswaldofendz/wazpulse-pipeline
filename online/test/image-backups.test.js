@@ -35,9 +35,9 @@ test('a price-news story stays pending when free generators are unavailable, nev
   assert.doesNotMatch(html,/Ilustración editorial de Bitcoin/);
 });
 
-test('five AI provider integrations are reported honestly and missing keys or disabled remote spending never cause requests',async()=>{
+test('AI provider integrations are reported honestly and missing keys or disabled spending never cause requests',async()=>{
   const s=fixture({IMAGE_REMOTE_BACKUPS_ENABLED:'true',POLLINATIONS_API_KEY:'fixture-only',TOGETHER_API_KEY:'fixture-only',STABILITY_API_KEY:'fixture-only'});let calls=0;
-  const list=imageProvidersStatus(s.env);assert.equal(list.filter(p=>p.id!=='editorial-local').length,5);assert.ok(list.filter(p=>p.requiresCredentials).every(p=>p.configured&&!p.enabled));
+  const list=imageProvidersStatus(s.env);assert.equal(list.filter(p=>p.id!=='editorial-local').length,6);assert.ok(list.filter(p=>p.requiresCredentials).every(p=>p.configured&&!p.enabled));
   const result=await createImages(s.env,{now:()=>NOW,fetcher:async()=>{calls++;throw Error('no paid calls');}}).next(s.story.id,s.brief);
   assert.equal(result.state,'daily-limit');assert.equal(calls,0);assert.equal(s.db.native.prepare('SELECT COUNT(*) AS n FROM image_provider_budget').get().n,0);
   assert.equal(list.find(p=>p.id==='editorial-local').enabled,false);

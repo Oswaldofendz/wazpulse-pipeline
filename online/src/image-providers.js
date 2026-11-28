@@ -4,6 +4,8 @@ import {trump} from './portraits.js';
 import {CHART_PIXEL} from './market-graph.js';
 import {backupImage,configuredImageBackups,imageLimit} from './image-backups.js';
 import {Buffer} from 'node:buffer';
+import {submitHfImage,pollHfImage,hfAccount,HF_SPACE,HF_ZSPACE} from './hf-images.js';
+import {withHfConnection} from './hf-connection.js';
 
 const HORDE = 'https://aihorde.net/api/v2';
 const headers = {'Content-Type': 'application/json', apikey: '0000000000', 'Client-Agent': 'WaCapital:1.0:https://github.com/Oswaldofendz/wazpulse-pipeline'};
@@ -19,13 +21,14 @@ export const hordeEligible = brief => !/\b(?:bitcoin|btc|ethereum|eth|crypto\w*|
 
 // Every submission is claimed before contacting a provider. An uncertain call
 // never repeats that provider; another eligible generator can finish it.
-export function createImages(env, {fetcher = fetch, now = Date.now, generate,cache='story'} = {}) {
+export function createImages(env, {fetcher = fetch, now = Date.now, generate,cache='story',connection=env.HF_PERSISTENT_CONNECTION_ENABLED==='true'?withHfConnection:null} = {}) {
   const database = store(env.DB);
   // Both caches share provider budgets and failure claims. The internal cache
   // selector is fixed, never an SQL identifier supplied by a request.
   const query=sql=>cache==='carousel'?sql.replace(/\bchannel_images\b/g,'carousel_images').replace(/\bstory_id\b/g,'image_id'):sql;
   const db={...database,first:(sql,...args)=>database.first(query(sql),...args),run:(sql,...args)=>database.run(query(sql),...args)};
   async function ready(id,brief,image,provider,instant){
+    if(!validImage(image)||cache==='carousel'&&image.length>1700000)throw new ServiceError('invalid-image');
     await db.run("UPDATE channel_images SET state='ready',manifest=?,image=?,provider=?,error=NULL,updated_at=? WHERE story_id=?",JSON.stringify(brief),image,provider,instant,id);
     return {state:'ready',image,brief,provider};
   }
@@ -93,6 +96,20 @@ export function createImages(env, {fetcher = fetch, now = Date.now, generate,cac
       await db.run("UPDATE channel_images SET state='fallback',error='submission-uncertain',updated_at=? WHERE story_id=?",instant,id);row={...row,state:'fallback'};
     }
     const saved = JSON.parse(row.manifest);
+    if(row.state==='waiting-hf'){
+      if(instant-row.updated_at>180000){await db.run("UPDATE channel_images SET state='fallback',error='hf-timeout',updated_at=? WHERE story_id=?",instant,id);return {state:'pending'};}
+      try{
+        const account=await hfAccount(env,fetcher,instant),token=account.usable?env.HF_SPACES_TOKEN:undefined;
+        const result=await pollHfImage(row.request_id,fetcher,token);
+        if(result.state==='ready')return await ready(id,saved,result.image,'hf-spaces',instant);
+        if(result.state==='failed'){
+          if(result.quota)await db.set('hf_space_circuit:'+account.identity,{until:instant+86400000,reason:'quota'});
+          else await db.set('hf_space_circuit:'+account.identity+':'+(row.request_id.startsWith('z|')?'z-image-turbo':'flux'),{until:instant+300000,reason:'model-unavailable'});
+          await db.run("UPDATE channel_images SET state='fallback',error=?,updated_at=? WHERE story_id=?",'hf-unavailable:'+result.reason,instant,id);
+        }
+      }catch{await db.run("UPDATE channel_images SET state='fallback',error='hf-unavailable',updated_at=? WHERE story_id=?",instant,id);}
+      return {state:'pending',provider:'hf-spaces'};
+    }
     if(row.state==='new') {
       await db.run('INSERT OR IGNORE INTO visual_budget(day,used) VALUES(?,0)',day);
       const exhausted=await db.first('SELECT value FROM runtime WHERE key=?','cloudflare_exhausted:'+day);
@@ -120,9 +137,32 @@ export function createImages(env, {fetcher = fetch, now = Date.now, generate,cac
     }
     if(row.state==='fallback') {
       const alternative=await external(id,saved,day,instant);if(alternative)return alternative;
+      if(env.HF_SPACES_ENABLED==='true')for(const model of env.HF_SPACES_MODEL==='z-image-turbo'?['z-image-turbo','flux']:['flux','z-image-turbo']){
+        const account=await hfAccount(env,fetcher,instant),token=account.usable?env.HF_SPACES_TOKEN:undefined;
+        const circuits=await db.all('SELECT value FROM runtime WHERE key IN (?,?)','hf_space_circuit:'+account.identity,'hf_space_circuit:'+account.identity+':'+model);
+        const claim='image_attempt:'+id+':hf-spaces:'+model+':'+day+':'+account.identity;
+        if(!circuits.some(circuit=>JSON.parse(circuit.value).until>instant)&&(await db.run('INSERT OR IGNORE INTO runtime(key,value) VALUES(?,?)',claim,JSON.stringify({state:'claimed',at:instant}))).meta?.changes){
+          await db.run("INSERT OR IGNORE INTO image_provider_budget(day,provider,used) VALUES(?,'hf-spaces',0)",day);
+          const reserved=await db.first("UPDATE image_provider_budget SET used=used+1 WHERE day=? AND provider='hf-spaces' AND used<? RETURNING used",day,imageLimit(env.DAILY_HF_SPACES_LIMIT,12));
+          if(reserved){
+            await db.run("UPDATE channel_images SET state='calling',provider='hf-spaces',updated_at=? WHERE story_id=?",instant,id);
+            try{
+              let immediate;
+              const begin=async apiFetch=>{const eventId=await submitHfImage(saved,apiFetch,model,token);await db.run("UPDATE channel_images SET state='waiting-hf',request_id=?,error=NULL,updated_at=? WHERE story_id=?",eventId,instant,id);if(connection)immediate=await pollHfImage(eventId,apiFetch,token);};
+              if(connection)await connection(env,begin,model==='z-image-turbo'?HF_ZSPACE:HF_SPACE);else await begin(fetcher);
+              if(immediate?.state==='ready')return await ready(id,saved,immediate.image,'hf-spaces',instant);
+              return {state:'pending',provider:'hf-spaces'};
+            }catch(error){
+              await db.set(claim,{state:'uncertain',at:instant});
+              if([401,403,429,503].includes(error?.status))await db.set(error.status===429?'hf_space_circuit:'+account.identity:'hf_space_circuit:'+account.identity+':'+model,{until:instant+(error.status===429?86400000:300000),reason:'unavailable'});
+              await db.run("UPDATE channel_images SET state='fallback',error=?,updated_at=? WHERE story_id=?",'hf-submission-unconfirmed:'+Number(error.status||0),instant,id);
+            }
+          }
+        }
+      }
       if(env.HORDE_ENABLED!=='true')return local(id,saved,'ai-providers-unavailable',instant);
       if(!hordeEligible(saved))return local(id,saved,'horde-subject-restricted',instant);
-      const cap=/^[0-3]$/.test(String(env.DAILY_HORDE_LIMIT))?Number(env.DAILY_HORDE_LIMIT):2;
+      const cap=imageLimit(env.DAILY_HORDE_LIMIT,2);
       await db.run("INSERT OR IGNORE INTO image_provider_budget(day,provider,used) VALUES(?,'horde',0)",day);
       if(!(await db.run('INSERT OR IGNORE INTO runtime(key,value) VALUES(?,?)','image_attempt:'+id+':horde',JSON.stringify({state:'calling',at:instant}))).meta?.changes)return local(id,saved,'horde-submission-uncertain',instant);
       if(!await db.first("UPDATE image_provider_budget SET used=used+1 WHERE day=? AND provider='horde' AND used<? RETURNING used",day,cap))return local(id,saved,'ai-daily-cap',instant);

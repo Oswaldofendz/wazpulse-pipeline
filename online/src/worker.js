@@ -14,6 +14,11 @@ import {createFast} from './fast.js';
 import {socialRevisions} from './social-revision.js';
 import {imageProvidersStatus} from './image-backups.js';
 import {Buffer} from 'node:buffer';
+import {createVideos} from './videos.js';
+import {createMotionVideos} from './motion-videos.js';
+import {uploadMotionReference} from './hf-motion.js';
+import {withHfConnection} from './hf-connection.js';
+import {hfAccount} from './hf-images.js';
 
 const json = (data, status = 200) => Response.json(data, {status, headers: {'Cache-Control': 'no-store'}});
 const active = env => env.PIPELINE_ENABLED === 'true';
@@ -35,7 +40,7 @@ export default {
     if(['/tiktok/connect','/tiktok/connect.js','/tiktok/start','/tiktok/callback'].includes(path))return tiktokAuthRequest(request,env);
     if(path==='/auditoria'||path==='/auditoria/app.js')return auditRequest(request);
     if (path === '/health' && request.method === 'GET') {
-      return json({service: 'wacapital-online', version: '0.12.1', enabled: active(env), databaseBound: Boolean(env.DB), mediaEnabled: env.MEDIA_ENABLED === 'true'});
+      return json({service: 'wacapital-online', version: '0.15.0', enabled: active(env), databaseBound: Boolean(env.DB), mediaEnabled: env.MEDIA_ENABLED === 'true',videoEnabled:env.VIDEO_ENABLED==='true',videoMode:'generative-motion',narration:false});
     }
     if (path === '/telegram/webhook' && request.method === 'POST') {
       if (!await secretMatches(request.headers.get('X-Telegram-Bot-Api-Secret-Token'), env.TELEGRAM_WEBHOOK_SECRET)) return json({error: 'Unauthorized'}, 401);
@@ -58,27 +63,56 @@ export default {
       if (!env.DB) return json({error: 'Database not configured'}, 503);
       try {
         const pipeline = createPipeline(env);
+        if(path==='/admin/hf-account'&&request.method==='POST')return json(await hfAccount(env));
+        const motionProbe=path.match(/^\/admin\/motion-reference\/([a-f0-9]{32})$/);
+        if(motionProbe&&request.method==='POST'){
+          const frame=await store(env.DB).first("SELECT c.image FROM carousel_images c JOIN stories s ON s.id=c.parent_id WHERE c.parent_id=? AND s.state='approved' AND c.position=0 AND c.state='ready' ORDER BY c.updated_at DESC LIMIT 1",motionProbe[1]);
+          if(!frame?.image)return json({error:'Approved reference required'},409);
+          const account=await hfAccount(env),input=await request.json().catch(()=>({}));const token=account.usable?env.HF_SPACES_TOKEN:undefined;
+          return json(await (input.connection==='browser'?withHfConnection(env,fetcher=>uploadMotionReference(frame.image,{fetcher,token})):uploadMotionReference(frame.image,{token})));
+        }
+        if(path==='/admin/video-step'&&request.method==='POST'){const motion=await createMotionVideos(env).step();return json(['idle','disabled'].includes(motion.state)?await createVideos(env).step():motion);}
+        const motionClip=path.match(/^\/admin\/video\/([a-f0-9]{32})\/clip\/([0-2])$/);
+        if(motionClip&&request.method==='GET'){const bytes=await createMotionVideos(env).clip(motionClip[1],Number(motionClip[2]));return bytes?new Response(bytes,{headers:{'Content-Type':'video/mp4','Cache-Control':'private, no-store'}}):json({error:'Clip not found'},404);}
+        const videoPath=path.match(/^\/admin\/video\/([a-f0-9]{32})(?:\/(enqueue|file|retry|compact))?$/);
+        if(videoPath){
+          const [,id,action]=videoPath,video=createVideos(env);
+          if(action==='enqueue'&&request.method==='POST')return json(await createMotionVideos(env).enqueue(id));
+          if(action==='compact'&&request.method==='POST')return json(await createMotionVideos(env).compact(id));
+          if(action==='retry'&&request.method==='POST'){const motion=await createMotionVideos(env).retry(id);return json(motion.state==='not-recoverable'?await video.retry(id):motion);}
+          if(action==='file'&&request.method==='GET'){const bytes=await video.file(id);return bytes?new Response(bytes,{headers:{'Content-Type':'video/mp4','Cache-Control':'private, no-store'}}):json({error:'Not ready'},404);}
+          if(!action&&request.method==='GET')return json(await video.status(id));
+        }
+        if(path==='/admin/video-capabilities'&&request.method==='POST'){
+          const {launch}=await import('@cloudflare/playwright');
+          const browser=await launch(env.BROWSER,{keep_alive:10000});
+          try{const page=await browser.newPage();return json(await page.evaluate(()=>({h264:MediaRecorder.isTypeSupported('video/mp4;codecs=avc1.42001E'),mp4Audio:MediaRecorder.isTypeSupported('video/mp4;codecs=avc1.42001E,mp4a.40.2'),webm:MediaRecorder.isTypeSupported('video/webm;codecs=vp9,opus')})));}
+          finally{await browser.close();}
+        }
         const carousel=path.match(/^\/admin\/carousel\/([a-f0-9]{32})\/(tiktok|instagram)(?:\/([0-4]))?$/);
         if(carousel&&request.method==='GET'){
           const [,id,platform,position]=carousel,db=store(env.DB);
           const saved=await db.first('SELECT value FROM runtime WHERE key=?','channel_social_kit:'+id+':'+platform);
           const kit=saved?JSON.parse(saved.value):null;
-          if(!kit?.visualPlan?.id)return json({error:'Generated carousel not ready'},404);
-          const rows=await db.all('SELECT position,state,provider,error,manifest,image FROM carousel_images WHERE parent_id=? AND plan_id=? ORDER BY position',id,kit.visualPlan.id);
+          const latest=kit?.visualPlan?.id?null:await db.first('SELECT plan_id FROM carousel_images WHERE parent_id=? ORDER BY updated_at DESC LIMIT 1',id);
+          const plan=kit?.visualPlan||latest&&{id:latest.plan_id,style:'ai',state:'preparing'};
+          if(!plan?.id)return json({error:'Generated carousel not ready'},404);
+          const rows=await db.all('SELECT position,state,provider,request_id,error,manifest,image FROM carousel_images WHERE parent_id=? AND plan_id=? ORDER BY position',id,plan.id);
           if(position!==undefined){
             const image=rows.find(row=>row.position===Number(position))?.image;
             if(!image)return json({error:'Image unavailable'},404);
             return new Response(Buffer.from(image,'base64'),{headers:{'Content-Type':image.startsWith('iVBOR')?'image/png':image.startsWith('UklG')?'image/webp':'image/jpeg','Cache-Control':'private, no-store'}});
           }
-          return json({plan:kit.visualPlan,frames:rows.map(({image,manifest,...row})=>({...row,prompt:JSON.parse(manifest).prompt}))});
+          return json({plan,frames:rows.map(({image,manifest,...row})=>({...row,prompt:JSON.parse(manifest).prompt}))});
         }
         if(path==='/admin/image-providers'&&request.method==='GET')return json({costPolicy:env.IMAGE_COST_POLICY==='allow-paid'?'allow-paid':'free-only',providers:imageProvidersStatus(env),budget:await store(env.DB).all('SELECT * FROM image_provider_budget ORDER BY day DESC LIMIT 20')});
         const imageRecovery=path.match(/^\/admin\/image-recovery\/([a-f0-9]{32})$/);
         if(imageRecovery&&request.method==='POST')return json(await createChannels(env).resumeImage(imageRecovery[1]));
-        const channelPath=path.match(/^\/admin\/channel\/([a-f0-9]{32})\/(x|tiktok|instagram)(?:\/(notice|draft|review))?$/);
+        const channelPath=path.match(/^\/admin\/channel\/([a-f0-9]{32})\/(x|tiktok|instagram)(?:\/(notice|draft|review|cancel))?$/);
         if(channelPath) {
           const [,id,platform,action]=channelPath;
           const db=store(env.DB);
+          if(request.method==='POST'&&action==='cancel'){const job=await db.first('SELECT draft_message FROM channel_jobs WHERE story_id=? AND platform=?',id,platform);return json({cancelled:job?await createChannels(env).action('cancel'+({x:'x',tiktok:'t',instagram:'i'}[platform]),id,job.draft_message):false});}
           if(request.method==='POST'&&action==='notice')return json({updated:await createChannels(env).recoveryNotice(id,platform)});
           if(request.method==='POST'&&action==='draft')return json(await createChannels(env).refreshDraft(id,platform));
           if(request.method==='POST'&&action==='review')return json(await createChannels(env).refreshReview(id,platform));
@@ -215,7 +249,8 @@ export default {
           if(minute%2===1){await pipeline.tick({collect:minute%10===3,inbox:false});return;}
           if(env.MEDIA_ENABLED==='true') {
             const result=await createChannels(env).step();
-            if(result.state==='idle')await createMedia(env).step();
+            const motion=await createMotionVideos(env).step(),video=await createVideos(env).step();
+            if([result,motion,video].every(item=>['idle','disabled'].includes(item.state)))await createMedia(env).step();
           }
         })());
         return;
@@ -224,7 +259,8 @@ export default {
       else if (env.FAST_ENABLED!=='true'&&minute % 10 === 3) ctx.waitUntil(createPipeline(env).tick());
       else if (env.MEDIA_ENABLED === 'true') ctx.waitUntil((async()=>{
         const result=await createChannels(env).step();
-        if(result.state==='idle')await createMedia(env).step();
+        const motion=await createMotionVideos(env).step(),video=await createVideos(env).step();
+        if([result,motion,video].every(item=>['idle','disabled'].includes(item.state)))await createMedia(env).step();
       })());
     }
   }

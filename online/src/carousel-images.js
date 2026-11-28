@@ -34,7 +34,7 @@ export function createCarouselImages(env,{fetcher=fetch,now=Date.now,generate}={
     }
     const fresh=rows.filter(row=>row.state==='new');
     if(fresh.length){
-      const cap=imageLimit(env.DAILY_VISUAL_LIMIT,3,30);
+      const cap=kit.imageProvider==='hf-spaces'?0:imageLimit(env.DAILY_VISUAL_LIMIT,3,30);
       const reserved=cap>=fresh.length&&await db.first("INSERT INTO visual_budget(day,used) SELECT ?,? WHERE NOT EXISTS(SELECT 1 FROM runtime WHERE key=?) ON CONFLICT(day) DO UPDATE SET used=used+excluded.used WHERE visual_budget.used+excluded.used<=? RETURNING used",day,fresh.length,'cloudflare_exhausted:'+day,cap);
       if(reserved){
         await env.DB.batch(fresh.map(row=>env.DB.prepare("UPDATE carousel_images SET state='calling',provider='cloudflare',updated_at=? WHERE image_id=? AND state='new'").bind(instant,row.image_id)));
@@ -62,7 +62,7 @@ export function createCarouselImages(env,{fetcher=fetch,now=Date.now,generate}={
     const missing=rows.find(row=>row.state!=='ready'||!row.image);
     if(missing){
       const result=await backup.next(missing.image_id,briefs[missing.position]);
-      return {...result,state:result.state==='ready'?'preparing-images':result.state,planId};
+      return {state:result.state==='ready'?'preparing-images':result.state,provider:result.provider,reason:result.reason,waitSeconds:result.waitSeconds,planId};
     }
     return {state:'ready',image:rows[0].image,provider:'carousel-ai',brief:briefs[0],frames:rows.map(row=>row.image),plan:{version:SCENE_VERSION,id:planId,style:'ai',scenes:scenes.map(({index,intent,actor})=>({index,intent,actor}))}};
   }

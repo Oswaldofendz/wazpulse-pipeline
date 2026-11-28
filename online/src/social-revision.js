@@ -23,10 +23,12 @@ export function socialRevisions(env,{fetcher=fetch,now=Date.now}={}) {
     if(!parent)return {error:'Original approval required',status:409};
     const e={...JSON.parse(parent.editorial),headline:input.title,socialVersion:2,socialTitle:input.title,socialSlides:input.slides,socialCaption:input.caption};
     const image=automatic?CHART_PIXEL:input.image;
-    const id=(await digest(parentId+'|news-v4|'+SCENE_VERSION+'|'+platform+'|'+automatic+'|'+JSON.stringify(e)+'|'+await digest(image))).slice(0,32);
+    if(input.imageProvider!==undefined&&input.imageProvider!=='hf-spaces')return {error:'Invalid provider',status:400};
+    const id=(await digest(parentId+'|news-v4r2|'+SCENE_VERSION+'|'+platform+'|'+automatic+'|'+(input.imageProvider||'auto')+'|'+JSON.stringify(e)+'|'+await digest(image))).slice(0,32);
     const existing=await db.first('SELECT state,delivery,draft_message FROM channel_jobs WHERE story_id=? AND platform=?',id,platform);
     if(existing)return {id,...existing,created:false};
     const story={...parent,id,editorial:JSON.stringify(e)},kit=socialKitV2(story,{platform});
+    if(input.imageProvider)kit.imageProvider=input.imageProvider;
     if(!kit.quality.ready)return {error:'More source detail required',status:409};
     if(!await createStorage(env,{fetcher,now}).allow(12_000_000))return {error:'Storage paused',status:409};
     const instant=now(),brief=visualBrief(story),snapshot=JSON.stringify(kit);

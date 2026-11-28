@@ -3,6 +3,8 @@ import {store} from './store.js';
 import {network, telegram, ServiceError} from './io.js';
 import {createMedia} from './media.js';
 import {createChannels, newsCard, newsButtons} from './channels.js';
+import {createVideos} from './videos.js';
+import {createMotionVideos} from './motion-videos.js';
 import {createFast} from './fast.js';
 import {FAST_EDITORIAL_PROVIDER} from './fast-editorial.js';
 import {shareOrigin} from './share-x.js';
@@ -77,6 +79,8 @@ export function createPipeline(env, {fetcher = fetch, now = Date.now} = {}) {
       // Answer immediately; document generation uses no LLM and runs afterwards.
       await bot.answer(callback.id, 'Procesando revisión').catch(() => {});
       const [action, id] = callback.data.split(':');
+      if(action==='vid'){await createMotionVideos(env,{fetcher,now}).enqueue(id,callback.message.message_id);return;}
+      if(action==='vidok'||action==='vidno'){await createVideos(env,{fetcher,now}).review(id,callback.message.message_id,action==='vidok');return;}
       if (/^pick[xit]$/.test(action)) {
         await channels.pick(id,action.at(-1),callback.message.message_id);
         return;

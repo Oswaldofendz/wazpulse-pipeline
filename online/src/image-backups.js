@@ -38,6 +38,7 @@ async function readBoundedBytes(response,max){
 }
 export function imageProvidersStatus(env){
   return [{id:'cloudflare',configured:Boolean(env.AI),enabled:true,dailyLimit:imageLimit(env.DAILY_VISUAL_LIMIT,3,30)},
+    {id:'hf-spaces',configured:true,enabled:env.HF_SPACES_ENABLED==='true',dailyLimit:imageLimit(env.DAILY_HF_SPACES_LIMIT,12),models:['Z-Image-Turbo','FLUX.1-schnell'],sharedQuota:true,accountConfigured:Boolean(env.HF_SPACES_TOKEN),cryptoEligible:true},
     ...imageBackupDefinitions.map(p=>({id:p.id,configured:Boolean(env[p.key]),enabled:env.IMAGE_COST_POLICY==='allow-paid'&&env.IMAGE_REMOTE_BACKUPS_ENABLED==='true'&&Boolean(env[p.key]),dailyLimit:imageLimit(env[p.limit]),requiresCredentials:true,blockedByFreePolicy:env.IMAGE_COST_POLICY!=='allow-paid'})),
     {id:'horde',configured:true,enabled:env.HORDE_ENABLED==='true',dailyLimit:imageLimit(env.DAILY_HORDE_LIMIT,2),cryptoEligible:false},
     {id:'editorial-local',configured:true,enabled:false,kind:'retired-template-fallback'}];

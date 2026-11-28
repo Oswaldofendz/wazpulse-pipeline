@@ -1,6 +1,7 @@
 import {existsSync, readFileSync, writeFileSync} from 'node:fs';
 import {randomBytes} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
+import {platform} from 'node:os';
 
 const file = new URL('../.managed-secrets.dpapi', import.meta.url);
 function powershell(script, input) {
@@ -11,7 +12,7 @@ function powershell(script, input) {
   return result.stdout.trim();
 }
 export function loadManagedSecrets(create = false) {
-  if (process.platform !== 'win32') throw new Error('Este ayudante requiere el almacenamiento protegido de Windows.');
+  if (platform() !== 'win32') throw new Error('Este ayudante requiere el almacenamiento protegido de Windows.');
   if (!existsSync(file)) {
     if (!create) throw new Error('Faltan los secretos internos protegidos.');
     const values = {
@@ -28,7 +29,13 @@ export function loadManagedSecrets(create = false) {
     "$value=[Console]::In.ReadToEnd(); $secure=ConvertTo-SecureString -String $value; [System.Net.NetworkCredential]::new('', $secure).Password",
     readFileSync(file, 'utf8')));
 }
-if (process.argv[2] === 'upload') {
+export function saveHfSecret(value){
+  if(typeof value!=='string'||!/^hf_[a-zA-Z0-9]{20,200}$/.test(value.trim()))throw new Error('Clave de Hugging Face no válida.');
+  const values=loadManagedSecrets();values.HF_SPACES_TOKEN=value.trim();
+  const encrypted=powershell("$value=[Console]::In.ReadToEnd(); $secure=ConvertTo-SecureString -String $value -AsPlainText -Force; ConvertFrom-SecureString -SecureString $secure",JSON.stringify(values));
+  writeFileSync(file,encrypted,{mode:0o600});return {stored:true};
+}
+if (typeof process!=='undefined'&&process.argv[2] === 'upload') {
   try {
     const values = loadManagedSecrets(true);
     const result = spawnSync(process.execPath, [
@@ -36,7 +43,7 @@ if (process.argv[2] === 'upload') {
     ], {input: JSON.stringify(values), encoding: 'utf8', windowsHide: true,
       env: {...process.env, WRANGLER_SEND_METRICS: 'false'}});
     if (result.status !== 0) throw new Error('Cloudflare no confirmó la configuración de secretos internos.');
-    console.log('Dos secretos internos guardados en Cloudflare. Copia local protegida por Windows; valores no mostrados.');
+    console.log(Object.keys(values).length+' secretos internos guardados en Cloudflare. Copia local protegida por Windows; valores no mostrados.');
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;

@@ -55,3 +55,14 @@ CREATE TABLE IF NOT EXISTS carousel_images (
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
 );
+
+
+-- Optional news video generation. Runtime also creates these tables additively.
+CREATE TABLE IF NOT EXISTS video_jobs(story_id TEXT PRIMARY KEY REFERENCES stories(id),state TEXT NOT NULL DEFAULT 'queued',delivery TEXT NOT NULL DEFAULT 'new',kit TEXT NOT NULL,plan TEXT NOT NULL,image_plan TEXT,audio_day TEXT,draft_message TEXT,message_id TEXT,file_id TEXT,duration REAL,approved_at INTEGER,error TEXT,attempts INTEGER NOT NULL DEFAULT 0,send_attempts INTEGER NOT NULL DEFAULT 0,lease_until INTEGER NOT NULL DEFAULT 0,created_at INTEGER NOT NULL,updated_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS video_audio(story_id TEXT REFERENCES stories(id),position INTEGER,state TEXT NOT NULL DEFAULT 'new',mp3 BLOB,PRIMARY KEY(story_id,position));
+CREATE TABLE IF NOT EXISTS video_chunks(story_id TEXT REFERENCES stories(id),position INTEGER,bytes BLOB NOT NULL,PRIMARY KEY(story_id,position));
+CREATE TABLE IF NOT EXISTS video_budget(day TEXT PRIMARY KEY,used INTEGER NOT NULL DEFAULT 0,characters INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS motion_sources(story_id TEXT PRIMARY KEY REFERENCES video_jobs(story_id),parent_id TEXT NOT NULL REFERENCES stories(id));
+CREATE TABLE IF NOT EXISTS motion_clips(story_id TEXT REFERENCES video_jobs(story_id),position INTEGER,state TEXT NOT NULL DEFAULT 'new',request TEXT,identity TEXT,error TEXT,updated_at INTEGER NOT NULL,PRIMARY KEY(story_id,position));
+CREATE TABLE IF NOT EXISTS motion_clip_chunks(story_id TEXT,clip INTEGER,position INTEGER,bytes BLOB NOT NULL,PRIMARY KEY(story_id,clip,position));
+CREATE TABLE IF NOT EXISTS motion_budget(day TEXT PRIMARY KEY,used INTEGER NOT NULL DEFAULT 0);

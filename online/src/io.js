@@ -101,6 +101,14 @@ export function telegram(env, net) {
     buttons: (messageId, keyboard) => call('editMessageReplyMarkup', {
       chat_id: env.TELEGRAM_CHAT_ID, message_id: Number(messageId), reply_markup: keyboard
     }),
+    caption:(messageId,caption,keyboard)=>call('editMessageCaption',{chat_id:env.TELEGRAM_CHAT_ID,message_id:Number(messageId),caption,reply_markup:keyboard||{inline_keyboard:[]}}),
+    async video(bytes,filename,caption,{duration,keyboard}={}){
+      const form=new FormData();form.set('chat_id',env.TELEGRAM_CHAT_ID);form.set('disable_notification','true');form.set('supports_streaming','true');
+      form.set('width','1080');form.set('height','1920');form.set('duration',String(Math.ceil(duration)));form.set('caption',caption.slice(0,950));
+      if(keyboard)form.set('reply_markup',JSON.stringify(keyboard));form.set('video',new Blob([bytes],{type:'video/mp4'}),filename);
+      const data=await net.json(url('sendVideo'),{method:'POST',body:form},45000,10000000);
+      if(!data.ok)throw new ServiceError('telegram-video',data.error_code||0,{rejected:true,retryAfter:data.parameters?.retry_after});return data.result;
+    },
     async album(assets, caption) {
       const form=new FormData();
       form.set('chat_id',env.TELEGRAM_CHAT_ID);
