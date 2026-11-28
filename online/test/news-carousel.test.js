@@ -21,8 +21,8 @@ test('the reported Europe carousel contains two concrete cards, never tags, anal
   assert.doesNotMatch(JSON.stringify(kit.slides),/#|999|comprar|cambia de tono|Los detalles|El frente político/);
   assert.match(kit.tiktok.caption,/Berlín/);assert.match(kit.tiktok.caption,/Fuente:/);
   const [first,second]=[0,1].map(i=>newsArtwork(kit,i));
-  assert.equal(first.scene,'europe-negotiation-map');assert.equal(second.scene,'berlin-summit');assert.notEqual(first.html,second.html);
-  assert.doesNotMatch(first.html,/circle cx="325" cy="205"/);
+  assert.equal(first.kind,'ai');assert.equal(second.kind,'ai');assert.notEqual(first.scene,second.scene);
+  assert.equal(first.html,undefined);assert.equal(second.html,undefined);
 });
 
 test('metadata-only custom slides are removed and insufficient facts cannot be prepared',()=>{
@@ -43,7 +43,7 @@ test('new mobile frames use one logo, concrete next-card text and a current sour
       assert.equal((html.match(/data-wa-logo="1"/g)||[]).length,1);
       assert.ok(html.includes('data-brand-layout="news-v3"'));
       assert.ok(html.includes('BBC World'));assert.ok(!html.includes('El siguiente detalle'));
-      assert.ok(!html.includes('Ilustración con IA'));
+      assert.ok(html.includes('Ilustración con IA'));
     }
   }
   const frozen={...socialKitV2(europe,{platform:'tiktok'}),presentation:'social-story-v2'};
@@ -59,15 +59,18 @@ test('source scripts allow two grounded slides and reject hashtags or filler in 
   assert.equal(validateScript({...data,slides:[data.slides[0],{...data.slides[1],body:'#Europa #Ucrania'}]},source),null);
 });
 
-test('a two-card correction can use original editorial drawings without credentials, generation or changing its parent',async()=>{
+test('a correction rejects drawings and queues generated images without changing its parent',async()=>{
   const s=setup({MEDIA_ENABLED:'true'}),story={...europe,editorial:JSON.stringify(europe.editorial)};
   s.db.native.prepare("INSERT INTO stories(id,event_key,title,source,source_url,published_at,priority,snippet,state,editorial,created_at) VALUES(?,?,?,?,?,?,100,?,'approved',?,?)").run(story.id,story.id,story.title,story.source,story.source_url,NOW,story.snippet,story.editorial,NOW);
   const kit=socialKitV2(story,{platform:'tiktok'}),service=socialRevisions(s.env,{fetcher:s.fetcher,now:()=>NOW});
   const input={platform:'tiktok',editorialArtwork:true,title:kit.title,caption:kit.tiktok.caption,slides:kit.slides};
+  assert.equal((await service.create(story.id,input)).status,400);
+  delete input.editorialArtwork;input.generateImages=true;
   const revision=await service.create(story.id,input);
   assert.equal(revision.files,2);assert.equal(revision.state,'draft');assert.equal(revision.kit.presentation,NEWS_CAROUSEL);
   const image=s.db.native.prepare('SELECT provider,manifest FROM channel_images WHERE story_id=?').get(revision.id);
-  assert.equal(image.provider,'editorial-local');assert.equal(JSON.parse(image.manifest).art.mediaKind,'editorial-vector');
+  assert.equal(image.provider,'editorial-revision');
+  assert.equal((await service.ready(revision.id)).state,'queued');
   assert.equal((await service.create(story.id,input)).created,false);
   assert.equal(s.db.native.prepare('SELECT editorial FROM stories WHERE id=?').get(story.id).editorial,story.editorial);
   assert.equal(s.db.native.prepare('SELECT COUNT(*) AS n FROM visual_budget').get().n,0);

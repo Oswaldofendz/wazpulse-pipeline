@@ -9,6 +9,8 @@ import {shareTikTokUrl} from './share-tiktok.js';
 import {FAST_EDITORIAL_PROVIDER} from './fast-editorial.js';
 import {draftTikTok} from './tiktok-content.js';
 import {NEWS_CAROUSEL} from './news-layout.js';
+import {createCarouselImages} from './carousel-images.js';
+import {SCENE_VERSION} from './scene-plan.js';
 
 const platforms={x:'Twitter/X',i:'Instagram',t:'TikTok'};
 const names={x:'x',i:'instagram',t:'tiktok'};
@@ -54,6 +56,7 @@ function draftText(story,platform,xCopy=null,savedKit=null) {
 export function createChannels(env,{fetcher=fetch,now=Date.now,render,generate}={}) {
   const db=store(env.DB),bot=telegram(env,network(fetcher));
   const images=createImages(env,{fetcher,now,generate}),storage=createStorage(env,{fetcher,now});
+  const carouselImages=createCarouselImages(env,{fetcher,now,generate});
   const getJob=(id,p)=>db.first(jobWithCopy+' WHERE j.story_id=? AND j.platform=?',id,p);
   const enabled=()=>env.MEDIA_ENABLED==='true'&&env.PIPELINE_ENABLED==='true';
   async function currentDraftKit(story,job){
@@ -370,25 +373,46 @@ export function createChannels(env,{fetcher=fetch,now=Date.now,render,generate}=
         await db.run("UPDATE channel_jobs SET state='draft',error=NULL,lease_until=0 WHERE story_id=? AND platform=?",job.story_id,job.platform);
         await refreshDraft(job.story_id,job.platform);return {state:'source-detail-required'};
       }
-      if(!await storage.allow())return {state:'storage-paused'};
-      const prior=await db.all("SELECT manifest FROM channel_images WHERE state='ready' ORDER BY created_at DESC LIMIT 2");
-      const result=await images.next(job.story_id,visualBrief(story,{recent:prior.map(r=>JSON.parse(r.manifest))}));
+      let kit=job.platform==='x'?null:kitForJob(story,job);
+      if(kit&&!kit.marketSnapshot&&kit.presentation!==NEWS_CAROUSEL){
+        await db.run("UPDATE channel_jobs SET lease_until=?,error='legacy-images-paused' WHERE story_id=? AND platform=?",instant+86400000,job.story_id,job.platform);
+        await edit(job,'⏳ Esta edición usa el formato de imágenes anterior. Los archivos se conservan; hace falta una edición nueva para generar todas las imágenes con IA.');
+        return {state:'legacy-images-paused'};
+      }
+      const assets=await db.all('SELECT * FROM channel_assets WHERE story_id=? AND platform=? ORDER BY position',job.story_id,job.platform);
+      if(assets.length&&kit?.visualPlan&&kit.visualPlan.version!==SCENE_VERSION){
+        await db.run("UPDATE channel_jobs SET state='blocked',error='scene-edition-changed' WHERE story_id=? AND platform=?",job.story_id,job.platform);
+        await edit(job,'⏳ Edición en revisión visual. Los archivos se conservan; la corrección se preparará como una edición nueva.');
+        return {state:'scene-edition-changed'};
+      }
+      const complete=kit?.presentation===NEWS_CAROUSEL&&assets.length===kit.slides.length;
+      if(!await storage.allow(complete?0:kit?.presentation===NEWS_CAROUSEL?kit.slides.length*1700000:2400000))return {state:'storage-paused'};
+      let result;
+      if(complete)result={state:'ready',brief:{...visualBrief(story),art:{mediaKind:'carousel-ai'}},provider:'saved-files'};
+      else if(kit?.presentation===NEWS_CAROUSEL)result=await carouselImages.next(story,kit);
+      else{
+        const prior=await db.all("SELECT manifest FROM channel_images WHERE state='ready' ORDER BY created_at DESC LIMIT 2");
+        result=await images.next(job.story_id,visualBrief(story,{recent:prior.map(r=>JSON.parse(r.manifest))}));
+      }
       if(result.state==='blocked')throw new ServiceError(result.reason);
       if(result.state==='daily-limit'&&job.error!=='quota-notice') {
-        const edited=await edit(job,'⏳ '+platforms[codes[job.platform]]+' · Sin cupo de imagen disponible\n\n'+
-          'No hay otro respaldo habilitado. El borrador está guardado; revisa la configuración de proveedores.');
+        const edited=await edit(job,'⏳ '+platforms[codes[job.platform]]+' · Generación de imágenes pendiente\n\n'+
+          'No hay un generador gratuito disponible para completar todas las imágenes. El borrador está guardado. Se revisará el cupo al reiniciarse el día UTC.');
         if(edited)await db.run("UPDATE channel_jobs SET error='quota-notice' WHERE story_id=? AND platform=?",job.story_id,job.platform);
       }
       if(result.state==='daily-limit')await db.run('UPDATE channel_jobs SET lease_until=? WHERE story_id=? AND platform=?',Date.parse(new Date(instant+86_400_000).toISOString().slice(0,10)+'T00:00:00Z'),job.story_id,job.platform);
       else if(result.state==='pending')await db.run('UPDATE channel_jobs SET lease_until=? WHERE story_id=? AND platform=?',instant+60_000,job.story_id,job.platform);
       if(result.provider==='horde'&&job.error!=='horde-queue-notice') {
         const edited=await edit(job,'⏳ '+platforms[codes[job.platform]]+' · Esperando imagen\n\nEl proveedor principal no pudo completar la imagen. El respaldo gratuito está en cola.'+
-          '\nSi tarda demasiado, se usará una ilustración editorial de la noticia.');
+          '\nEl carrusel se completará cuando estén disponibles todas sus imágenes de IA.');
         if(edited)await db.run("UPDATE channel_jobs SET error='horde-queue-notice' WHERE story_id=? AND platform=?",job.story_id,job.platform);
       }
       if(result.state!=='ready')return result;
-      const kit=job.platform==='x'?null:kitForJob(story,job),count=job.platform==='x'?1:kit.slides.length;
-      const assets=await db.all('SELECT * FROM channel_assets WHERE story_id=? AND platform=? ORDER BY position',job.story_id,job.platform);
+      if(result.plan&&JSON.stringify(kit.visualPlan)!==JSON.stringify(result.plan)){
+        kit={...kit,visualPlan:result.plan};
+        await db.set('channel_social_kit:'+job.story_id+':'+job.platform,kit);
+      }
+      const count=job.platform==='x'?1:kit.slides.length;
       if(assets.length<count) {
         const last=await db.first("SELECT value FROM runtime WHERE key='visual_last_browser'");
         if(last&&instant-JSON.parse(last.value)<25_000)return {state:'browser-cooldown'};
@@ -397,7 +421,7 @@ export function createChannels(env,{fetcher=fetch,now=Date.now,render,generate}=
         renderPosition=position;
         await db.set('visual_last_browser',instant);
         const renderedKit=result.brief.art?.mediaKind==='editorial-vector'?{...kit,editorialArt:result.brief.art}:kit;
-        const html=job.platform==='x'?visualHtml(result.brief,result.image):socialHtml(renderedKit,result.image,position,job.platform);
+        const html=job.platform==='x'?visualHtml(result.brief,result.image):socialHtml(renderedKit,result.frames?.[position]||result.image,position,job.platform);
         const dims=job.platform==='x'?visualDimensions(result.brief,0):socialDimensions(job.platform);
         const png=await renderPng(html,dims);
         if(png.length>1_900_000||![137,80,78,71,13,10,26,10].every((n,i)=>png[i]===n))throw new ServiceError('png-size-or-format');

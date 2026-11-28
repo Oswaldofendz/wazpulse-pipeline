@@ -9,6 +9,10 @@ const themes = {
   daylight: {accent: '#7dd3fc', rule: '#38bdf8', lighting: 'natural window light, warm ivory surfaces and ink-blue shadows'}
 };
 const scenes = {
+  'security-report':[
+    'a completed confidential cybersecurity investigation dossier at a digital-forensics workstation for the actual company named in the source; the report is the focus, not a new hack, no circuit board or payment card',
+    'a restricted technical incident report and forensic evidence records in a secure review workspace, showing investigation and limited disclosure rather than a new attack'
+  ],
   negotiation: [
     'a diplomatic roundtable with distinct delegations representing the countries named in the headline, a negotiation setting, no combat',
     'an editorial view of a summit meeting table and microphones, the countries named in the source as the focus, no invented agreement'
@@ -66,6 +70,7 @@ const scenes = {
 };
 const normal = text => String(text || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 function eventOf(text) {
+  if(/postmortem|forensic|forense|informe/.test(text)&&/hack|attack|security|ciber|ataqu/.test(text))return 'security-report';
   if(/\btalks\b|\bsummit\b|\bnegotiat\w*|\bnegociac\w*|\bdialogo\b|\bcumbre\b/.test(text)&&/\bwar\b|\bpeace\b|\brussia\b|\bukraine\b|\bleaders\b|\bguerra\b|\bpaz\b/.test(text))return 'negotiation';
   if (/\btrump\b|\bvance\b|\belection\w*|\belectoral\w*|\bpresident\w*|\bwhite house\b|\bcasa blanca\b|\bdiplomac\w*|\biran\b|\bwar\b|\bguerra\b/.test(text) &&
       !/\bbitcoin\b|\bbtc\b|\bethereum\b|\bcrypto\w*|\bcripto\w*/.test(text)) return 'politics';

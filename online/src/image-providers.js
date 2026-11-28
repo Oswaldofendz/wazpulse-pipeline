@@ -7,7 +7,7 @@ import {Buffer} from 'node:buffer';
 
 const HORDE = 'https://aihorde.net/api/v2';
 const headers = {'Content-Type': 'application/json', apikey: '0000000000', 'Client-Agent': 'WaCapital:1.0:https://github.com/Oswaldofendz/wazpulse-pipeline'};
-const validImage = image => {
+export const validImage = image => {
   if(typeof image!=='string'||image.length<100||image.length>2400000||!/^[A-Za-z0-9+/=]+$/.test(image))return false;
   const bytes=Buffer.from(image.slice(0,32),'base64');
   return bytes[0]===255&&bytes[1]===216&&bytes[2]===255||[137,80,78,71,13,10,26,10].every((v,i)=>bytes[i]===v)||bytes.toString('ascii',0,4)==='RIFF'&&bytes.toString('ascii',8,12)==='WEBP';
@@ -15,20 +15,24 @@ const validImage = image => {
 export const quotaError = error => error?.status === 429 || /\b(?:429|quota|neurons|daily.*limit|quota.*exceeded)\b/i.test(String(error?.message || ''));
 // Horde's published terms restrict cryptocurrency/blockchain uses. Restrict the
 // integration to non-crypto subjects, including when crypto appears in extract.
-export const hordeEligible = brief => !/\b(?:bitcoin|btc|ethereum|eth|crypto\w*|cripto\w*|blockchain|nfts?|binance|coinbase|stablecoins?|defi|altcoins?|solana|dogecoin|token\w*)\b/i.test(JSON.stringify({title:brief.sourceTitle||'',headline:brief.title,extract:brief.sourceExtract||''}));
+export const hordeEligible = brief => !/\b(?:bitcoin|btc|ethereum|eth|crypto\w*|cripto\w*|blockchain|nfts?|bybit|binance|coinbase|kraken|okx|stablecoins?|defi|altcoins?|solana|dogecoin|token\w*)\b/i.test(JSON.stringify({title:brief.sourceTitle||'',headline:brief.title,extract:brief.sourceExtract||''}));
 
 // Every submission is claimed before contacting a provider. An uncertain call
-// never repeats that provider; another provider or local artwork can finish it.
-export function createImages(env, {fetcher = fetch, now = Date.now, generate} = {}) {
-  const db = store(env.DB);
+// never repeats that provider; another eligible generator can finish it.
+export function createImages(env, {fetcher = fetch, now = Date.now, generate,cache='story'} = {}) {
+  const database = store(env.DB);
+  // Both caches share provider budgets and failure claims. The internal cache
+  // selector is fixed, never an SQL identifier supplied by a request.
+  const query=sql=>cache==='carousel'?sql.replace(/\bchannel_images\b/g,'carousel_images').replace(/\bstory_id\b/g,'image_id'):sql;
+  const db={...database,first:(sql,...args)=>database.first(query(sql),...args),run:(sql,...args)=>database.run(query(sql),...args)};
   async function ready(id,brief,image,provider,instant){
     await db.run("UPDATE channel_images SET state='ready',manifest=?,image=?,provider=?,error=NULL,updated_at=? WHERE story_id=?",JSON.stringify(brief),image,provider,instant,id);
     return {state:'ready',image,brief,provider};
   }
   async function local(id,brief,reason,instant){
-    if(env.EDITORIAL_FALLBACK_ENABLED==='false')return {state:'daily-limit',reason};
-    const fallback={...brief,art:{...brief.art,mediaKind:'editorial-vector'},fallbackReason:reason};
-    return ready(id,fallback,CHART_PIXEL,'editorial-local',instant);
+    // No icon/template substitution when generators are unavailable. Completed
+    // factual market charts and previously approved assets remain readable.
+    return {state:'daily-limit',reason};
   }
   async function external(id,brief,day,instant){
     for(const provider of configuredImageBackups(env)){
@@ -61,8 +65,14 @@ export function createImages(env, {fetcher = fetch, now = Date.now, generate} = 
     const instant = now(), day = new Date(instant).toISOString().slice(0,10);
     await db.run('INSERT OR IGNORE INTO channel_images(story_id,manifest,created_at,updated_at) VALUES(?,?,?,?)',id,JSON.stringify(brief),instant,instant);
     let row = await db.first('SELECT * FROM channel_images WHERE story_id=?',id);
-    const sourceDiplomacy=brief.art?.event==='negotiation'&&/europ/i.test(brief.sourceTitle+' '+brief.sourceExtract)&&/russi|rusia/i.test(brief.sourceTitle+' '+brief.sourceExtract)&&/ukrain|ucrania/i.test(brief.sourceTitle+' '+brief.sourceExtract);
-    if(row.state==='new'&&(brief.art?.priceMove||sourceDiplomacy)&&!brief.marketSnapshot&&brief.art.mediaKind!=='official-portraits'&&env.EDITORIAL_FALLBACK_ENABLED!=='false')return local(id,brief,'source-bound-illustration',instant);
+    if(row.state==='ready'&&row.provider==='editorial-local'){
+      await db.run("UPDATE channel_images SET state='new',image=NULL,provider=NULL,manifest=?,updated_at=? WHERE story_id=?",JSON.stringify(brief),instant,id);
+      row={...row,state:'new',image:null,provider:null,manifest:JSON.stringify(brief)};
+    }
+    if(!['ready','new'].includes(row.state)&&new Date(row.updated_at).toISOString().slice(0,10)!==day){
+      await db.run("UPDATE channel_images SET state='new',provider=NULL,request_id=NULL,error=NULL,updated_at=? WHERE story_id=?",instant,id);
+      row={...row,state:'new',provider:null,request_id:null,error:null,updated_at:instant};
+    }
     if(brief.art?.mediaKind==='market-chart'&&row.state==='new') {
       await db.run("UPDATE channel_images SET state='ready',image=?,provider='data-chart',updated_at=? WHERE story_id=?",CHART_PIXEL,instant,id);
       return {state:'ready',image:CHART_PIXEL,brief,provider:'data-chart'};
@@ -86,7 +96,7 @@ export function createImages(env, {fetcher = fetch, now = Date.now, generate} = 
     if(row.state==='new') {
       await db.run('INSERT OR IGNORE INTO visual_budget(day,used) VALUES(?,0)',day);
       const exhausted=await db.first('SELECT value FROM runtime WHERE key=?','cloudflare_exhausted:'+day);
-      const cap=imageLimit(env.DAILY_VISUAL_LIMIT,3);
+      const cap=imageLimit(env.DAILY_VISUAL_LIMIT,3,30);
       const reserved=!exhausted&&await db.first('UPDATE visual_budget SET used=used+1 WHERE day=? AND used<? RETURNING used',day,cap);
       if(reserved) {
         await db.run("UPDATE channel_images SET state='calling',provider='cloudflare',updated_at=? WHERE story_id=?",instant,id);

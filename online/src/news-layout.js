@@ -2,8 +2,10 @@ import {esc} from './data-visuals.js';
 import {editorialArt} from './editorial-art.js';
 import {socialIllustration} from './social-layout.js';
 import {artDirection} from './art-direction.js';
+import {scenePlan} from './scene-plan.js';
 
-export const NEWS_CAROUSEL='news-carousel-v3';
+export const NEWS_CAROUSEL='news-carousel-v4';
+export const LEGACY_NEWS_CAROUSEL='news-carousel-v3';
 const normal=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 const europePath='M160 268l51-38 39 10 15-49 43-13 20-52 31 5 7 51 33 18 39-11 20 34 47 2 39 30 54 9 28 48-37 29-21 55-40 3-26 44-34-7-8-52-39-28-29 14-13-35-46 3-22-34-44 14-13-45-39-1Z';
 const russiaPath='M493 222l27-37 73-14 44-38 40 21 47-29 57 25 77 1 65 51-9 64-48 19-49-11-33 25-60-5-35 30-61-13-22-32-62-1-21-28Z';
@@ -13,6 +15,10 @@ const ukrainePath='M432 310l43-15 45 12 30-3 32 34-20 32-45-6-38 21-32-26-28-3Z'
 // territorial claims. The scene changes with the actual information on a slide.
 export function newsArtwork(kit,index){
   const slide=kit.slides[index],source=kit.sourceTitle||kit.title,extract=kit.sourceExtract||'';
+  if(kit.presentation===NEWS_CAROUSEL){
+    const scene=kit.visualPlan?.scenes?.[index]||scenePlan({title:source,snippet:extract},kit)[index];
+    return {kind:'ai',scene:scene.intent,actor:scene.actor};
+  }
   const art=kit.editorialArt||kit.artDirection||artDirection({id:kit.storyId,title:source,snippet:extract});
   const value=normal(slide.title+' '+slide.body),whole=normal(source+' '+extract);
   const diplomacy=art.event==='negotiation'&&/europ/.test(whole)&&/russi|rusia/.test(whole)&&/ukrain|ucrania/.test(whole);

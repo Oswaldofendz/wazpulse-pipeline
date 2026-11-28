@@ -11,7 +11,8 @@ import {growthFrame,marketArt,SOCIAL_GROWTH} from './growth-layout.js';
 import {creativePolicy,growthCaption} from './growth-policy.js';
 import {withBrandLogo} from './branding.js';
 import {editorialArt} from './editorial-art.js';
-import {NEWS_CAROUSEL,newsFrame} from './news-layout.js';
+import {NEWS_CAROUSEL,LEGACY_NEWS_CAROUSEL,newsFrame} from './news-layout.js';
+import {refineNewsCopy} from './scene-plan.js';
 
 const clean = value => String(value || '').replace(/[\u0000-\u001f]/g,' ').replace(/\s+/g,' ').trim();
 const segmenter = new Intl.Segmenter('es',{granularity:'sentence'});
@@ -66,7 +67,7 @@ export function socialKit(story) {
 export function socialKitV2(story,{platform}={}) {
   const base=legacySocialKit(story),e=typeof story.editorial==='string'?JSON.parse(story.editorial):story.editorial;
   const mobile=['tiktok','instagram'].includes(platform);
-  const plan=e.marketSnapshot?(mobile?marketStoryV2(e.marketSnapshot,{platform,story}):{slides:base.slides.map((s,i)=>({...s,visual:i?'news':'company'})),quality:{ready:true,issues:[]}}):socialPlan(story);
+  const plan=e.marketSnapshot?(mobile?marketStoryV2(e.marketSnapshot,{platform,story}):{slides:base.slides.map((s,i)=>({...s,visual:i?'news':'company'})),quality:{ready:true,issues:[]}}):refineNewsCopy(story,socialPlan(story));
   if(mobile&&!e.marketSnapshot&&plan.slides.length&&e.socialQuestion)plan.slides.at(-1).question=e.socialQuestion;
   const caption=mobile?(e.socialCaption||growthCaption(story,plan)):socialDescription(story,plan);
   if(mobile&&!e.marketSnapshot&&plan.slides.some(s=>s.title.length>100||s.body.length>190))plan.quality={ready:false,issues:[...plan.quality.issues,'mobile-copy-needs-edit']};
@@ -96,9 +97,9 @@ export function socialDimensions(platform) {
 }
 
 function socialHtmlRaw(kit,image,index,platform) {
-  if(kit.presentation===NEWS_CAROUSEL){
+  if([NEWS_CAROUSEL,LEGACY_NEWS_CAROUSEL].includes(kit.presentation)){
     if(!Number.isInteger(index)||typeof image!=='string'||!/^[A-Za-z0-9+/=]+$/.test(image)||image.length>2400000)throw Error('Invalid social asset');
-    return newsFrame(kit,kit.mediaCredits?portraitArt():'<img src="data:image/jpeg;base64,'+image+'" alt="Ilustración de la noticia">',index,platform);
+    return newsFrame(kit,kit.presentation===LEGACY_NEWS_CAROUSEL&&kit.mediaCredits?portraitArt():'<img src="data:image/jpeg;base64,'+image+'" alt="Ilustración de la noticia">',index,platform);
   }
   if([MARKET_STORY,SOCIAL_GROWTH].includes(kit.presentation)){
     if(!kit.slides[index]||!Number.isInteger(index)||typeof image!=='string'||!/^[A-Za-z0-9+/=]+$/.test(image)||image.length>2_400_000)throw Error('Invalid social asset');

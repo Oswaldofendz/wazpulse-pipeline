@@ -68,8 +68,7 @@ test('new editorial portraits keep their official credits and percentage covers 
   assert.doesNotMatch(html,/<small>USD<\/small>/);
   const politics={...market,title:'Vance breaks with Trump in a political clash',editorial:{headline:'Vance rompe con Trump',socialSlides:[{title:'Vance rompe con Trump',body:'La fuente describe un enfrentamiento entre ambos.',visual:'politics'},{title:'Un frente político abierto',body:'La noticia detalla la disputa política descrita.',visual:'politics'},{title:'Los protagonistas del cruce',body:'Trump y Vance protagonizan este enfrentamiento.',visual:'politics'}]}};
   const picture=socialHtml(socialKitV2(politics,{platform:'instagram'}),'AAAA',0,'instagram');
-  assert.match(picture,/Retrato oficial de Donald Trump/);
-  assert.match(picture,/Retrato oficial de JD Vance/);
-  assert.match(picture,/Montaje · Retratos oficiales/);
-  assert.doesNotMatch(picture,/Ilustración con IA/);
+  assert.match(picture,/data:image\/jpeg;base64,AAAA/);
+  assert.doesNotMatch(picture,/Retrato oficial de|Montaje · Retratos oficiales/);
+  assert.match(picture,/Ilustración con IA/);
 });

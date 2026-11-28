@@ -6,7 +6,7 @@ export const imageBackupDefinitions=[
   {id:'together',key:'TOGETHER_API_KEY',limit:'DAILY_TOGETHER_LIMIT',model:'black-forest-labs/FLUX.2-dev',url:'https://api.together.ai/v1/images/generations'},
   {id:'stability',key:'STABILITY_API_KEY',limit:'DAILY_STABILITY_LIMIT',model:'stable-image-core',url:'https://api.stability.ai/v2beta/stable-image/generate/core'}
 ];
-export const imageLimit=(value,fallback=1)=>/^\d{1,2}$/.test(String(value))?Math.min(20,Number(value)):fallback;
+export const imageLimit=(value,fallback=1,maximum=20)=>/^\d{1,2}$/.test(String(value))?Math.min(maximum,Number(value)):fallback;
 export function configuredImageBackups(env){return imageBackupDefinitions.filter(p=>env.IMAGE_COST_POLICY==='allow-paid'&&env.IMAGE_REMOTE_BACKUPS_ENABLED==='true'&&env[p.key]&&imageLimit(env[p.limit])>0);}
 export async function backupImage(provider,brief,env,fetcher){
   const headers={Authorization:'Bearer '+env[provider.key]};let body;
@@ -37,8 +37,8 @@ async function readBoundedBytes(response,max){
   return Buffer.concat(chunks,size);
 }
 export function imageProvidersStatus(env){
-  return [{id:'cloudflare',configured:Boolean(env.AI),enabled:true,dailyLimit:imageLimit(env.DAILY_VISUAL_LIMIT,3)},
+  return [{id:'cloudflare',configured:Boolean(env.AI),enabled:true,dailyLimit:imageLimit(env.DAILY_VISUAL_LIMIT,3,30)},
     ...imageBackupDefinitions.map(p=>({id:p.id,configured:Boolean(env[p.key]),enabled:env.IMAGE_COST_POLICY==='allow-paid'&&env.IMAGE_REMOTE_BACKUPS_ENABLED==='true'&&Boolean(env[p.key]),dailyLimit:imageLimit(env[p.limit]),requiresCredentials:true,blockedByFreePolicy:env.IMAGE_COST_POLICY!=='allow-paid'})),
     {id:'horde',configured:true,enabled:env.HORDE_ENABLED==='true',dailyLimit:imageLimit(env.DAILY_HORDE_LIMIT,2),cryptoEligible:false},
-    {id:'editorial-local',configured:true,enabled:env.EDITORIAL_FALLBACK_ENABLED!=='false',kind:'original-vector-artwork'}];
+    {id:'editorial-local',configured:true,enabled:false,kind:'retired-template-fallback'}];
 }

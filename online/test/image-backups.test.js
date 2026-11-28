@@ -25,21 +25,22 @@ test('reported selloff, possessive falling price and Spanish drop agree while am
   assert.equal(headlineMovement('Fed raises rates as Bitcoin falls'),null);
 });
 
-test('a price-news illustration uses the actual asset and direction with no AI or invented numeric chart',async()=>{
+test('a price-news story stays pending when free generators are unavailable, never replacing AI with a drawing',async()=>{
   const s=fixture({},'Bitcoin selloff: Crypto is failing the digital gold test again as it sinks with stocks');let calls=0;
   const result=await createImages(s.env,{now:()=>NOW,generate:async()=>{calls++;throw Error('must not call');},fetcher:async()=>{calls++;throw Error('must not call');}}).next(s.story.id,s.brief);
-  assert.equal(result.provider,'editorial-local');assert.equal(calls,0);assert.equal(result.brief.art.priceMove.direction,'down');
-  const html=visualHtml(result.brief,result.image);assert.match(html,/Ilustración editorial de Bitcoin/);assert.match(html,/₿/);assert.match(html,/ILUSTRACIÓN EDITORIAL/);assert.doesNotMatch(html,/ILUSTRACIÓN CON IA/);
+  assert.equal(result.state,'daily-limit');assert.equal(calls,0);assert.equal(s.brief.art.priceMove.direction,'down');
   const kit=socialKitV2({...s.story,editorial:{...s.story.editorial,socialSlides:[{title:'Bitcoin pierde terreno',body:'La fuente describe una caída con las acciones.',visual:'news'},{title:'Qué factores se mencionan',body:'Se citan las tasas y los flujos ETF.',visual:'funds'},{title:'El papel de refugio',body:'La noticia cuestiona la idea de oro digital.',visual:'news'}]}},{platform:'tiktok'});
-  assert.match(socialHtml({...kit,editorialArt:result.brief.art},result.image,0,'tiktok'),/Ilustración editorial de Bitcoin/);
-  assert.doesNotMatch(socialHtml({...kit,editorialArt:result.brief.art},result.image,0,'tiktok'),/Ilustración con IA/);
+  const html=socialHtml({...kit,editorialArt:s.brief.art},JPEG,0,'tiktok');
+  assert.match(html,/data:image\/jpeg;base64/);assert.match(html,/Ilustración con IA/);
+  assert.doesNotMatch(html,/Ilustración editorial de Bitcoin/);
 });
 
 test('five AI provider integrations are reported honestly and missing keys or disabled remote spending never cause requests',async()=>{
   const s=fixture({IMAGE_REMOTE_BACKUPS_ENABLED:'true',POLLINATIONS_API_KEY:'fixture-only',TOGETHER_API_KEY:'fixture-only',STABILITY_API_KEY:'fixture-only'});let calls=0;
   const list=imageProvidersStatus(s.env);assert.equal(list.filter(p=>p.id!=='editorial-local').length,5);assert.ok(list.filter(p=>p.requiresCredentials).every(p=>p.configured&&!p.enabled));
   const result=await createImages(s.env,{now:()=>NOW,fetcher:async()=>{calls++;throw Error('no paid calls');}}).next(s.story.id,s.brief);
-  assert.equal(result.provider,'editorial-local');assert.equal(calls,0);assert.equal(s.db.native.prepare('SELECT COUNT(*) AS n FROM image_provider_budget').get().n,0);
+  assert.equal(result.state,'daily-limit');assert.equal(calls,0);assert.equal(s.db.native.prepare('SELECT COUNT(*) AS n FROM image_provider_budget').get().n,0);
+  assert.equal(list.find(p=>p.id==='editorial-local').enabled,false);
 });
 
 test('an exhausted provider advances to the next authenticated service without leaking keys or repeating a failed call',async()=>{
@@ -51,25 +52,26 @@ test('an exhausted provider advances to the next authenticated service without l
   assert.equal(s.db.native.prepare('SELECT SUM(used) AS n FROM image_provider_budget').get().n,2);
 });
 
-test('authentication errors and lost responses exhaust each provider once, then local artwork completes the news',async()=>{
+test('authentication errors and lost responses exhaust each provider once, then leave the news pending',async()=>{
   const s=fixture({IMAGE_COST_POLICY:'allow-paid',IMAGE_REMOTE_BACKUPS_ENABLED:'true',POLLINATIONS_API_KEY:'fixture',TOGETHER_API_KEY:'fixture',STABILITY_API_KEY:'fixture'});let calls=0;
   const images=createImages(s.env,{now:()=>NOW,fetcher:async url=>{calls++;if(url.includes('pollinations'))throw Error('lost');if(url.includes('together'))return new Response('unauthorized',{status:401});return new Response('unavailable',{status:503});}});
-  const result=await images.next(s.story.id,s.brief);assert.equal(result.provider,'editorial-local');assert.equal(calls,3);await images.next(s.story.id,s.brief);assert.equal(calls,3);
+  const result=await images.next(s.story.id,s.brief);assert.equal(result.state,'daily-limit');assert.equal(calls,3);await images.next(s.story.id,s.brief);assert.equal(calls,3);
   assert.equal(s.db.native.prepare('SELECT SUM(used) AS n FROM image_provider_budget').get().n,3);
 });
 
-test('Stability consumes bounded image bytes and malformed outputs continue to local artwork',async()=>{
+test('Stability consumes bounded image bytes and malformed outputs remain pending',async()=>{
   for(const valid of [true,false]){
     const s=fixture({IMAGE_COST_POLICY:'allow-paid',IMAGE_REMOTE_BACKUPS_ENABLED:'true',STABILITY_API_KEY:'fixture'});
     const images=createImages(s.env,{now:()=>NOW,fetcher:async(url,options)=>{assert.match(url,/api\.stability\.ai/);assert.equal(options.body.get('output_format'),'jpeg');return new Response(valid?Buffer.from(JPEG,'base64'):'not an image');}});
-    assert.equal((await images.next(s.story.id,s.brief)).provider,valid?'stability':'editorial-local');
+    const result=await images.next(s.story.id,s.brief);
+    assert.equal(valid?result.provider:result.state,valid?'stability':'daily-limit');
   }
 });
 
 test('the Horde wait is bounded to two minutes and a confirmed real-data chart never becomes a synthetic drawing',async()=>{
   const s=fixture({HORDE_ENABLED:'true'});let clock=NOW,submitted=0;
   const images=createImages(s.env,{now:()=>clock,fetcher:async(url,options)=>{if(url.endsWith('/generate/async')){submitted++;return Response.json({id:'12345678-1234-1234-1234-123456789abc'});}if(options.method==='DELETE')return Response.json({ok:true});return Response.json({done:false,is_possible:true});}});
-  assert.equal((await images.next(s.story.id,s.brief)).state,'pending');clock+=121000;assert.equal((await images.next(s.story.id,s.brief)).provider,'editorial-local');assert.equal(submitted,1);
+  assert.equal((await images.next(s.story.id,s.brief)).state,'pending');clock+=121000;assert.equal((await images.next(s.story.id,s.brief)).state,'daily-limit');assert.equal(submitted,1);
   const second=fixture({},'Bitcoin falls as stocks drop'),brief={...second.brief,marketSnapshot:{version:1},art:{...second.brief.art,mediaKind:'market-chart'}};
   const result=await createImages(second.env,{now:()=>NOW}).next(second.story.id,brief);assert.equal(result.provider,'data-chart');assert.equal(result.image,CHART_PIXEL);
 });
@@ -89,14 +91,15 @@ test('safe image recovery wakes only requested undelivered formats and cannot al
 test('invalid base64 image data does not reach the browser and a failed primary is not repeated',async()=>{
   const s=fixture({DAILY_VISUAL_LIMIT:'3'});let calls=0;
   const images=createImages(s.env,{now:()=>NOW,generate:async()=>{calls++;return Buffer.from('not an image'.repeat(15)).toString('base64');}});
-  assert.equal((await images.next(s.story.id,s.brief)).state,'pending');assert.equal((await images.next(s.story.id,s.brief)).provider,'editorial-local');assert.equal(calls,1);
+  assert.equal((await images.next(s.story.id,s.brief)).state,'pending');assert.equal((await images.next(s.story.id,s.brief)).state,'daily-limit');assert.equal(calls,1);
 });
 
 test('stock and positive price illustrations retain their own subject and palette',async()=>{
   const s=fixture({},'Nvidia shares rebound after a difficult session');
-  const result=await createImages(s.env,{now:()=>NOW}).next(s.story.id,s.brief);
+  s.env.DAILY_VISUAL_LIMIT='3';
+  const result=await createImages(s.env,{now:()=>NOW,generate:async()=>JPEG}).next(s.story.id,s.brief);
   assert.equal(result.brief.art.theme,'jade');assert.equal(result.brief.art.priceMove.direction,'up');
-  const html=visualHtml(result.brief,result.image);assert.match(html,/NVIDIA/);assert.doesNotMatch(html,/₿/);
+  assert.equal(result.provider,'cloudflare');assert.match(result.brief.prompt,/NVIDIA|Nvidia/);
   const kit=socialKitV2({...s.story,editorial:{...s.story.editorial,socialSlides:[{title:'Nvidia rebota',body:'La fuente describe el repunte.',visual:'company'},{title:'La sesión anterior',body:'La noticia menciona una sesión difícil.',visual:'company'},{title:'El movimiento',body:'El titular sitúa el rebote después de esa sesión.',visual:'company'}]}},{platform:'tiktok'});
   assert.match(socialHtml({...kit,editorialArt:result.brief.art},result.image,0,'tiktok'),/#50edbc/);
 });

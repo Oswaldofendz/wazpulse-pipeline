@@ -42,7 +42,7 @@ async function fixture(overrides={}) {
   await p.tick();
   const story=s.db.native.prepare('SELECT * FROM stories').get();
   const channels=createChannels(s.env,{fetcher,now:()=>state.instant,
-    generate:async()=>{state.generated++;return JPEG;},render:async(html,dims)=>{
+    generate:async()=>{state.generated++;return state.uniqueImages?JPEG+state.generated+'AAA':JPEG;},render:async(html,dims)=>{
       state.rendered.push({html,dims});
       if(state.rendered.length===state.overflowAt)throw new ServiceError('layout-overflow');
       return PNG;
@@ -51,6 +51,30 @@ async function fixture(overrides={}) {
   return {...s,p,story,channels,channelState:state,advance,fetcher};
 }
 function job(s,p='x'){return s.db.native.prepare('SELECT * FROM channel_jobs WHERE platform=?').get(p);}
+
+test('each rendered mobile frame receives its own generated image, with no placeholder substitution',async()=>{
+  const s=await fixture();s.channelState.uniqueImages=true;
+  await s.channels.pick(s.story.id,'t',s.story.message_id);
+  await s.channels.action('gent',s.story.id,job(s,'tiktok').draft_message);
+  for(let i=0;i<3;i++)assert.equal((await s.advance()).state,'rendered');
+  const images=s.channelState.rendered.map(r=>/data:image\/jpeg;base64,([^\"]+)/.exec(r.html)[1]);
+  assert.deepEqual(images,[1,2,3].map(i=>JPEG+i+'AAA'));assert.equal(s.channelState.generated,3);
+  assert.ok(s.channelState.rendered.every(r=>r.html.includes('Ilustración con IA')));
+});
+
+test('a changed scene edition pauses a partial album rather than mixing old and new images',async()=>{
+  const s=await fixture();
+  await s.channels.pick(s.story.id,'t',s.story.message_id);
+  await s.channels.action('gent',s.story.id,job(s,'tiktok').draft_message);
+  await s.advance();
+  const key='channel_social_kit:'+s.story.id+':tiktok';
+  const kit=JSON.parse(s.db.native.prepare('SELECT value FROM runtime WHERE key=?').get(key).value);
+  kit.visualPlan.version='old-scene-edition';
+  s.db.native.prepare('UPDATE runtime SET value=? WHERE key=?').run(JSON.stringify(kit),key);
+  assert.equal((await s.advance()).state,'scene-edition-changed');
+  assert.equal(job(s,'tiktok').state,'blocked');assert.equal(s.channelState.uploads.length,0);assert.equal(s.channelState.generated,3);
+  assert.equal(s.db.native.prepare('SELECT COUNT(*) AS n FROM channel_assets').get().n,1);
+});
 
 test('a layout failure identifies the slide and keeps its full draft and saved illustration available',async()=>{
   const s=await fixture();
@@ -66,9 +90,9 @@ test('a layout failure identifies the slide and keeps its full draft and saved i
   assert.equal(String(edit.message_id),message);
   assert.match(edit.text,/El texto no cabe en la lámina 2/);
   assert.equal(edit.reply_markup.inline_keyboard[0][0].callback_data,'infot:'+s.story.id);
-  assert.equal(s.db.native.prepare('SELECT image FROM channel_images WHERE story_id=?').get(s.story.id).image,JPEG);
+  assert.equal(s.db.native.prepare('SELECT COUNT(*) AS n FROM carousel_images WHERE parent_id=? AND image=?').get(s.story.id,JPEG).n,3);
   assert.equal((await s.advance()).state,'idle');
-  assert.equal(s.channelState.generated,1);
+  assert.equal(s.channelState.generated,3);
   assert.equal(s.channelState.uploads.length,0);
 });
 
@@ -170,7 +194,7 @@ test('Telegram unchanged text and keyboard edits are idempotent while other HTTP
   const broken=telegram(env,network(async()=>Response.json({ok:false,error_code:400,description:'Bad Request: message to edit not found'},{status:400})));
   await assert.rejects(()=>broken.buttons(5,{inline_keyboard:[]}));
 });
-test('Instagram and TikTok each send one group of factual cards, reuse one image and use their own dimensions',async()=>{
+test('Instagram and TikTok reuse the same three generated scenes and use their own dimensions',async()=>{
   const s=await fixture({WORKER_ORIGIN:'https://fixture.workers.dev',ADMIN_TOKEN:'test-only'});
   for(const [code,platform,height] of [['i','instagram',1350],['t','tiktok',1920]]) {
     await s.channels.pick(s.story.id,code,s.story.message_id);
@@ -183,7 +207,7 @@ test('Instagram and TikTok each send one group of factual cards, reuse one image
     assert.deepEqual(s.channelState.rendered.at(-1).dims,{width:1080,height});
     assert.equal(s.db.native.prepare('SELECT COUNT(*) AS n FROM channel_assets WHERE platform=? AND png IS NOT NULL').get(platform).n,0);
   }
-  assert.equal(s.channelState.generated,1);
+  assert.equal(s.channelState.generated,3);
   assert.equal(s.channelState.uploads.length,2);
   assert.equal(s.state.messages.length,4);
   await s.channels.action('okt',s.story.id,job(s,'tiktok').draft_message);
@@ -404,21 +428,21 @@ test('Cloudflare is first for news artwork and both quota errors and outages ope
 });
 test('lost Horde submission is never repeated; attempts include failures',async()=>{
   const s=await imageFixture();s.providerState.lose=true;
-  assert.equal((await s.images.next(s.story.id,s.brief)).provider,'editorial-local');
-  assert.equal((await s.images.next(s.story.id,s.brief)).provider,'editorial-local');
+  assert.equal((await s.images.next(s.story.id,s.brief)).state,'daily-limit');
+  assert.equal((await s.images.next(s.story.id,s.brief)).state,'daily-limit');
   assert.equal(s.providerState.calls.length,1);
   assert.equal(s.db.native.prepare('SELECT used FROM image_provider_budget').get().used,1);
 });
 test('Horde is opt-in, has its own hard daily cap, and times out instead of making another request',async()=>{
   for(const overrides of [{HORDE_ENABLED:'false'},{DAILY_HORDE_LIMIT:'0'}]){
     const s=await imageFixture(overrides);
-    assert.equal((await s.images.next(s.story.id,s.brief)).provider,'editorial-local');
+    assert.equal((await s.images.next(s.story.id,s.brief)).state,'daily-limit');
     assert.equal(s.providerState.calls.length,0);
   }
   const s=await imageFixture();
   await s.images.next(s.story.id,s.brief);
   s.providerState.instant+=46*60_000;
-  assert.equal((await s.images.next(s.story.id,s.brief)).provider,'editorial-local');
+  assert.equal((await s.images.next(s.story.id,s.brief)).state,'daily-limit');
   assert.equal(s.providerState.calls.filter(c=>c.url.endsWith('/generate/async')).length,1);
 });
 
@@ -426,8 +450,7 @@ test('crypto stories cannot consume Horde quota or submit prompts to that provid
   const s=await imageFixture();
   const brief={...s.brief,sourceTitle:'Binance resumes crypto withdrawals'};
   const result=await s.images.next(s.story.id,brief);
-  assert.equal(result.state,'ready');assert.equal(result.provider,'editorial-local');
-  assert.equal(result.brief.fallbackReason,'horde-subject-restricted');
+  assert.equal(result.state,'daily-limit');assert.equal(result.reason,'horde-subject-restricted');
   assert.equal(s.providerState.calls.length,0);
   assert.equal(s.db.native.prepare('SELECT COUNT(*) AS n FROM image_provider_budget').get().n,0);
 });
@@ -499,7 +522,7 @@ test('TikTok repairs an older review without approving it, regenerating images o
   const repaired=await s.channels.refreshReview(s.story.id,'tiktok');
   assert.deepEqual(repaired,{state:'review',updated:true,messageId:first.messageId});
   assert.equal(s.state.messages.length,count);assert.equal(job(s,'tiktok').state,'review');
-  assert.equal(s.channelState.uploads.length,1);assert.equal(s.channelState.generated,1);
+  assert.equal(s.channelState.uploads.length,1);assert.equal(s.channelState.generated,3);
   assert.equal((await s.channels.refreshReview(s.story.id,'x')).updated,false);
   s.db.native.prepare('DELETE FROM runtime WHERE key=?').run('channel_review_control:'+s.story.id+':tiktok');
   const legacy=await s.channels.refreshReview(s.story.id,'tiktok');

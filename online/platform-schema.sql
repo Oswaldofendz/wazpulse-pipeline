@@ -40,3 +40,18 @@ CREATE TABLE IF NOT EXISTS image_provider_budget (
   PRIMARY KEY(day,provider)
 );
 CREATE INDEX IF NOT EXISTS channel_queue ON channel_jobs(state,created_at);
+
+CREATE TABLE IF NOT EXISTS carousel_images (
+  image_id TEXT PRIMARY KEY,
+  parent_id TEXT REFERENCES stories(id),
+  plan_id TEXT NOT NULL DEFAULT '',
+  position INTEGER NOT NULL DEFAULT 0,
+  state TEXT NOT NULL DEFAULT 'new',
+  manifest TEXT NOT NULL,
+  image TEXT,
+  provider TEXT,
+  request_id TEXT,
+  error TEXT,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);

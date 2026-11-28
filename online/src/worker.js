@@ -13,6 +13,7 @@ import {auditRequest} from './audit.js';
 import {createFast} from './fast.js';
 import {socialRevisions} from './social-revision.js';
 import {imageProvidersStatus} from './image-backups.js';
+import {Buffer} from 'node:buffer';
 
 const json = (data, status = 200) => Response.json(data, {status, headers: {'Cache-Control': 'no-store'}});
 const active = env => env.PIPELINE_ENABLED === 'true';
@@ -34,7 +35,7 @@ export default {
     if(['/tiktok/connect','/tiktok/connect.js','/tiktok/start','/tiktok/callback'].includes(path))return tiktokAuthRequest(request,env);
     if(path==='/auditoria'||path==='/auditoria/app.js')return auditRequest(request);
     if (path === '/health' && request.method === 'GET') {
-      return json({service: 'wacapital-online', version: '0.11.0', enabled: active(env), databaseBound: Boolean(env.DB), mediaEnabled: env.MEDIA_ENABLED === 'true'});
+      return json({service: 'wacapital-online', version: '0.12.1', enabled: active(env), databaseBound: Boolean(env.DB), mediaEnabled: env.MEDIA_ENABLED === 'true'});
     }
     if (path === '/telegram/webhook' && request.method === 'POST') {
       if (!await secretMatches(request.headers.get('X-Telegram-Bot-Api-Secret-Token'), env.TELEGRAM_WEBHOOK_SECRET)) return json({error: 'Unauthorized'}, 401);
@@ -57,6 +58,20 @@ export default {
       if (!env.DB) return json({error: 'Database not configured'}, 503);
       try {
         const pipeline = createPipeline(env);
+        const carousel=path.match(/^\/admin\/carousel\/([a-f0-9]{32})\/(tiktok|instagram)(?:\/([0-4]))?$/);
+        if(carousel&&request.method==='GET'){
+          const [,id,platform,position]=carousel,db=store(env.DB);
+          const saved=await db.first('SELECT value FROM runtime WHERE key=?','channel_social_kit:'+id+':'+platform);
+          const kit=saved?JSON.parse(saved.value):null;
+          if(!kit?.visualPlan?.id)return json({error:'Generated carousel not ready'},404);
+          const rows=await db.all('SELECT position,state,provider,error,manifest,image FROM carousel_images WHERE parent_id=? AND plan_id=? ORDER BY position',id,kit.visualPlan.id);
+          if(position!==undefined){
+            const image=rows.find(row=>row.position===Number(position))?.image;
+            if(!image)return json({error:'Image unavailable'},404);
+            return new Response(Buffer.from(image,'base64'),{headers:{'Content-Type':image.startsWith('iVBOR')?'image/png':image.startsWith('UklG')?'image/webp':'image/jpeg','Cache-Control':'private, no-store'}});
+          }
+          return json({plan:kit.visualPlan,frames:rows.map(({image,manifest,...row})=>({...row,prompt:JSON.parse(manifest).prompt}))});
+        }
         if(path==='/admin/image-providers'&&request.method==='GET')return json({costPolicy:env.IMAGE_COST_POLICY==='allow-paid'?'allow-paid':'free-only',providers:imageProvidersStatus(env),budget:await store(env.DB).all('SELECT * FROM image_provider_budget ORDER BY day DESC LIMIT 20')});
         const imageRecovery=path.match(/^\/admin\/image-recovery\/([a-f0-9]{32})$/);
         if(imageRecovery&&request.method==='POST')return json(await createChannels(env).resumeImage(imageRecovery[1]));

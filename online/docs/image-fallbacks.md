@@ -1,42 +1,31 @@
-# Imágenes y respaldos de WaCapital
+# Imágenes y capacidad gratuita
 
-Actualizado: 20 de noviembre de 2026. Política activa: coste adicional de imágenes de 0 €.
+Actualizado: 28 de noviembre de 2026. Política activa: free-only; coste adicional autorizado de imágenes: 0 €.
 
-## Comportamiento
+Cloudflare es el generador principal. El límite anterior de tres intentos diarios era un límite interno de WaCapital, no el cupo completo de Cloudflare. Se amplía a 30 intentos compartidos entre portadas y escenas. Cada imagen Flux.1 Schnell a cuatro pasos consume aproximadamente 57,6 neuronas: 30 imágenes equivalen a unas 1.728 neuronas frente a las 10.000 diarias gratuitas publicadas. Otros usos de IA también consumen neuronas; se conserva la política gratuita y el circuito que detiene llamadas ante una respuesta de cuota. No se activa un plan de pago.
 
-Los gráficos con cotizaciones conservan sus datos reales. Los retratos oficiales conservan sus créditos. Las noticias cuyo titular afirma una subida o caída de un activo reciben una ilustración original del activo y la dirección, sin inventar precios, porcentajes, ejes ni una curva histórica.
+Los carruseles reservan conjuntamente el cupo de todas las imágenes que faltan. Los intentos fallidos también cuentan. Se almacenan los resultados válidos para no repetir generaciones al renderizar cada lámina o preparar el mismo plan para otra plataforma. Tras un fallo o falta de cupo, el borrador queda pendiente: el respaldo de dibujos está retirado incluso si una configuración antigua conserva EDITORIAL_FALLBACK_ENABLED=true.
 
-Para otras noticias, Cloudflare sigue siendo el generador principal. La cadena contempla cinco integraciones de IA: Cloudflare, Pollinations, Together, Stability y AI Horde. Los tres servicios autenticados intermedios están desactivados en la política gratuita y no hay claves instaladas para ellos. AI Horde solo recibe los asuntos compatibles con sus condiciones. Una ilustración editorial local permite completar el trabajo cuando no queda una IA disponible.
+## Alternativas comprobadas
 
-Cada intento remoto queda registrado antes del envío. Una respuesta perdida no repite ese mismo proveedor. Los fallos, la falta de saldo y los límites diarios permiten continuar; la cola gratuita espera hasta 120 segundos antes de utilizar la ilustración editorial. Los límites por proveedor cuentan también los intentos fallidos. No se siguen URL de descarga arbitrarias devueltas por terceros.
+- **AI Horde:** respaldo gratuito habilitable, sujeto a disponibilidad de voluntarios y a sus condiciones. La integración excluye criptomonedas y blockchain; no se disimula el tema para eludir esa restricción. Mantiene su límite independiente de dos intentos diarios y una espera acotada. Si no completa la imagen, el trabajo queda pendiente.
+- **Hugging Face Inference Providers:** ofrece a usuarios gratuitos 0,10 USD mensuales de crédito, sujeto a cambios. Requiere una cuenta y token, no configurados aquí. Ese crédito limitado no equivale a generación ilimitada ni a cinco respaldos operativos.
+- **Pollinations, Together y Stability:** existen adaptadores, pero están desactivados en la política gratuita y no tienen claves instaladas. No se anuncian como capacidad gratuita disponible.
+- **Imagen y modelos de imagen de Gemini:** sus API consultadas no ofrecen un nivel gratuito para generación. Las promociones o interfaces web de consumo no constituyen una API gratuita para este bot.
 
-El límite interno `DAILY_VISUAL_LIMIT` controla los intentos de WaCapital; no representa el saldo total de Neurons de la cuenta de Cloudflare. Se conserva el límite existente. La ilustración local usa el renderizador existente, sin una llamada de generación de imágenes.
-
-## Coste y credenciales
-
-- `IMAGE_COST_POLICY=free-only`: política por defecto y activa. Bloquea los proveedores que requieren saldo aunque alguien añada sus claves o active accidentalmente otro interruptor.
-- `EDITORIAL_FALLBACK_ENABLED=true`: permite terminar con arte editorial original.
-- `IMAGE_BACKUP_WAIT_SECONDS=120`: espera de Horde, limitada a 60–600 segundos.
-- `IMAGE_REMOTE_BACKUPS_ENABLED=false`: los servicios autenticados permanecen desactivados.
-
-Una futura activación de pago requiere autorización nueva para cambiar la política, habilitar los respaldos y guardar las claves como secretos: `POLLINATIONS_API_KEY`, `TOGETHER_API_KEY`, `STABILITY_API_KEY`. Cada límite diario es independiente y se acota a un máximo de 20. No se deben guardar valores de claves en este repositorio.
-
-## Contexto y revisión
-
-Todos los proveedores reciben el mismo titular original, extracto, protagonistas y acción. La ilustración reconoce expresiones como “Bitcoin selloff”, “Bitcoin’s falling price” y “la caída del precio de Bitcoin”. No interpreta “Nvidia drops acquisition plans” como una caída de su cotización. La escena de una negociación usa diálogo diplomático, sin atribuir un acuerdo que la fuente no afirma.
-
-El arte vectorial se etiqueta como ilustración editorial, no como fotografía de un suceso, imagen con IA ni gráfico de cotizaciones. Las noticias siguen pasando por aprobación antes de compartir. Una entrega incierta de Telegram nunca se reenvía por esta recuperación.
+No se incorporan claves públicas compartidas, pruebas de pago, navegación automatizada por generadores web ni servicios sin condiciones verificadas. Para usar una alternativa autenticada hay que disponer primero de su cuenta, condiciones y crédito gratuito vigente.
 
 ## Operación
 
-`GET /admin/image-providers` muestra integraciones, configuración, política de coste y presupuestos, sin revelar claves.
+GET /admin/image-providers informa de integraciones, límites y configuración sin exponer claves. El máximo de 30 corresponde solo al proveedor principal; los adaptadores autenticados mantienen sus límites independientes y el bloqueo free-only.
 
-`POST /admin/image-recovery/<story_id>` reanuda únicamente formatos ya solicitados, sin archivos generados o entregados, sin aprobación final y sin entregas inciertas. Conserva los borradores aún no solicitados para generación. Requiere el secreto administrativo y toma el mismo bloqueo que la cola visual.
+Las peticiones se registran antes del envío. Las respuestas perdidas no se reenvían automáticamente al mismo proveedor ese día. Cloudflare vuelve a comprobarse en el siguiente día UTC para imágenes pendientes. Telegram conserva su protección contra entregas duplicadas y la aprobación final sigue siendo humana.
 
-Fuentes técnicas consultadas:
+Fuentes primarias:
 
+- [Cloudflare: asignación gratuita y precios](https://developers.cloudflare.com/workers-ai/platform/pricing/).
+- [Cloudflare: Flux.1 Schnell y parámetros](https://developers.cloudflare.com/workers-ai/models/flux-1-schnell/).
 - [AI Horde: condiciones](https://aihorde.net/terms/).
-- [Cloudflare: precios y asignación gratuita](https://developers.cloudflare.com/workers-ai/platform/pricing/).
-- [Pollinations: API y autenticación](https://gen.pollinations.ai/docs).
-- [Together: generación y salida Base64](https://docs.together.ai/docs/inference/images/overview).
-- [Stability: autenticación, generación y respuestas](https://docs.stability.ai/api-reference).
+- [Hugging Face: créditos de Inference Providers](https://huggingface.co/docs/inference-providers/pricing).
+- [Pollinations: API vigente](https://gen.pollinations.ai/docs).
+- [Google: precios de las API de imagen](https://ai.google.dev/gemini-api/docs/pricing/).
