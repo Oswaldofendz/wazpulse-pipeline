@@ -9,6 +9,34 @@ const JPEG='/9j/'+'A'.repeat(160),event='a'.repeat(32),file=HF_SPACE+'/gradio_ap
 const story={id:'d'.repeat(32),title:'Bitcoin tumbles as stocks fall',snippet:'Traders study the market decline.',source:'Fixture',source_url:'https://example.test',published_at:NOW,editorial:{headline:'Bitcoin cae'}};
 function fixture(){const s=setup({DAILY_VISUAL_LIMIT:'0',HF_SPACES_ENABLED:'true',HORDE_ENABLED:'true'});s.db.native.prepare("INSERT INTO stories(id,event_key,title,source,source_url,published_at,priority,snippet,state,editorial,created_at) VALUES(?,?,?,?,?,?,100,?,'approved',?,?)").run(story.id,story.id,story.title,story.source,story.source_url,NOW,story.snippet,JSON.stringify(story.editorial),NOW);return s;}
 function mock(calls){return async(url,options={})=>{calls.push({url,options});if(options.method==='POST')return Response.json({event_id:event});if(url.endsWith(event))return new Response('event: complete\ndata: '+JSON.stringify([{url:file}])+'\n\n');if(url===file)return new Response(Buffer.from(JPEG,'base64'));throw Error('Unexpected provider');};}
+
+test('UTC midnight retains a live image request instead of submitting another generation',async()=>{
+ const s=fixture(),calls=[];let clock=Date.parse('2026-11-28T23:59:30Z');
+ const images=createImages(s.env,{now:()=>clock,fetcher:mock(calls)}),brief=visualBrief(story);
+ await images.next(story.id,brief);clock+=60000;assert.equal((await images.next(story.id,brief)).state,'ready');assert.equal(calls.filter(c=>c.options.method==='POST').length,1);
+});
+test('an immediate confirmed quota failure is saved and prevents trying another model in the same GPU pool',async()=>{
+ const s=fixture();let submissions=0;const fetcher=async(url,o={})=>{if(o.method==='POST'){submissions++;return Response.json({event_id:event});}return new Response('event: error\ndata: "GPU quota exceeded. Try again in 00:05:00"\n\n');};
+ const images=createImages(s.env,{now:()=>NOW,fetcher,connection:async(env,run)=>run(fetcher)});
+ assert.equal((await images.next(story.id,visualBrief(story))).state,'daily-limit');assert.equal(submissions,1);
+ const row=s.db.native.prepare('SELECT state,request_id FROM channel_images').get();assert.equal(row.state,'fallback');assert.equal(row.request_id,null);
+ await images.next(story.id,visualBrief(story));assert.equal(submissions,1);
+});
+
+test('a confirmed model rejection can retry after cooldown within the same day',async()=>{
+ const s=fixture();let clock=NOW,posts=0,available=false;
+ const fetcher=async(url,o={})=>{if(o.method==='POST'){posts++;return Response.json({event_id:event});}if(!available)return new Response('event: error\ndata: "Model temporarily unavailable"\n\n');if(url.endsWith(event))return new Response('event: complete\ndata: '+JSON.stringify([{url:file}])+'\n\n');return new Response(Buffer.from(JPEG,'base64'));};
+ const images=createImages(s.env,{now:()=>clock,fetcher,connection:async(env,run)=>run(fetcher)});
+ assert.equal((await images.next(story.id,visualBrief(story))).state,'daily-limit');assert.equal(posts,2);
+ clock+=300001;available=true;assert.equal((await images.next(story.id,visualBrief(story))).state,'ready');assert.equal(posts,3);
+});
+test('a read interruption after submission retains the queued image and never creates a second job',async()=>{
+ const s=fixture();let posts=0,interrupted=true;
+ const fetcher=async(url,o={})=>{if(o.method==='POST'){posts++;return Response.json({event_id:event});}if(interrupted)throw Error('connection interrupted');if(url.endsWith(event))return new Response('event: complete\ndata: '+JSON.stringify([{url:file}])+'\n\n');return new Response(Buffer.from(JPEG,'base64'));};
+ const images=createImages(s.env,{now:()=>NOW,fetcher,connection:async(env,run)=>run(fetcher)});
+ assert.equal((await images.next(story.id,visualBrief(story))).state,'pending');assert.equal(s.db.native.prepare('SELECT state FROM channel_images').get().state,'waiting-hf');
+ interrupted=false;assert.equal((await images.next(story.id,visualBrief(story))).state,'ready');assert.equal(posts,1);
+});
 test('crypto falls back to a real anonymous HF generation without paid calls or Horde submission',async()=>{
   const s=fixture(),calls=[],images=createImages(s.env,{now:()=>NOW,fetcher:mock(calls)}),brief=visualBrief(story);
   assert.equal((await images.next(story.id,brief)).provider,'hf-spaces');

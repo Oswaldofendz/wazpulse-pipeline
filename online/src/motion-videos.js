@@ -7,7 +7,8 @@ import{createCarouselImages}from'./carousel-images.js';
 import{ensureVideoSchema,validMp4}from'./videos.js';
 import{createStorage}from'./storage.js';
 import{hfAccount}from'./hf-images.js';
-import{motionPrompt,submitMotion,pollMotion}from'./hf-motion.js';
+import{hfPool,hfFailure}from'./media-quota.js';
+import{motionPrompt,submitMotion,pollMotion,motionOrigin}from'./hf-motion.js';
 import{renderMotionVideo}from'./motion-render.js';
 import{withHfConnection}from'./hf-connection.js';
 import{createNarration}from'./news-narration.js';
@@ -98,15 +99,21 @@ export function createMotionVideos(env,{fetcher=fetch,now=Date.now,images,submit
     const clip=await db.first("SELECT * FROM motion_clips WHERE story_id=? AND state!='ready' ORDER BY CASE WHEN state='generating' AND updated_at<? THEN 1 ELSE 0 END,position LIMIT 1",job.story_id,instant-120000);
     if(!clip){await db.run('UPDATE video_jobs SET state=?,lease_until=0,error=NULL WHERE story_id=?',plan.voice?'motion-narration':'motion-encoding',job.story_id);return{state:'motion-clips-ready'};}
     const account=await hfAccount(env,fetcher,instant),token=account.usable?env.HF_SPACES_TOKEN:undefined;
+    if(account.configured&&!account.usable){await wait(job,'hf-account-verification',instant+300000);return{state:'motion-wait'};}
     const oldRequest=clip.request?JSON.parse(clip.request):null;
     if(oldRequest&&clip.identity===account.identity){
-     const result=continuous?await connection(env,apiFetch=>poll(oldRequest,{fetcher:apiFetch,token})):await poll(oldRequest,{fetcher,token});
+     const result=continuous?await connection(env,apiFetch=>poll(oldRequest,{fetcher:apiFetch,token}),motionOrigin(oldRequest.provider)):await poll(oldRequest,{fetcher,token});
      if(result.state==='pending'&&instant-clip.updated_at<1200000){await db.run('UPDATE video_jobs SET lease_until=? WHERE story_id=?',instant+30000,job.story_id);return{state:'motion-generating',position:clip.position};}
      if(result.state==='ready'){await saveClip(job.story_id,clip.position,result.bytes);await db.run("UPDATE video_jobs SET state='motion-clips',lease_until=0,error=NULL WHERE story_id=?",job.story_id);return{state:'motion-clip-ready',position:clip.position};}
-     await db.run("UPDATE motion_clips SET state='failed',request=NULL,error=? WHERE story_id=? AND position=?",result.reason||'generation-unconfirmed',job.story_id,clip.position);
-     await wait(job,'motion-provider-unavailable',instant+DAY);return{state:'motion-provider-unavailable'};
+     await db.run("UPDATE motion_clips SET state='failed',request=NULL,error=? WHERE story_id=? AND position=?",(result.state==='failed'?'confirmed:':'')+(result.reason||'generation-unconfirmed'),job.story_id,clip.position);
+     const failure=await hfFailure(env,account.identity,result,instant,oldRequest.provider==='wan-preview'?'wan-preview':'wan-video');
+     await wait(job,'motion-provider-unavailable',result.state==='failed'?(env.VIDEO_MOTION_BACKUP_ENABLED==='true'&&failure.reason!=='shared-gpu-quota'?instant+1000:failure.until):instant+DAY);return{state:'motion-provider-unavailable'};
     }
-    if(['calling','failed'].includes(clip.state)&&instant-clip.updated_at<DAY&&clip.identity===account.identity){await wait(job,'motion-submission-unconfirmed',clip.updated_at+DAY);return{state:'motion-wait'};}
+    if(['calling','failed'].includes(clip.state)&&!clip.error?.startsWith('confirmed:')&&instant-clip.updated_at<DAY&&clip.identity===account.identity){await wait(job,'motion-submission-unconfirmed',clip.updated_at+DAY);return{state:'motion-wait'};}
+    const globalPool=await hfPool(env,account.identity,instant);
+    if(globalPool){await wait(job,globalPool.reason,globalPool.until);return{state:'motion-wait',until:globalPool.until};}
+    const primary=await hfPool(env,account.identity,instant,'wan-video');let provider;
+    if(primary){const backup=env.VIDEO_MOTION_BACKUP_ENABLED==='true'?await hfPool(env,account.identity,instant,'wan-preview'):primary;if(backup){await wait(job,primary.reason,Math.min(primary.until,backup.until));return{state:'motion-wait'};}provider='wan-preview';}
     if(!job.audio_day){
      const cap=/^[0-2]$/.test(String(env.DAILY_VIDEO_LIMIT))?Number(env.DAILY_VIDEO_LIMIT):1;
      const reserved=cap&&await db.first('INSERT INTO motion_budget(day,used) VALUES(?,1) ON CONFLICT(day) DO UPDATE SET used=used+1 WHERE used<? RETURNING used',day,cap);
@@ -117,16 +124,16 @@ export function createMotionVideos(env,{fetcher=fetch,now=Date.now,images,submit
     const scene=plan.scenes[clip.position],frame=await db.first('SELECT image FROM carousel_images WHERE parent_id=? AND plan_id=? AND position=?',parent.id,job.image_plan,scene.index);if(!frame?.image)throw new ServiceError('motion-reference');
     await db.run("UPDATE motion_clips SET state='calling',request=NULL,identity=?,updated_at=? WHERE story_id=? AND position=?",account.identity,instant,job.story_id,clip.position);
     const begin=async apiFetch=>{
-     const request=await submit(frame.image,motionPrompt(parent,{title:scene.title,body:scene.promptDetail,index:scene.index,shotType:scene.shotType,take:scene.take}),{fetcher:apiFetch,token,duration:scene.duration||4,steps:4});
+     const request=await submit(frame.image,motionPrompt(parent,{title:scene.title,body:scene.promptDetail,index:scene.index,shotType:scene.shotType,take:scene.take}),{fetcher:apiFetch,token,duration:scene.duration||4,steps:4,provider});
      await env.DB.batch([
       env.DB.prepare("UPDATE motion_clips SET state='generating',request=?,error=NULL WHERE story_id=? AND position=?").bind(JSON.stringify(request),job.story_id,clip.position),
       env.DB.prepare("UPDATE video_jobs SET state='motion-clips',lease_until=?,error=NULL WHERE story_id=?").bind(instant+30000,job.story_id)
      ]);
      return continuous?poll(request,{fetcher:apiFetch,token,timeout:90000}):{state:'pending'};
     };
-    const generated=continuous?await connection(env,begin):await begin(fetcher);
+    const generated=continuous?await connection(env,begin,motionOrigin(provider)):await begin(fetcher);
     if(generated.state==='ready'){await saveClip(job.story_id,clip.position,generated.bytes);await db.run("UPDATE video_jobs SET state='motion-clips',lease_until=0,error=NULL WHERE story_id=?",job.story_id);return{state:'motion-clip-ready',position:clip.position};}
-    if(generated.state==='failed'){await db.run("UPDATE motion_clips SET state='failed',request=NULL,error=? WHERE story_id=? AND position=?",generated.reason||'generation-unavailable',job.story_id,clip.position);await wait(job,'motion-provider-unavailable',now()+DAY);return{state:'motion-provider-unavailable'};}
+    if(generated.state==='failed'){await db.run("UPDATE motion_clips SET state='failed',request=NULL,error=? WHERE story_id=? AND position=?",'confirmed:'+(generated.reason||'generation-unavailable'),job.story_id,clip.position);const failure=await hfFailure(env,account.identity,generated,now(),provider==='wan-preview'?'wan-preview':'wan-video');await wait(job,'motion-provider-unavailable',env.VIDEO_MOTION_BACKUP_ENABLED==='true'&&failure.reason!=='shared-gpu-quota'?instant+1000:failure.until);return{state:'motion-provider-unavailable'};}
     return{state:'motion-submitted',position:clip.position};
    }
    let spoken;

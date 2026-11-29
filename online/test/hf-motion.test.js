@@ -1,8 +1,16 @@
 import test from'node:test';import assert from'node:assert/strict';
 import{WAN_SPACE,submitMotion,pollMotion,motionPrompt}from'../src/hf-motion.js';
 import{withHfConnection}from'../src/hf-connection.js';
+import{WAN_BACKUP_SPACE}from'../src/hf-endpoints.js';
 const eventId='e'.repeat(32),hash='a'.repeat(64),path='/tmp/gradio/'+hash+'/reference.jpg';
 const bytes=new Uint8Array([0,0,0,32,102,116,121,112,...Array(120).fill(0)]);
+
+test('the optional motion adapter uses its own published inputs, fixed host and request-bound downloads',async()=>{
+ const calls=[],fetcher=async(url,o={})=>{calls.push({url,o});if(url.endsWith('/upload'))return Response.json([path]);if(url.endsWith('/generate_video'))return Response.json({event_id:eventId});if(url.endsWith(eventId))return new Response('event: complete\ndata: '+JSON.stringify([{video:{url:WAN_BACKUP_SPACE+'/gradio_api/file=/tmp/test.mp4'}}])+'\n\n');return new Response(bytes);};
+ const task=await submitMotion('/9j/AAAA','Source-specific movement',{provider:'wan-preview',fetcher,duration:5});assert.equal(task.provider,'wan-preview');
+ assert.equal((await pollMotion(task,{fetcher})).state,'ready');assert.ok(calls.every(c=>c.url.startsWith(WAN_BACKUP_SPACE)));
+ const data=JSON.parse(calls.find(c=>c.url.endsWith('/generate_video')).o.body).data;assert.equal(data.length,17);assert.equal(data[1],null);assert.equal(data[5],5);assert.deepEqual(data.slice(-3),[true,true,true]);
+});
 test('motion calls upload actual references, pin every operation to the returned replica and preserve news context',async()=>{
  const calls=[],token='test-only',fetcher=async(url,options)=>{calls.push({url,options});if(url.endsWith('/upload'))return Response.json([path],{headers:{'x-proxied-replica':'replica-1'}});if(url.endsWith('/generate_video'))return Response.json({event_id:eventId});if(url.endsWith('/'+eventId))return new Response('event: complete\ndata: '+JSON.stringify([{url:WAN_SPACE+'/gradio_api/file=/tmp/gradio/'+hash+'/video.mp4'}])+'\n\n');return new Response(bytes);};
  const prompt=motionPrompt({title:'Bybit keeps completed hack report confidential',snippet:'Preliminary forensic reports from 2025.'},{title:'Reservado',body:'Más detalles podrían ayudar a atacantes.'});

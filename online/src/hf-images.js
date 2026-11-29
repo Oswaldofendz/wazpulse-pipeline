@@ -14,10 +14,12 @@ export const hfSpaceHeaders=token=>token?{'x-hf-authorization':'Bearer '+token}:
 export async function hfAccount(env,fetcher=fetch,instant=Date.now()){
   if(!env.HF_SPACES_TOKEN)return {configured:false,usable:false,identity:'anonymous'};
   const db=store(env.DB),hash=await digest(env.HF_SPACES_TOKEN),saved=await db.first("SELECT value FROM runtime WHERE key='hf_account_check'");
-  if(saved){const cached=JSON.parse(saved.value);if(cached.hash===hash&&instant-cached.checkedAt<86400000){const {hash:_,...publicState}=cached;return publicState;}}
-  let freeAccount=false;
-  try{const response=await fetcher('https://huggingface.co/api/whoami-v2',{headers:{Authorization:'Bearer '+env.HF_SPACES_TOKEN},redirect:'manual',signal:AbortSignal.timeout(10000)});if(response.ok){const user=JSON.parse(await readBounded(response,100000));freeAccount=user.type==='user'&&user.isPro===false;}}catch{}
-  const result={configured:true,usable:freeAccount,freeAccount,identity:freeAccount?'account':'anonymous',checkedAt:instant};
+  if(saved){const cached=JSON.parse(saved.value);if(cached.hash===hash&&instant<(cached.expiresAt||cached.checkedAt+86400000)){const {hash:_,...publicState}=cached;return publicState;}}
+  let freeAccount=false,verified=false;
+  try{const response=await fetcher('https://huggingface.co/api/whoami-v2',{headers:{Authorization:'Bearer '+env.HF_SPACES_TOKEN},redirect:'manual',signal:AbortSignal.timeout(10000)});if(response.ok){const user=JSON.parse(await readBounded(response,100000));verified=true;freeAccount=user.type==='user'&&user.isPro===false;}}catch{}
+  // Never change to anonymous identity when a configured account cannot be
+  // verified. An outage is not permission to consume a second quota pool.
+  const result={configured:true,usable:freeAccount,freeAccount,identity:'account',checkedAt:instant,expiresAt:instant+(verified?86400000:300000),...(!verified?{reason:'verification-unavailable'}:{})};
   await db.set('hf_account_check',{...result,hash});return result;
 }
 export async function submitHfImage(brief,fetcher=fetch,model='flux',token){

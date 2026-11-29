@@ -1,6 +1,6 @@
 # Imágenes y capacidad gratuita
 
-Actualizado: 28 de noviembre de 2026. Política activa: free-only; coste adicional autorizado: 0 €.
+Actualizado: 29 de noviembre de 2026. Política activa: free-only; coste adicional autorizado: 0 €.
 
 La cadena automática es Cloudflare → Hugging Face ZeroGPU → AI Horde cuando el contenido cumple sus condiciones. Cada solicitud incluye el titular, el extracto y el detalle de la lámina. Todas las imágenes deben estar listas antes de entregar el carrusel; no se rellena con iconos o plantillas. Los resultados válidos se guardan para no regenerarlos al renderizar o recuperar una entrega.
 
@@ -10,13 +10,13 @@ Cloudflare tiene un máximo interno de 30 intentos diarios compartidos entre por
 
 ZeroGPU es distinto de la API de pago Inference Providers. Usa las API públicas de Spaces con un máximo interno de 12 intentos diarios de imagen. Z-Image-Turbo es la primera opción por su menor reserva de GPU; Flux.1 Schnell es el modelo alternativo. Ambos comparten la cuota de la cuenta y no se presentan como proveedores independientes.
 
-ZeroGPU publica dos minutos de GPU diarios para visitantes y cinco para cuentas gratuitas, renovados 24 horas después del primer uso. Los vídeos también consumen ese presupuesto. No garantiza disponibilidad continua ni un número fijo de imágenes. La tabla actual de Inference Providers no incluye crédito mensual para cuentas gratuitas; no se configura ese servicio.
+ZeroGPU publica dos minutos de GPU diarios para visitantes y cinco para cuentas gratuitas, renovados 24 horas después del primer uso. Los vídeos y la voz Qwen también consumen ese presupuesto. La nueva [coordinación de cupos y voz CPU](media-reliability.md) comparte los avisos de agotamiento entre esas rutas. No garantiza disponibilidad continua ni un número fijo de imágenes. La tabla actual de Inference Providers no incluye crédito mensual para cuentas gratuitas; no se configura ese servicio.
 
 La clave se verifica antes de usarla. Solo se permiten cuentas personales no PRO para evitar consumo adicional de pago. Se transmite exclusivamente a los hosts fijos del servicio y a whoami-v2; se guarda como secreto de Cloudflare y en almacenamiento cifrado de Windows. No se registra la clave, el correo ni la identidad en la base de datos.
 
 Se comprobó en producción un carrusel completo de tres imágenes de una noticia cripto mediante Z-Image-Turbo, sin generaciones de Cloudflare. Las tres quedaron listas y Telegram confirmó su entrega para revisión humana. La aprobación final y la publicación siguen separadas.
 
-La API devuelve un identificador y una pista de réplica. Esa pista en la URL no garantiza afinidad desde Cloudflare: se observó un cambio de servidor al leer una referencia de vídeo. HF_PERSISTENT_CONNECTION_ENABLED activa una conexión TLS verificada con HTTP keep-alive para iniciar, consultar y descargar una generación, sin consumir tiempo del navegador. La autenticación de Spaces sigue x-hf-authorization como el cliente oficial de Gradio; la comprobación de identidad en el Hub utiliza Authorization. Las sesiones y archivos de una réplica incorrecta se recuperan con lecturas acotadas, sin iniciar otra generación. Una respuesta de inicio perdida no se reenvía al mismo modelo ese día. Los circuitos distinguen cuenta y visitante para no heredar una cuota anónima agotada al conectar la cuenta.
+La API devuelve un identificador y una pista de réplica. Esa pista en la URL no garantiza afinidad desde Cloudflare: se observó un cambio de servidor al leer una referencia de vídeo. HF_PERSISTENT_CONNECTION_ENABLED activa una conexión TLS verificada con HTTP keep-alive para iniciar, consultar y descargar una generación, sin consumir tiempo del navegador. La autenticación de Spaces sigue x-hf-authorization como el cliente oficial de Gradio; la comprobación de identidad en el Hub utiliza Authorization. Las sesiones y archivos de una réplica incorrecta se recuperan con lecturas acotadas, sin iniciar otra generación. Una respuesta de inicio perdida conserva una protección de 24 horas. Un rechazo confirmado sí puede reintentarse después del enfriamiento y dentro del límite diario. Los circuitos distinguen cuenta y visitante para no heredar una cuota anónima agotada al conectar la cuenta.
 
 ## Otros adaptadores
 

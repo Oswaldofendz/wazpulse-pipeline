@@ -1,0 +1,48 @@
+import {store} from './store.js';
+
+export const UTC_DAY=86400000;
+export const nextUtcDay=now=>Math.floor(now/UTC_DAY)*UTC_DAY+UTC_DAY;
+// HTTP 429 alone means throttling, not an exhausted daily allowance.
+export const exhausted=error=>/quota|neurons|daily.{0,30}limit|exceed.{0,40}(?:allowance|allocation|usage|limit)/i.test(String(error?.reason||error?.message||error||''));
+export function retryInstant(reason,now=Date.now(),fallback=UTC_DAY){
+ const text=String(reason||''),clock=/(?:try again|retry|reset)[^\d]{0,30}(\d{1,2}):(\d{2}):(\d{2})/i.exec(text);
+ if(clock)return now+Math.max(60000,Math.min(UTC_DAY,(+clock[1]*3600 + +clock[2]*60 + +clock[3])*1000+1000));
+ return now+fallback;
+}
+export async function hfPool(env,identity,now=Date.now(),model=''){
+ const rows=await store(env.DB).all('SELECT value FROM runtime WHERE key IN (?,?)','hf_space_circuit:'+identity,'hf_space_circuit:'+identity+':'+model);
+ return rows.map(r=>JSON.parse(r.value)).filter(r=>r.until>now).sort((a,b)=>b.until-a.until)[0]||null;
+}
+export async function hfFailure(env,identity,result,now=Date.now(),model){
+ const quota=result.quota===true||exhausted(result.reason),until=retryInstant(result.reason,now,quota?UTC_DAY:300000);
+ const key='hf_space_circuit:'+identity+(quota?'':':'+model);
+ const state={until,reason:quota?'shared-gpu-quota':'model-unavailable',observedAt:now};
+ await store(env.DB).set(key,state);return state;
+}
+// One cached pool read per Worker invocation. All CF models share Neurons:
+// text, image, speech and transcription must stop probing a known daily limit.
+export function quotaAwareEnv(env,{now=Date.now}={}){
+ if(!env.AI||!env.DB)return env;
+ const db=store(env.DB);let checked,checkedDay;
+ return {...env,AI:{run:async(model,args)=>{
+  const instant=now(),day=new Date(instant).toISOString().slice(0,10);
+  if(checkedDay!==day){checked=undefined;checkedDay=day;}
+  const blocked=await(checked??=db.first('SELECT value FROM runtime WHERE key=?','cloudflare_exhausted:'+day));
+  if(blocked){const error=Error('cloudflare-shared-neuron-quota');error.retryAt=nextUtcDay(instant);throw error;}
+  try{return await env.AI.run(model,args);}catch(error){
+   if(exhausted(error)){await db.set('cloudflare_exhausted:'+day,true);checked=Promise.resolve({value:'true'});error.retryAt=nextUtcDay(instant);}
+   throw error;
+  }
+ }}};
+}
+export async function mediaQuotaStatus(env,now=Date.now()){
+ const db=store(env.DB),day=new Date(now).toISOString().slice(0,10);
+ const rows=await db.all("SELECT key,value FROM runtime WHERE key=? OR key=? OR key LIKE 'hf_space_circuit:%'",'cloudflare_exhausted:'+day,'narration_preview_budget:'+day);
+ const budget=async sql=>{try{return await db.all(sql,day);}catch(error){if(/no such table/i.test(error.message))return[];throw error;}};
+ const [images,cfImages,narration,motion]=await Promise.all([budget('SELECT provider,used AS reservedRequests FROM image_provider_budget WHERE day=?'),budget('SELECT used AS reservedRequests FROM visual_budget WHERE day=?'),budget('SELECT scripts,voice_calls,characters,alignments FROM narration_budget WHERE day=?'),budget('SELECT used AS startedVideos FROM motion_budget WHERE day=?')]);
+ return {observedAt:new Date(now).toISOString(),costPolicy:env.IMAGE_COST_POLICY==='allow-paid'?'allow-paid':'free-only',localBudgets:{day,images,cloudflareImages:cfImages,narration,motion,previewScripts:Number(rows.find(r=>r.key==='narration_preview_budget:'+day)?.value||0),previewScriptLimit:2},
+  pools:[{id:'cloudflare',unit:'neurons',sharedBy:['text','images','speech','transcription'],dailyFreeAllocation:10000,remaining:null,remainingStatus:'not-measured',resetAt:new Date(nextUtcDay(now)).toISOString(),blocked:rows.some(r=>r.key==='cloudflare_exhausted:'+day)},
+   {id:'hf-zerogpu',unit:'GPU-seconds',sharedBy:['z-image','flux','qwen-voice-design','wan-video'],remaining:null,remainingStatus:'not-measured-with-current-token',circuits:rows.filter(r=>r.key.startsWith('hf_space_circuit:')).map(r=>({scope:r.key.replace('hf_space_circuit:',''),...JSON.parse(r.value)})).filter(r=>r.until>now)}],
+  routes:{images:['cloudflare','hf-z-image','hf-flux',...(env.HORDE_ENABLED==='true'?['horde-non-crypto']:[])],voice:['hf-qwen-voice-design',...(env.VIDEO_CPU_VOICE_ENABLED==='true'?['kokoro-spanish-cpu']:[]),'cloudflare-aura-es'],video:['hf-wan',...(env.VIDEO_MOTION_BACKUP_ENABLED==='true'?['hf-wan-preview-same-quota']:[])]},
+  note:'Local daily request caps are safeguards, not provider quota balances. HF models share one GPU allowance; switching models does not reset it.'};
+}

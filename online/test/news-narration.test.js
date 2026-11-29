@@ -1,12 +1,30 @@
 import test from'node:test';import assert from'node:assert/strict';
 import{setup,NOW}from'./helpers.js';import{validateNarrative,narrativePrompt,alignNarrative,generateNarrative}from'../src/news-narrative.js';import{createNarration,synthesizeNarration}from'../src/news-narration.js';
 import{calibrateSpeech}from'../src/motion-render.js';
+import{ensureMotionSchema}from'../src/motion-videos.js';
 const id='d'.repeat(32),story={title:'Bybit’s completed report will not be public',snippet:'The CTO believes details could help attackers. Preliminary reports date from 2025.'};
 const plan={voice:'aquila',source:{name:'Fixture'},scenes:[{title:'Bybit no publicará su informe',detail:'Bybit tiene listo el informe del ataque, pero no lo publicará.'},{title:'Riesgo de revelar detalles',detail:'Su director técnico cree que revelar más detalles podría ayudar a atacantes.'}]};
 const value=()=>({beats:[{voice:'Bybit tiene listo el informe. No lo publicará.',headline:'El informe seguirá reservado',evidence:plan.scenes[0].detail},{voice:'Su director técnico cree que los detalles podrían ayudar a atacantes.',headline:'El riesgo de revelar detalles',evidence:plan.scenes[1].detail}]});
 const recognized=script=>({results:{channels:[{alternatives:[{words:script.beats.flatMap(b=>b.voice.split(/\s+/)).map((w,i)=>({word:w.replace(/[.!]/g,''),start:.2+i*.35,end:.5+i*.35}))}]}]}});
 function fixture(overrides={}){const s=setup(),count={script:0,speak:0,align:0};s.db.native.prepare("INSERT INTO stories(id,event_key,title,source,source_url,published_at,priority,snippet,state,created_at) VALUES(?,?,?,'Fixture','https://example.test',?,100,?,'approved',?)").run(id,id,story.title,NOW,story.snippet,NOW);const script=validateNarrative(story,plan,value());
  const voice=createNarration(s.env,{now:()=>NOW,script:async()=>{count.script++;return script;},speak:async()=>{count.speak++;return new Uint8Array([73,68,51,...Array(120).fill(0)]);},transcribe:async()=>{count.align++;return recognized(script);},...overrides});return{...s,voice,count};}
+
+test('a repeated edition reuses only a revalidated script with matching source and scenes',async()=>{
+ const s=fixture(),second='e'.repeat(32);await s.voice.next(id,story,plan);
+ s.db.native.prepare("INSERT INTO stories(id,event_key,title,source,source_url,published_at,priority,snippet,state,created_at) VALUES(?,?,?,'Fixture','https://example.test/second',?,100,?,'approved',?)").run(second,second,story.title,NOW,story.snippet,NOW);
+ const reused=await s.voice.next(second,story,plan);assert.equal(reused.reused,true);assert.equal(s.count.script,1);assert.equal(s.db.native.prepare('SELECT scripts FROM narration_budget').get().scripts,1);
+ s.db.native.prepare('DELETE FROM news_narration WHERE story_id=?').run(second);
+ const changed=await s.voice.next(second,{...story,snippet:story.snippet+' Additional source context.'},plan);assert.equal(changed.reused,undefined);assert.equal(s.count.script,2);
+});
+test('two explicit preview attempts cannot exhaust the six-call production budget',async()=>{
+ const s=fixture();await ensureMotionSchema(s.env.DB);
+ s.db.native.prepare("INSERT INTO video_jobs(story_id,state,kit,plan,created_at,updated_at) VALUES(?,'review','{}',?,?,?)").run(id,JSON.stringify(plan),NOW,NOW);
+ s.db.native.prepare('INSERT INTO motion_sources(story_id,parent_id) VALUES(?,?)').run(id,id);
+ for(let i=0;i<2;i++)assert.equal((await s.voice.editScript(id,{action:'draft',feedback:'Explicit revision '+i})).state,'candidate');
+ assert.equal((await s.voice.editScript(id,{action:'draft',feedback:'One more revision'})).state,'script-preview-budget');assert.equal(s.count.script,2);
+ assert.equal((await s.voice.editScript(id,{action:'draft'})).reused,true);assert.equal(s.count.script,2);
+ assert.equal((await s.voice.next(id,{...story,snippet:story.snippet+' Additional source context.'},plan)).state,'script-ready');assert.equal(s.count.script,3);
+});
 test('conversational script is grounded in individual source facts and preserves attribution and negation',()=>{
  const good=validateNarrative(story,plan,value());assert.equal(good.beats.length,2);assert.equal(good.words,19);assert.match(narrativePrompt(story,plan).input.excerpt,/2025/);
  let bad=value();bad.beats[1].voice='Los detalles ayudarán a todos los próximos atacantes.';assert.throws(()=>validateNarrative(story,plan,bad),/attribution/);

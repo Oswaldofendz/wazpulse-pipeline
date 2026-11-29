@@ -21,6 +21,7 @@ import {withHfConnection} from './hf-connection.js';
 import {hfAccount} from './hf-images.js';
 import {createNarration} from './news-narration.js';
 import {audioMime} from './hf-speech.js';
+import {quotaAwareEnv,mediaQuotaStatus} from './media-quota.js';
 
 const json = (data, status = 200) => Response.json(data, {status, headers: {'Cache-Control': 'no-store'}});
 const active = env => env.PIPELINE_ENABLED === 'true';
@@ -35,6 +36,7 @@ async function secretMatches(actual, expected) {
 
 export default {
   async fetch(request, env, ctx) {
+    env=quotaAwareEnv(env);
     const path = new URL(request.url).pathname;
     if(path==='/share/x'||path.startsWith('/share/x/'))return shareXRequest(request,env);
     if(path==='/share/tiktok'||path.startsWith('/share/tiktok/'))return shareTikTokRequest(request,env);
@@ -42,7 +44,7 @@ export default {
     if(['/tiktok/connect','/tiktok/connect.js','/tiktok/start','/tiktok/callback'].includes(path))return tiktokAuthRequest(request,env);
     if(path==='/auditoria'||path==='/auditoria/app.js')return auditRequest(request);
     if (path === '/health' && request.method === 'GET') {
-      return json({service: 'wacapital-online', version: '0.17.0', enabled: active(env), databaseBound: Boolean(env.DB), mediaEnabled: env.MEDIA_ENABLED === 'true',videoEnabled:env.VIDEO_ENABLED==='true',videoMode:'generative-motion',narration:env.VIDEO_NARRATION_ENABLED==='true',creatorEditing:env.VIDEO_CREATOR_ENABLED==='true'});
+      return json({service: 'wacapital-online', version: '0.18.0', enabled: active(env), databaseBound: Boolean(env.DB), mediaEnabled: env.MEDIA_ENABLED === 'true',videoEnabled:env.VIDEO_ENABLED==='true',videoMode:'generative-motion',narration:env.VIDEO_NARRATION_ENABLED==='true',creatorEditing:env.VIDEO_CREATOR_ENABLED==='true'});
     }
     if (path === '/telegram/webhook' && request.method === 'POST') {
       if (!await secretMatches(request.headers.get('X-Telegram-Bot-Api-Secret-Token'), env.TELEGRAM_WEBHOOK_SECRET)) return json({error: 'Unauthorized'}, 401);
@@ -123,6 +125,7 @@ export default {
           }
           return json({plan,frames:rows.map(({image,manifest,...row})=>({...row,prompt:JSON.parse(manifest).prompt}))});
         }
+        if(path==='/admin/media-quotas'&&request.method==='GET')return json(await mediaQuotaStatus(env));
         if(path==='/admin/image-providers'&&request.method==='GET')return json({costPolicy:env.IMAGE_COST_POLICY==='allow-paid'?'allow-paid':'free-only',providers:imageProvidersStatus(env),budget:await store(env.DB).all('SELECT * FROM image_provider_budget ORDER BY day DESC LIMIT 20')});
         const imageRecovery=path.match(/^\/admin\/image-recovery\/([a-f0-9]{32})$/);
         if(imageRecovery&&request.method==='POST')return json(await createChannels(env).resumeImage(imageRecovery[1]));
@@ -253,6 +256,7 @@ export default {
     return json({error: 'Not found'}, 404);
   },
   async scheduled(event, env, ctx) {
+    env=quotaAwareEnv(env);
     if (active(env) && env.DB) {
       // Fast observation is independent of Render and media work. Redaction
       // drains more often but keeps the same shared hard daily call budget.

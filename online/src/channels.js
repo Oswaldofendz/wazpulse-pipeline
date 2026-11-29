@@ -398,10 +398,10 @@ export function createChannels(env,{fetcher=fetch,now=Date.now,render,generate}=
       if(result.state==='blocked')throw new ServiceError(result.reason);
       if(result.state==='daily-limit'&&job.error!=='quota-notice') {
         const edited=await edit(job,'⏳ '+platforms[codes[job.platform]]+' · Generación de imágenes pendiente\n\n'+
-          'No hay un generador gratuito disponible para completar todas las imágenes. El borrador está guardado. Se revisará el cupo al reiniciarse el día UTC.');
+          'Los generadores gratuitos disponibles no han completado todas las imágenes. El borrador y las escenas terminadas están guardados. El bot comprobará de nuevo la disponibilidad automáticamente.');
         if(edited)await db.run("UPDATE channel_jobs SET error='quota-notice' WHERE story_id=? AND platform=?",job.story_id,job.platform);
       }
-      if(result.state==='daily-limit')await db.run('UPDATE channel_jobs SET lease_until=? WHERE story_id=? AND platform=?',Date.parse(new Date(instant+86_400_000).toISOString().slice(0,10)+'T00:00:00Z'),job.story_id,job.platform);
+      if(result.state==='daily-limit')await db.run('UPDATE channel_jobs SET lease_until=? WHERE story_id=? AND platform=?',Number.isFinite(result.retryAt)?Math.max(instant+60000,result.retryAt):Date.parse(new Date(instant+86_400_000).toISOString().slice(0,10)+'T00:00:00Z'),job.story_id,job.platform);
       else if(result.state==='pending')await db.run('UPDATE channel_jobs SET lease_until=? WHERE story_id=? AND platform=?',instant+60_000,job.story_id,job.platform);
       if(result.provider==='horde'&&job.error!=='horde-queue-notice') {
         const edited=await edit(job,'⏳ '+platforms[codes[job.platform]]+' · Esperando imagen\n\nEl proveedor principal no pudo completar la imagen. El respaldo gratuito está en cola.'+
