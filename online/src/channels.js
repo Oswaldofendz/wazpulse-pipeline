@@ -20,6 +20,13 @@ const tiktokControlKey = id => 'channel_review_control:'+id+':tiktok';
 const jobWithCopy = "SELECT j.*, (SELECT value FROM runtime WHERE key='channel_x_copy:'||j.story_id AND j.platform='x') AS x_copy, COALESCE((SELECT value FROM runtime WHERE key='channel_social_kit:'||j.story_id||':'||j.platform),(SELECT value FROM runtime WHERE key='channel_social_kit:'||j.story_id AND j.platform!='x')) AS social_kit FROM channel_jobs j";
 const xForJob = (story, job) => xPublication(story, selectedXText(job.x_copy));
 const kitForJob = (story,job) => socialKit({...story,social_kit:job.social_kit});
+export function imageWaitNotice(result,platform){
+  const kind=result.waitKind||'provider-unavailable',titles={'internal-cap':'Límite temporal de solicitudes',unconfirmed:'Comprobando una imagen','provider-quota':'Cuota de un proveedor agotada','provider-unavailable':'Reintentando la generación'};
+  const descriptions={'internal-cap':'Se alcanzó un límite de intentos del bot. Las imágenes terminadas están guardadas.',unconfirmed:'Un generador no confirmó el resultado. Las imágenes terminadas están guardadas; los respaldos se comprueban por separado.','provider-quota':'Un proveedor indicó que agotó su cuota. Los respaldos todavía no han completado las imágenes que faltan.','provider-unavailable':'Un generador está tardando o no responde. Las imágenes terminadas están guardadas.'};
+  const progress=result.progress?`\nImágenes listas: ${result.progress.ready}/${result.progress.total}.`:'';
+  const retry=Number.isFinite(result.retryAt)?'\nPróxima revisión automática: '+new Date(result.retryAt).toISOString().replace('T',' ').slice(0,16)+' UTC.':'';
+  return '⏳ '+platform+' · '+titles[kind]+'\n\n'+descriptions[kind]+progress+retry;
+}
 export function newsCard(story) {
   const e=JSON.parse(story.editorial);
   const date=new Date(story.published_at).toLocaleDateString('es-ES',{timeZone:'UTC',day:'2-digit',month:'short'});
@@ -334,12 +341,10 @@ export function createChannels(env,{fetcher=fetch,now=Date.now,render,generate}=
     try{
       const story=await db.first("SELECT * FROM stories WHERE id=? AND state='approved'",id);
       if(!story)return {state:'approval-required',resumed:0};
-      const assets=await db.first('SELECT COUNT(*) AS n FROM channel_assets WHERE story_id=?',id);
-      const approved=await db.first("SELECT COUNT(*) AS n FROM channel_jobs WHERE story_id=? AND (approved_at IS NOT NULL OR state IN ('approved','review','sending') OR delivery='uncertain')",id);
-      if(assets.n||approved.n)return {state:'not-editable',resumed:0};
-      const jobs=await db.all("SELECT platform FROM channel_jobs WHERE story_id=? AND delivery='sent' AND (state IN ('queued','rendering') OR (state='blocked' AND error IN ('cloudflare-unavailable','ai-binding','ai-image','horde-timeout','horde-unavailable','horde-submission-uncertain')))",id);
+      const jobs=await db.all("SELECT platform FROM channel_jobs j WHERE story_id=? AND approved_at IS NULL AND delivery='sent' AND (state IN ('queued','rendering') OR (state='blocked' AND error IN ('cloudflare-unavailable','ai-binding','ai-image','horde-timeout','horde-unavailable','horde-submission-uncertain'))) AND NOT EXISTS(SELECT 1 FROM channel_assets a WHERE a.story_id=j.story_id AND a.platform=j.platform)",id);
       if(!jobs.length)return {state:'not-editable',resumed:0};
-      await db.run("UPDATE channel_images SET state='fallback',manifest=?,image=NULL,provider=NULL,request_id=NULL,error=NULL,updated_at=? WHERE story_id=?",JSON.stringify(visualBrief(story)),instant,id);
+      // Wake unfinished formats independently. Cached images and approved
+      // sibling formats are never reset, even when they share the news item.
       for(const job of jobs)await db.run("UPDATE channel_jobs SET state='queued',lease_until=0,error=NULL WHERE story_id=? AND platform=? AND delivery='sent'",id,job.platform);
       return {state:'queued',resumed:jobs.length};
     }finally{await db.unlock('visual',owner);}
@@ -360,11 +365,18 @@ export function createChannels(env,{fetcher=fetch,now=Date.now,render,generate}=
   async function step() {
     if(!enabled())return {state:'disabled'};
     const owner=crypto.randomUUID(),instant=now();
-    if(!await db.lock('visual',owner,instant,90_000))return {state:'busy'};
+    if(!await db.lock('visual',owner,instant,180_000))return {state:'busy'};
     let job, renderPosition;
     try {
-      job=await db.first(jobWithCopy+" WHERE j.lease_until<=? AND (j.state IN ('queued','rendering','sending') OR (j.state='review' AND j.error='review-edit-pending') OR (j.platform IN ('x','tiktok') AND j.state='approved' AND j.error GLOB 'share-edit-pending:*')) ORDER BY j.created_at LIMIT 1",instant);
+      // One-time reconciliation for old generic quota notices, without
+      // disturbing a confirmed or uncertain Telegram delivery.
+      await db.run("UPDATE channel_jobs SET lease_until=0,error='image-wait:recheck' WHERE state='queued' AND delivery='sent' AND approved_at IS NULL AND error='quota-notice' AND lease_until>? AND NOT EXISTS(SELECT 1 FROM channel_assets a WHERE a.story_id=channel_jobs.story_id AND a.platform=channel_jobs.platform)",instant);
+      job=await db.first(jobWithCopy+" WHERE j.lease_until<=? AND (j.state IN ('queued','rendering','sending') OR (j.state='review' AND j.error='review-edit-pending') OR (j.platform IN ('x','tiktok') AND j.state='approved' AND j.error GLOB 'share-edit-pending:*')) ORDER BY j.lease_until,j.created_at LIMIT 1",instant);
       if(!job)return {state:'idle'};
+      if(job.error==='image-wait:recheck'){
+        await edit(job,'🎨 '+platforms[codes[job.platform]]+' · Recuperando imágenes\n\nEstoy comprobando el trabajo que quedó pendiente. Las imágenes terminadas se conservan; este aviso no confirma que todas las IA hayan agotado su cuota.');
+        await db.run("UPDATE channel_jobs SET error='image-wait:recovering' WHERE story_id=? AND platform=?",job.story_id,job.platform);
+      }
       const story=await db.first("SELECT * FROM stories WHERE id=? AND state='approved'",job.story_id);
       if(!story)throw new ServiceError('approval-required');
       if(job.state==='approved')return {state:await (job.platform==='x'?refreshX(job.story_id):refreshTikTok(job.story_id))?'approved':'share-edit-pending'};
@@ -396,20 +408,20 @@ export function createChannels(env,{fetcher=fetch,now=Date.now,render,generate}=
         result=await images.next(job.story_id,visualBrief(story,{recent:prior.map(r=>JSON.parse(r.manifest))}));
       }
       if(result.state==='blocked')throw new ServiceError(result.reason);
-      if(result.state==='daily-limit'&&job.error!=='quota-notice') {
-        const edited=await edit(job,'⏳ '+platforms[codes[job.platform]]+' · Generación de imágenes pendiente\n\n'+
-          'Los generadores gratuitos disponibles no han completado todas las imágenes. El borrador y las escenas terminadas están guardados. El bot comprobará de nuevo la disponibilidad automáticamente.');
-        if(edited)await db.run("UPDATE channel_jobs SET error='quota-notice' WHERE story_id=? AND platform=?",job.story_id,job.platform);
+      const waitKey='image-wait:'+(result.waitKind||'provider-unavailable')+':'+(result.progress?result.progress.ready+'/'+result.progress.total:'cover');
+      if(result.state==='daily-limit'&&job.error!==waitKey) {
+        const edited=await edit(job,imageWaitNotice(result,platforms[codes[job.platform]]));
+        if(edited)await db.run('UPDATE channel_jobs SET error=? WHERE story_id=? AND platform=?',waitKey,job.story_id,job.platform);
       }
       if(result.state==='daily-limit')await db.run('UPDATE channel_jobs SET lease_until=? WHERE story_id=? AND platform=?',Number.isFinite(result.retryAt)?Math.max(instant+60000,result.retryAt):Date.parse(new Date(instant+86_400_000).toISOString().slice(0,10)+'T00:00:00Z'),job.story_id,job.platform);
       else if(result.state==='pending')await db.run('UPDATE channel_jobs SET lease_until=? WHERE story_id=? AND platform=?',instant+60_000,job.story_id,job.platform);
-      if(result.provider==='horde'&&job.error!=='horde-queue-notice') {
+      if(result.state==='pending'&&result.provider==='horde'&&job.error!=='horde-queue-notice') {
         const edited=await edit(job,'⏳ '+platforms[codes[job.platform]]+' · Esperando imagen\n\nEl proveedor principal no pudo completar la imagen. El respaldo gratuito está en cola.'+
           '\nEl carrusel se completará cuando estén disponibles todas sus imágenes de IA.');
         if(edited)await db.run("UPDATE channel_jobs SET error='horde-queue-notice' WHERE story_id=? AND platform=?",job.story_id,job.platform);
       }
-      if(result.provider==='hf-spaces'&&job.error!=='hf-queue-notice'){
-        if(await edit(job,'🎨 '+platforms[codes[job.platform]]+' · Generando con otra IA\n\nEl respaldo gratuito de Hugging Face está creando las imágenes de esta noticia.'))await db.run("UPDATE channel_jobs SET error='hf-queue-notice' WHERE story_id=? AND platform=?",job.story_id,job.platform);
+      if(result.state==='pending'&&result.provider==='hf-spaces'&&job.error!=='hf-queue-notice'){
+        if(await edit(job,'🎨 '+platforms[codes[job.platform]]+' · Generando con otra IA\n\nHay una solicitud en curso en el respaldo de Hugging Face. El bot comprobará su resultado.'))await db.run("UPDATE channel_jobs SET error='hf-queue-notice' WHERE story_id=? AND platform=?",job.story_id,job.platform);
       }
       if(result.state!=='ready')return result;
       if(result.plan&&JSON.stringify(kit.visualPlan)!==JSON.stringify(result.plan)){

@@ -44,7 +44,7 @@ export default {
     if(['/tiktok/connect','/tiktok/connect.js','/tiktok/start','/tiktok/callback'].includes(path))return tiktokAuthRequest(request,env);
     if(path==='/auditoria'||path==='/auditoria/app.js')return auditRequest(request);
     if (path === '/health' && request.method === 'GET') {
-      return json({service: 'wacapital-online', version: '0.18.0', enabled: active(env), databaseBound: Boolean(env.DB), mediaEnabled: env.MEDIA_ENABLED === 'true',videoEnabled:env.VIDEO_ENABLED==='true',videoMode:'generative-motion',narration:env.VIDEO_NARRATION_ENABLED==='true',creatorEditing:env.VIDEO_CREATOR_ENABLED==='true'});
+      return json({service: 'wacapital-online', version: '0.19.0', enabled: active(env), databaseBound: Boolean(env.DB), mediaEnabled: env.MEDIA_ENABLED === 'true',videoEnabled:env.VIDEO_ENABLED==='true',videoMode:'generative-motion',narration:env.VIDEO_NARRATION_ENABLED==='true',creatorEditing:env.VIDEO_CREATOR_ENABLED==='true'});
     }
     if (path === '/telegram/webhook' && request.method === 'POST') {
       if (!await secretMatches(request.headers.get('X-Telegram-Bot-Api-Secret-Token'), env.TELEGRAM_WEBHOOK_SECRET)) return json({error: 'Unauthorized'}, 401);
@@ -117,7 +117,7 @@ export default {
           const latest=kit?.visualPlan?.id?null:await db.first('SELECT plan_id FROM carousel_images WHERE parent_id=? ORDER BY updated_at DESC LIMIT 1',id);
           const plan=kit?.visualPlan||latest&&{id:latest.plan_id,style:'ai',state:'preparing'};
           if(!plan?.id)return json({error:'Generated carousel not ready'},404);
-          const rows=await db.all('SELECT position,state,provider,request_id,error,manifest,image FROM carousel_images WHERE parent_id=? AND plan_id=? ORDER BY position',id,plan.id);
+          const rows=await db.all('SELECT image_id,position,state,provider,request_id,error,created_at,updated_at,manifest,image FROM carousel_images WHERE parent_id=? AND plan_id=? ORDER BY position',id,plan.id);
           if(position!==undefined){
             const image=rows.find(row=>row.position===Number(position))?.image;
             if(!image)return json({error:'Image unavailable'},404);
@@ -174,7 +174,7 @@ export default {
         if (path === '/admin/channel-step' && request.method === 'POST') return json(await createChannels(env).step());
         if (path === '/admin/channel-status' && request.method === 'GET') {
           const db=store(env.DB);
-          return json({jobs:await db.all('SELECT story_id,platform,state,delivery,error FROM channel_jobs ORDER BY created_at DESC LIMIT 10'),
+          return json({jobs:await db.all('SELECT story_id,platform,state,delivery,error,lease_until FROM channel_jobs ORDER BY created_at DESC LIMIT 10'),
             images:await db.all('SELECT story_id,state,provider,error FROM channel_images ORDER BY created_at DESC LIMIT 10'),
             budget:await db.all('SELECT * FROM image_provider_budget ORDER BY day DESC LIMIT 4')});
         }

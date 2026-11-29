@@ -18,6 +18,23 @@ function fixture(overrides={},title='A company announces an acquisition'){
   return {...s,story,brief:visualBrief(story)};
 }
 
+test('an approved X cover cannot block recovery of an undelivered TikTok format for the same story',async()=>{
+ const s=fixture(),db=s.db.native;
+ db.prepare("INSERT INTO channel_jobs(story_id,platform,state,delivery,approved_at,created_at) VALUES(?,'x','approved','sent',?,?)").run(s.story.id,NOW,NOW);
+ db.prepare("INSERT INTO channel_assets(story_id,platform,position,filename,file_id,message_id) VALUES(?,'x',0,'cover.png','saved-cover','123')").run(s.story.id);
+ db.prepare("INSERT INTO channel_jobs(story_id,platform,state,delivery,error,lease_until,created_at) VALUES(?,'tiktok','queued','sent','quota-notice',?,?)").run(s.story.id,NOW+86400000,NOW);
+ db.prepare("INSERT INTO channel_images(story_id,state,manifest,image,provider,created_at,updated_at) VALUES(?,'ready',?,?,'cloudflare',?,?)").run(s.story.id,JSON.stringify(s.brief),JPEG,NOW,NOW);
+ const result=await createChannels(s.env,{now:()=>NOW}).resumeImage(s.story.id);assert.equal(result.resumed,1);
+ assert.equal(db.prepare("SELECT lease_until FROM channel_jobs WHERE platform='tiktok'").get().lease_until,0);assert.equal(db.prepare("SELECT state FROM channel_jobs WHERE platform='x'").get().state,'approved');
+ assert.equal(db.prepare('SELECT image FROM channel_images').get().image,JPEG);assert.equal(db.prepare('SELECT file_id FROM channel_assets').get().file_id,'saved-cover');
+});
+test('a completed Horde job is downloaded before its elapsed deadline can cancel it',async()=>{
+ const s=fixture({HORDE_ENABLED:'true',DAILY_HORDE_LIMIT:'2'});let clock=NOW,posts=0,cancels=0;
+ const fetcher=async(url,o={})=>{if(o.method==='POST'){posts++;return Response.json({id:'a'.repeat(8)+'-aaaa-aaaa-aaaa-'+'a'.repeat(12)});}if(o.method==='DELETE'){cancels++;return Response.json({});}return Response.json(url.includes('/check/')?{done:true}:{generations:[{img:JPEG}]});};
+ const images=createImages(s.env,{now:()=>clock,fetcher});assert.equal((await images.next(s.story.id,s.brief)).state,'pending');clock+=180000;
+ assert.equal((await images.next(s.story.id,s.brief)).state,'ready');assert.equal(posts,1);assert.equal(cancels,0);
+});
+
 test('reported selloff, possessive falling price and Spanish drop agree while ambiguous claims do not invent price direction',()=>{
   for(const title of ["Bitcoin selloff: Crypto is failing the digital gold test again as it sinks with stocks","Bitcoin's falling price worries traders",'La caída del precio de Bitcoin continúa'])assert.equal(headlineMovement(title)?.direction,'down',title);
   assert.equal(headlineMovement('Bitcoin rises after a difficult session')?.direction,'up');

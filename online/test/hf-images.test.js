@@ -10,6 +10,12 @@ const story={id:'d'.repeat(32),title:'Bitcoin tumbles as stocks fall',snippet:'T
 function fixture(){const s=setup({DAILY_VISUAL_LIMIT:'0',HF_SPACES_ENABLED:'true',HORDE_ENABLED:'true'});s.db.native.prepare("INSERT INTO stories(id,event_key,title,source,source_url,published_at,priority,snippet,state,editorial,created_at) VALUES(?,?,?,?,?,?,100,?,'approved',?,?)").run(story.id,story.id,story.title,story.source,story.source_url,NOW,story.snippet,JSON.stringify(story.editorial),NOW);return s;}
 function mock(calls){return async(url,options={})=>{calls.push({url,options});if(options.method==='POST')return Response.json({event_id:event});if(url.endsWith(event))return new Response('event: complete\ndata: '+JSON.stringify([{url:file}])+'\n\n');if(url===file)return new Response(Buffer.from(JPEG,'base64'));throw Error('Unexpected provider');};}
 
+test('an HF image completed after the local deadline is recovered before abandoning its request',async()=>{
+ const s=fixture(),calls=[];let clock=NOW;const images=createImages(s.env,{now:()=>clock,fetcher:mock(calls)});
+ await images.next(story.id,visualBrief(story));clock+=240000;
+ assert.equal((await images.next(story.id,visualBrief(story))).state,'ready');assert.equal(calls.filter(c=>c.options.method==='POST').length,1);
+});
+
 test('UTC midnight retains a live image request instead of submitting another generation',async()=>{
  const s=fixture(),calls=[];let clock=Date.parse('2026-11-28T23:59:30Z');
  const images=createImages(s.env,{now:()=>clock,fetcher:mock(calls)}),brief=visualBrief(story);
@@ -61,9 +67,9 @@ test('polling an existing queue never starts another generation and quota opens 
   assert.equal(calls.filter(c=>c.options.method==='POST').length,1);assert.ok(s.db.native.prepare("SELECT value FROM runtime WHERE key='hf_space_circuit:anonymous'").get());
 });
 test('a whole three-image carousel can complete via the free backup without using Cloudflare',async()=>{
-  const s=fixture(),calls=[],images=createCarouselImages(s.env,{now:()=>NOW,fetcher:mock(calls)});
+  const s=fixture(),calls=[];let clock=NOW;const images=createCarouselImages(s.env,{now:()=>clock,fetcher:mock(calls)});
   const kit={imageProvider:'hf-spaces',slides:[{title:'Bitcoin cae',body:'Los operadores siguen el mercado.'},{title:'Las acciones también caen',body:'La fuente describe la caída de las acciones.'},{title:'Seguimiento del mercado',body:'Los operadores estudian el movimiento.'}]};
-  let result;for(let n=0;n<12;n++){result=await images.next(story,kit);if(result.state==='ready')break;}
+  let result;for(let n=0;n<12;n++){result=await images.next(story,kit);clock+=60000;if(result.state==='ready')break;}
   assert.equal(result.state,'ready');assert.equal(result.frames.length,3);assert.equal(calls.filter(c=>c.options.method==='POST').length,3);
   assert.equal(s.db.native.prepare("SELECT COUNT(*) AS n FROM visual_budget").get().n,0);
   assert.equal(s.db.native.prepare("SELECT COUNT(*) AS n FROM carousel_images WHERE provider='hf-spaces' AND state='ready'").get().n,3);

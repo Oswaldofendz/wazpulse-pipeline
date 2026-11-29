@@ -89,7 +89,7 @@ export function createMotionVideos(env,{fetcher=fetch,now=Date.now,images,submit
    const mapping=await db.first('SELECT parent_id FROM motion_sources WHERE story_id=?',job.story_id),parent=await db.first("SELECT * FROM stories WHERE id=? AND state='approved'",mapping?.parent_id||'');if(!parent)throw new ServiceError('motion-source');
    const kit=JSON.parse(job.kit),plan=JSON.parse(job.plan);
    if(job.state==='motion-images'){
-    const result=await pictures.next(parent,plan.edit==='creator-v1'?{...kit,videoStyle:'creator-v1'}:kit);if(result.state!=='ready'){await db.run('UPDATE video_jobs SET lease_until=?,error=? WHERE story_id=?',instant+60000,'motion-images-'+result.state,job.story_id);return{state:'motion-images',provider:result.provider};}
+    const result=await pictures.next(parent,plan.edit==='creator-v1'?{...kit,videoStyle:'creator-v1'}:kit);if(result.state!=='ready'){await db.run('UPDATE video_jobs SET lease_until=?,error=? WHERE story_id=?',Math.max(instant+60000,result.retryAt||0),'motion-images-'+(result.waitKind||result.state),job.story_id);return{state:'motion-images',provider:result.provider};}
     await env.DB.batch([
      env.DB.prepare("UPDATE video_jobs SET state='motion-clips',image_plan=?,error=NULL,lease_until=0 WHERE story_id=?").bind(result.plan.id,job.story_id),
      ...plan.scenes.map((scene,i)=>env.DB.prepare('INSERT OR IGNORE INTO motion_clips(story_id,position,updated_at) VALUES(?,?,?)').bind(job.story_id,i,instant))

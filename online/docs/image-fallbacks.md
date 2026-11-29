@@ -4,7 +4,7 @@ Actualizado: 29 de noviembre de 2026. Política activa: free-only; coste adicion
 
 La cadena automática es Cloudflare → Hugging Face ZeroGPU → AI Horde cuando el contenido cumple sus condiciones. Cada solicitud incluye el titular, el extracto y el detalle de la lámina. Todas las imágenes deben estar listas antes de entregar el carrusel; no se rellena con iconos o plantillas. Los resultados válidos se guardan para no regenerarlos al renderizar o recuperar una entrega.
 
-Cloudflare tiene un máximo interno de 30 intentos diarios compartidos entre portadas y escenas. Flux.1 Schnell a cuatro pasos consume aproximadamente 57,6 neuronas por imagen: 30 equivalen a unas 1.728 de las 10.000 gratuitas publicadas. Otros usos consumen neuronas; el circuito detiene llamadas si se recibe una respuesta de cuota. Los carruseles reservan conjuntamente los intentos que faltan.
+Cloudflare tiene un máximo interno de 30 intentos diarios compartidos entre portadas y escenas. Flux.1 Schnell a cuatro pasos consume aproximadamente 57,6 neuronas por imagen: 30 equivalen a unas 1.728 de las 10.000 gratuitas publicadas. Otros usos consumen neuronas; el circuito detiene llamadas si se recibe una respuesta de cuota. Portadas, carruseles y referencias de vídeo usan ahora el mismo control de intentos; los carruseles aprovechan los huecos restantes sin superar el presupuesto. Véase [recuperación automática](image-recovery.md).
 
 ## Respaldo de Hugging Face
 

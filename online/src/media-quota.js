@@ -2,6 +2,11 @@ import {store} from './store.js';
 
 export const UTC_DAY=86400000;
 export const nextUtcDay=now=>Math.floor(now/UTC_DAY)*UTC_DAY+UTC_DAY;
+export function cloudflareQuotaError(error){
+ const message=String(error?.message||error?.reason||error||'');
+ if(Number(error?.code)===3040||/\b3040\b|capacity temporarily exceeded|rate.limit|too many requests/i.test(message))return false;
+ return Number(error?.code)===3036||/\b3036\b|quota|neurons|daily.{0,30}limit|exceed.{0,40}(?:allowance|allocation)/i.test(message);
+}
 // HTTP 429 alone means throttling, not an exhausted daily allowance.
 export const exhausted=error=>/quota|neurons|daily.{0,30}limit|exceed.{0,40}(?:allowance|allocation|usage|limit)/i.test(String(error?.reason||error?.message||error||''));
 export function retryInstant(reason,now=Date.now(),fallback=UTC_DAY){
@@ -30,7 +35,7 @@ export function quotaAwareEnv(env,{now=Date.now}={}){
   const blocked=await(checked??=db.first('SELECT value FROM runtime WHERE key=?','cloudflare_exhausted:'+day));
   if(blocked){const error=Error('cloudflare-shared-neuron-quota');error.retryAt=nextUtcDay(instant);throw error;}
   try{return await env.AI.run(model,args);}catch(error){
-   if(exhausted(error)){await db.set('cloudflare_exhausted:'+day,true);checked=Promise.resolve({value:'true'});error.retryAt=nextUtcDay(instant);}
+   if(cloudflareQuotaError(error)){await db.set('cloudflare_exhausted:'+day,true);checked=Promise.resolve({value:'true'});error.retryAt=nextUtcDay(instant);}
    throw error;
   }
  }}};

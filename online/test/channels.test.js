@@ -52,6 +52,14 @@ async function fixture(overrides={}) {
 }
 function job(s,p='x'){return s.db.native.prepare('SELECT * FROM channel_jobs WHERE platform=?').get(p);}
 
+test('a legacy quota notice is reconciled automatically without a manual reset or second delivery',async()=>{
+ const s=await fixture();await s.channels.pick(s.story.id,'x',s.story.message_id);await s.channels.action('genx',s.story.id,job(s).draft_message);
+ s.db.native.prepare("UPDATE channel_jobs SET error='quota-notice',lease_until=? WHERE platform='x'").run(NOW+86400000);
+ const result=await s.channels.step();assert.notEqual(result.state,'idle');assert.equal(s.channelState.generated,1);assert.equal(s.channelState.uploads.length,0);
+ assert.notEqual(job(s).error,'quota-notice');
+  assert.ok(s.channelState.edits.some(e=>e.text.includes('Recuperando imágenes')));
+});
+
 test('each rendered mobile frame receives its own generated image, with no placeholder substitution',async()=>{
   const s=await fixture();s.channelState.uniqueImages=true;
   await s.channels.pick(s.story.id,'t',s.story.message_id);

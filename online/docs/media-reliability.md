@@ -1,6 +1,6 @@
 # Cupos, recuperación y voces
 
-Revisión: 29 de noviembre de 2026. Política activa: 0 € de coste adicional.
+Revisión: 29 de noviembre de 2026. Política activa: 0 € de coste adicional. La versión 0.19.0 unifica y amplía la [recuperación de imágenes](image-recovery.md).
 
 ## Rutas activas
 
@@ -27,7 +27,7 @@ La lectura exacta del saldo ZeroGPU exige un permiso de lectura de facturación 
 - El cambio de día conserva los identificadores de trabajos que aún se están consultando.
 - Un error confirmado durante la generación inmediata de una imagen se guarda como fallo, con espera correspondiente; no queda marcado como pendiente.
 - Una lectura interrumpida después de guardar el identificador conserva la solicitud; no empieza otra generación por haber perdido esa lectura.
-- Los rechazos confirmados de HF pueden volver a intentarse después del enfriamiento, dentro del tope diario. Las solicitudes sin confirmación conservan una protección de 24 horas, incluso al cruzar medianoche.
+- Los rechazos confirmados de HF pueden volver a intentarse después del enfriamiento, dentro del tope diario. Las solicitudes asíncronas sin confirmación conservan una protección de 24 horas, incluso al cruzar medianoche. Las generaciones síncronas de Cloudflare utilizan ahora reintentos acotados y el mismo presupuesto global que las nuevas imágenes.
 - Una verificación de cuenta temporalmente fallida no cambia silenciosamente a modo anónimo; vuelve a comprobarse después de cinco minutos.
 - Los intentos de Horde no bloquean una noticia para siempre, y una cola cancelada o fallida libera su estado de espera. Se mantienen sus restricciones de contenido y los límites diarios.
 - Los reintentos de imágenes utilizan la disponibilidad conocida; no se aplazan siempre hasta medianoche.

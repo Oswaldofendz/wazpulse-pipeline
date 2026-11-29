@@ -17,6 +17,25 @@ function fixture(env={}){
   return s;
 }
 
+test('a mixed Horde/HF legacy request recovers through the primary path while keeping finished frames',async()=>{
+ const s=fixture();let clock=NOW,calls=0,network=0;
+ const service=createCarouselImages(s.env,{now:()=>clock,fetcher:async()=>{network++;throw Error('No external request needed');},generate:async()=>{if(++calls===1)throw Error('timeout');return JPEG+calls+'AAA';}});
+ await service.next(story,kit);const rows=s.db.native.prepare('SELECT * FROM carousel_images ORDER BY position').all(),saved=rows[1].image;
+ s.db.native.prepare("UPDATE carousel_images SET state='calling',provider='horde',request_id=?,error='submission-uncertain' WHERE position=0").run('a'.repeat(32));
+ clock+=600001;const result=await service.next(story,kit);assert.equal(result.state,'ready');assert.equal(calls,4);assert.equal(network,0);
+ const restored=s.db.native.prepare('SELECT * FROM carousel_images WHERE position=0').get();assert.equal(restored.provider,'cloudflare');assert.equal(restored.request_id,null);
+ assert.equal(s.db.native.prepare('SELECT image FROM carousel_images WHERE position=1').get().image,saved);
+ assert.match(s.db.native.prepare("SELECT value FROM runtime WHERE key=?").get('image_orphan:'+rows[0].image_id).value,/request-owner-mismatch/);
+});
+test('a waiting first frame cannot prevent another missing frame from completing',async()=>{
+ const s=fixture();let clock=NOW,calls=0,available=false;
+ const service=createCarouselImages(s.env,{now:()=>clock,generate:async()=>{calls++;if(!available&&calls<=2)throw Error('timeout');return JPEG;}});
+ await service.next(story,kit);clock+=600001;available=true;const first=s.db.native.prepare('SELECT image_id FROM carousel_images WHERE position=0').get();
+ s.db.native.prepare('INSERT INTO runtime(key,value) VALUES(?,?)').run('image_wait:'+first.image_id,JSON.stringify({until:clock+600000,kind:'unconfirmed'}));
+ const result=await service.next(story,kit);assert.equal(result.progress.ready,2);assert.equal(calls,4);
+ assert.equal(s.db.native.prepare('SELECT image FROM carousel_images WHERE position=0').get().image,null);assert.ok(s.db.native.prepare('SELECT image FROM carousel_images WHERE position=1').get().image);
+});
+
 test('Bybit source, event timing and each slide detail reach distinct coherent generation prompts',()=>{
   const context=newsContext(story);assert.equal(context.actor,'Bybit');assert.equal(context.withheld,true);
   const copy=refineNewsCopy(story,kit);assert.match(copy.slides[0].title,/Bybit.*informe.*reservado/);
@@ -57,11 +76,12 @@ test('a partial or lost image leaves the whole carousel pending, preserves good 
   clock+=DAY;assert.equal((await service.next(story,kit)).state,'ready');assert.equal(calls,4);
 });
 
-test('the shared daily budget reserves all missing frames and quota errors stop subsequent Cloudflare calls',async()=>{
+test('the shared daily budget uses remaining slots without overspending and quota errors stop further calls',async()=>{
   const s=fixture();s.db.native.prepare('INSERT INTO visual_budget(day,used) VALUES(?,28)').run(new Date(NOW).toISOString().slice(0,10));let calls=0;
   const images=createCarouselImages(s.env,{now:()=>NOW,generate:async()=>{calls++;return JPEG;}});
-  assert.equal((await images.next(story,kit)).state,'preparing-images');assert.equal((await images.next(story,kit)).state,'daily-limit');assert.equal(calls,0);
-  assert.equal(s.db.native.prepare('SELECT used FROM visual_budget').get().used,28);
+  assert.equal((await images.next(story,kit)).state,'preparing-images');assert.equal((await images.next(story,kit)).state,'daily-limit');assert.equal(calls,2);
+  assert.equal(s.db.native.prepare('SELECT used FROM visual_budget').get().used,30);
+  assert.equal(s.db.native.prepare('SELECT COUNT(*) AS n FROM carousel_images WHERE image IS NOT NULL').get().n,2);
   const q=fixture();let attempts=0;
   const quota=createCarouselImages(q.env,{now:()=>NOW,generate:async()=>{attempts++;throw Object.assign(Error('quota'),{status:429});}});
   assert.equal((await quota.next(story,kit)).state,'preparing-images');assert.equal(attempts,3);
