@@ -51,3 +51,9 @@ test('narrated revision reuses real footage, caches speech and creates a separat
  assert.equal((await motion.importClip(revision.id,0,MP4)).state,'invalid-import');assert.equal((await motion.step()).state,'motion-narration-ready');s.st.now+=60000;assert.equal((await motion.step()).state,'motion-rendered');
  const row=s.db.native.prepare('SELECT approved_at,state FROM video_jobs WHERE story_id=?').get(revision.id);assert.equal(row.approved_at,null);assert.equal(row.state,'ready');assert.equal(s.st.submits,0);assert.equal(renders,1);assert.equal(narratedCalls,2);assert.equal(JSON.parse(s.db.native.prepare('SELECT plan FROM video_jobs WHERE story_id=?').get(old.id).plan).voice,null);
 });
+
+test('creator jobs validate and prepare their expressive narration before spending quota on images or clips',async()=>{
+ const s=await fixture(),order=[];s.env.VIDEO_CREATOR_ENABLED='true';s.env.VIDEO_NARRATION_ENABLED='true';let spoken=0;
+ const controller=createMotionVideos(s.env,{fetcher:s.fetcher,now:()=>s.st.now,narration:{next:async()=>{order.push('voice');return ++spoken===1?{state:'wait',reason:'pending',until:s.st.now+60000}:{state:'ready',script:{},audio:'cached',timing:{}};}},images:{next:async()=>{order.push('images');return{state:'preparing-images'};}},submit:async()=>{throw Error('GPU must not start before narration');}});
+ const queued=await controller.enqueue(parent);assert.equal(queued.state,'motion-narration');await controller.step();assert.deepEqual(order,['voice']);s.st.now+=60001;assert.equal((await controller.step()).state,'motion-narration-ready');await controller.step();assert.deepEqual(order,['voice','voice','images']);
+});

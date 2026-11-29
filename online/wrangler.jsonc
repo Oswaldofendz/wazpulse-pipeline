@@ -16,6 +16,7 @@
     "VIDEO_ENABLED": "false",
     "VIDEO_SLIDESHOW_ENABLED": "false",
     "VIDEO_NARRATION_ENABLED": "true",
+    "VIDEO_CREATOR_ENABLED": "true",
     "DAILY_VIDEO_LIMIT": "1",
     "DAILY_VISUAL_LIMIT": "30",
     "HF_SPACES_ENABLED": "true",

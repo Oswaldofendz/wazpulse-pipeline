@@ -4,6 +4,7 @@ import {createImages,validImage,quotaError} from './image-providers.js';
 import {imageLimit} from './image-backups.js';
 import {visualBrief} from './publication.js';
 import {scenePlan,SCENE_VERSION} from './scene-plan.js';
+import{creatorPhotographPrompt}from'./creator-script.js';
 
 const schema=`CREATE TABLE IF NOT EXISTS carousel_images (image_id TEXT PRIMARY KEY,parent_id TEXT REFERENCES stories(id),plan_id TEXT NOT NULL DEFAULT '',position INTEGER NOT NULL DEFAULT 0,state TEXT NOT NULL DEFAULT 'new',manifest TEXT NOT NULL,image TEXT,provider TEXT,request_id TEXT,error TEXT,created_at INTEGER NOT NULL,updated_at INTEGER NOT NULL)`;
 const schemas=new WeakMap();
@@ -17,8 +18,9 @@ export function createCarouselImages(env,{fetcher=fetch,now=Date.now,generate}={
   async function next(story,kit){
     await ensureCarouselSchema(env.DB);
     const instant=now(),day=new Date(instant).toISOString().slice(0,10),scenes=scenePlan(story,kit);
-    const planId=(await digest(JSON.stringify({version:SCENE_VERSION,title:story.title,excerpt:story.snippet,scenes}))).slice(0,32);
-    const base=visualBrief(story),briefs=scenes.map(scene=>({...base,photoOnly:true,steps:4,prompt:scene.prompt,art:{...base.art,mediaKind:'carousel-ai',sceneId:scene.intent,scene:scene.intent}}));
+    const portrait=kit.videoStyle==='creator-v1';
+    const planId=(await digest(JSON.stringify({version:SCENE_VERSION,title:story.title,excerpt:story.snippet,scenes,...(portrait?{aspect:'portrait-creator-v1'}:{})}))).slice(0,32);
+    const base=visualBrief(story),briefs=scenes.map(scene=>({...base,photoOnly:true,steps:4,...(portrait?{width:576,height:1024}:{}),prompt:portrait?creatorPhotographPrompt(story,scene):scene.prompt,art:{...base.art,mediaKind:'carousel-ai',sceneId:scene.intent,scene:scene.intent}}));
     let rows=await db.all('SELECT * FROM carousel_images WHERE parent_id=? AND plan_id=? ORDER BY position',story.id,planId);
     if(rows.length!==scenes.length){
       const statements=await Promise.all(scenes.map(async(scene,i)=>env.DB.prepare("INSERT OR IGNORE INTO carousel_images(image_id,parent_id,plan_id,position,manifest,created_at,updated_at) VALUES(?,?,?,?,?,?,?)").bind((await digest(story.id+'|'+planId+'|'+i)).slice(0,32),story.id,planId,i,JSON.stringify(briefs[i]),instant,instant)));
@@ -43,7 +45,7 @@ export function createCarouselImages(env,{fetcher=fetch,now=Date.now,generate}={
           try{
             const brief=briefs[row.position];
             if(!env.AI&&!generate)throw Error('binding');
-            const task=generate?generate(brief):Promise.resolve(env.AI.run(brief.model,{prompt:brief.prompt,steps:4})).then(result=>result.image);
+            const task=generate?generate(brief):Promise.resolve(env.AI.run(brief.model,{prompt:brief.prompt,steps:4,...(portrait?{width:576,height:1024}:{})})).then(result=>result.image);
             const image=await Promise.race([task,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('timeout')),15000);})]);
             if(!validImage(image)||image.length>1700000)throw Error('invalid-image');
             return {row,image,state:'ready',error:null};

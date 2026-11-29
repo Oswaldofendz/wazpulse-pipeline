@@ -23,7 +23,8 @@ export async function hfAccount(env,fetcher=fetch,instant=Date.now()){
 export async function submitHfImage(brief,fetcher=fetch,model='flux',token){
   const seed=crypto.getRandomValues(new Uint32Array(1))[0]%2147483647;
   const z=model==='z-image-turbo',origin=z?HF_ZSPACE:HF_SPACE,api=z?'generate_image':'infer';
-  const response=await fetcher(origin+'/gradio_api/call/'+api,{method:'POST',headers:{'Content-Type':'application/json',...hfSpaceHeaders(token)},body:JSON.stringify({data:z?[brief.prompt,768,768,9,seed,false]:[brief.prompt,seed,false,768,768,4]}),redirect:'manual',signal:AbortSignal.timeout(15000)});
+  const width=brief.width===576&&brief.height===1024?576:768,height=width===576?1024:768;
+  const response=await fetcher(origin+'/gradio_api/call/'+api,{method:'POST',headers:{'Content-Type':'application/json',...hfSpaceHeaders(token)},body:JSON.stringify({data:z?[brief.prompt,height,width,9,seed,false]:[brief.prompt,seed,false,width,height,4]}),redirect:'manual',signal:AbortSignal.timeout(15000)});
   if(!response.ok)throw new ServiceError('hf-submit',response.status);
   const data=JSON.parse(await readBounded(response,8000));
   if(!/^[a-f0-9]{32}$/.test(data.event_id||''))throw new ServiceError('hf-event');

@@ -105,6 +105,7 @@ export async function encodeMotionVideo(payload){
  }finally{if(audioContext)await audioContext.close();}
 }
 export async function renderMotionVideo(env,plan,clips,spoken){
+ if(plan.edit==='creator-v1')return(await import('./creator-render.js')).renderCreatorVideo(env,plan,clips,spoken);
  const{launch}=await import('@cloudflare/playwright'),browser=await launch(env.BROWSER,{keep_alive:120000});
  try{
   const page=await browser.newPage({viewport:{width:1080,height:1920},deviceScaleFactor:1}),origin='https://wacapital-render.invalid/';

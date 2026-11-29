@@ -1,5 +1,7 @@
 # Vídeos de noticias · 28/11/2026
 
+Actualización 29/11: [la versión 4](creator-reels.md) añade una voz expresiva, guiones más desarrollados, cinco planos y montaje a pantalla completa. El resto documenta el formato anterior y la infraestructura compartida.
+
 El botón «Crear vídeo de esta noticia» utiliza generación de vídeo Wan 2.2 I2V A14B y Lightning LoRA mediante su API pública de ZeroGPU. Produce dos o tres planos de cuatro segundos con movimiento de personas y objetos. El titular original, el extracto y el detalle concreto del plano forman parte del prompt. Las imágenes propias de cada noticia son referencias visuales; el resultado son fotogramas generados, no un desplazamiento sobre una foto.
 
 La salida es un MP4 H.264 de 1080 × 1920 y 30 fps, con logo, textos breves, atribución e indicación visible de ilustración con IA. El servicio genera a 16 fps; la exportación adapta esos fotogramas a 30 fps, sin afirmar interpolación ni detalle nativo de 1080p. Las referencias cuadradas preservan su composición con un fondo del mismo vídeo en movimiento.
