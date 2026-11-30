@@ -1,6 +1,6 @@
 # Producción, reutilización y seguimiento
 
-Versión 0.20.2, 30 de noviembre de 2026. Conserva la política de 0 € de coste adicional y la revisión humana antes de publicar.
+Versión 0.20.5, 30 de noviembre de 2026. Conserva la política de 0 € de coste adicional y la revisión humana antes de publicar.
 
 ## Ahorrar solicitudes sin cambiar la noticia
 
@@ -24,10 +24,18 @@ Las noticias sobre seguridad marítima indican barcos mercantes, puertos e infra
 
 Un informe de un ataque físico ya no se clasifica automáticamente como un informe forense informático. Las ediciones fotográficas con una selección guardada conservan sus originales y su plan: mejorar las instrucciones futuras no cambia las imágenes que el usuario ya está revisando.
 
+Las abreviaturas como U.S. y EE. UU. no cuentan como frases adicionales al escoger la cantidad de planos. Una noticia breve de dos láminas mantiene tres planos en lugar de forzar cinco por los puntos de una abreviatura, ahorrando referencias y movimiento repetidos.
+
+## Guiones rechazados sin gasto de voz
+
+El generador recibe los límites de caracteres, número de planos y rótulos que se comprueban antes de narrar, con un objetivo explícito de 11 a 15 palabras por plano para encajar la longitud total. El titular y el extracto originales completos acompañan las evidencias, para conservar las relaciones entre fechas, hechos y atribuciones. Cuando un texto se rechaza, la corrección recibe las medidas de cada campo, no solo un error genérico de longitud. El formato de respuesta también expresa el número exacto de planos y el máximo de caracteres de cada campo.
+
+Una respuesta ya recibida con JSON mal formado o una lista de planos inválida se trata como un texto rechazado que puede corregirse dentro del presupuesto de seis intentos. No se confunde con una petición de voz sin confirmar ni se aplaza automáticamente 24 horas. Las comprobaciones de hechos, atribuciones, cifras y negaciones siguen siendo obligatorias; no se recorta el guion a ciegas para hacerlo pasar.
+
 ## Espacio y comprobación
 
 Se mantiene el freno preventivo de almacenamiento en 100 MB medidos. La caché se omite si no se puede comprobar el espacio o no queda margen suficiente, y la limpieza existente elimina sus entradas caducadas. El máximo lógico de audio activo en ella es 3,6 MB; esto no equivale al tamaño físico total de la base de datos ni a espacio recuperado garantizado.
 
-Validación: 291 pruebas completas superadas y 19 pruebas de cola y avisos repetidas después del ajuste final de etapa. Incluyen reutilización sin llamadas adicionales de voz o transcripción, rechazo de datos corruptos o distintos, caducidad, limpieza, protección de ediciones seleccionadas, dirección marítima, avisos sin generación y rechazo del diagnóstico sin autorización.
+Validación: 294 pruebas completas superadas, incluidas las comprobaciones de cola, avisos, guion y narración. Incluyen reutilización sin llamadas adicionales de voz o transcripción, rechazo de datos corruptos o distintos, caducidad, limpieza, protección de ediciones seleccionadas, dirección marítima, avisos sin generación y rechazo del diagnóstico sin autorización.
 
 Estos controles mejoran continuidad, consumo y coherencia de las instrucciones. No se ha generado una nueva muestra audiovisual para esta versión ni se ha medido un aumento de retención o viralidad.
