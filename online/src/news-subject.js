@@ -7,6 +7,7 @@ const subjects=[
   [/\bfed\b|federal reserve|reserva federal/,'Reserva Federal','FED','bank'],[/\becb\b|\bbce\b|european central bank/,'Banco Central Europeo','BCE','bank'],
   [/\btrump\b/,'Donald Trump','TRUMP','politics'],[/\bvance\b/,'JD Vance','VANCE','politics'],
   [/\beurope\b|\beuropa\b|european union|union europea/,'Europa','EUROPA','politics'],[/\brussia\b|\brusia\b/,'Rusia','RUSIA','politics'],[/\bukraine\b|\bucrania\b/,'Ucrania','UCRANIA','politics'],
+  [/\bsaudi(?: arabia)?\b|arabia saudit[ao]/,'Arabia Saudita','ARABIA SAUDITA','politics'],[/\bhouthi\w*|\bhuti\w*/,'Hutíes','HUTÍES','politics'],[/\byemen\b/,'Yemen','YEMEN','politics'],[/\biran\b/,'Irán','IRÁN','politics'],
   [/\bbybit\b/,'Bybit','BYBIT','exchange'],[/\bbinance\b/,'Binance','BINANCE','exchange'],[/\bcoinbase\b/,'Coinbase','COINBASE','exchange'],[/\bthorchain\b/,'THORChain','THORCHAIN','exchange'],
   [/\bgnosis pay\b/,'Gnosis Pay','GNOSIS PAY','card'],[/\bhsbc\b/,'HSBC','HSBC','bank'],[/\bledger\b/,'Ledger','LEDGER','wallet'],
   [/\bamazon\b/,'Amazon','AMAZON','company'],[/\bapple\b/,'Apple','APPLE','company'],[/\bmicrosoft\b/,'Microsoft','MICROSOFT','chip'],

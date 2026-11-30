@@ -4,8 +4,14 @@ import {createStorage, STORAGE_LIMIT_BYTES} from '../src/storage.js';
 import {createMedia} from '../src/media.js';
 import worker from '../src/worker.js';
 import {setup, NOW} from './helpers.js';
+import {ensureNarrationCache} from '../src/narration-cache.js';
 const DAY = 86_400_000;
 const id = 'b'.repeat(32);
+test('scheduled cleanup expires narration reuse while retaining its fresh entry',async()=>{
+ const s=setup();await ensureNarrationCache(s.env.DB);
+ const insert=s.db.native.prepare("INSERT INTO narration_cache(cache_key,speaker,audio,timing,created_at,expires_at) VALUES(?,'aquila',x'0000','{}',?,?)");insert.run('expired',NOW-86400000,NOW-1);insert.run('fresh',NOW,NOW+86400000);
+ const result=await createStorage(s.env,{now:()=>NOW,fetcher:s.fetcher}).cleanup();assert.equal(result.releasedNarrationCaches,1);assert.equal(s.db.native.prepare('SELECT cache_key FROM narration_cache').get().cache_key,'fresh');
+});
 function job(s, options = {}) {
   const {state = 'approved', count = 6, badDelivery = false, missingId = false, png = null} = options;
   s.db.native.prepare("INSERT INTO stories(id,event_key,title,source,source_url,published_at,priority,snippet,state,approved_at,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)")

@@ -44,7 +44,7 @@ export default {
     if(['/tiktok/connect','/tiktok/connect.js','/tiktok/start','/tiktok/callback'].includes(path))return tiktokAuthRequest(request,env);
     if(path==='/auditoria'||path==='/auditoria/app.js')return auditRequest(request);
     if (path === '/health' && request.method === 'GET') {
-      return json({service: 'wacapital-online', version: '0.19.0', enabled: active(env), databaseBound: Boolean(env.DB), mediaEnabled: env.MEDIA_ENABLED === 'true',videoEnabled:env.VIDEO_ENABLED==='true',videoMode:'generative-motion',narration:env.VIDEO_NARRATION_ENABLED==='true',creatorEditing:env.VIDEO_CREATOR_ENABLED==='true'});
+      return json({service: 'wacapital-online', version: '0.20.2', enabled: active(env), databaseBound: Boolean(env.DB), mediaEnabled: env.MEDIA_ENABLED === 'true',videoEnabled:env.VIDEO_ENABLED==='true',videoMode:'generative-motion',narration:env.VIDEO_NARRATION_ENABLED==='true',creatorEditing:env.VIDEO_CREATOR_ENABLED==='true'});
     }
     if (path === '/telegram/webhook' && request.method === 'POST') {
       if (!await secretMatches(request.headers.get('X-Telegram-Bot-Api-Secret-Token'), env.TELEGRAM_WEBHOOK_SECRET)) return json({error: 'Unauthorized'}, 401);
@@ -75,6 +75,7 @@ export default {
           const account=await hfAccount(env),input=await request.json().catch(()=>({}));const token=account.usable?env.HF_SPACES_TOKEN:undefined;
           return json(await (input.connection==='browser'?withHfConnection(env,fetcher=>uploadMotionReference(frame.image,{fetcher,token})):uploadMotionReference(frame.image,{token})));
         }
+        if(path==='/admin/video-status'&&request.method==='GET')return json(await createMotionVideos(env).status());
         if(path==='/admin/video-step'&&request.method==='POST'){const motion=await createMotionVideos(env).step();return json(['idle','disabled'].includes(motion.state)?await createVideos(env).step():motion);}
         const narrationFile=path.match(/^\/admin\/video\/([a-f0-9]{32})\/(narration|voice)$/);
         if(narrationFile&&narrationFile[2]==='narration'&&request.method==='POST')return json(await createNarration(env).editScript(narrationFile[1],JSON.parse(await readBounded(request,6000))));

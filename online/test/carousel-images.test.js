@@ -56,6 +56,22 @@ test('trade analysis uses cargo and rerouting, stock falls exclude robots and qu
   assert.match(scenePlan({title:'Bitcoin tumbles',snippet:'Veterans are cautious about quantum computing.'},{slides:[{title:'Bitcoin cae',body:''},{title:'Miedo a la IA',body:'Riesgos de la computación cuántica.'}]})[1].prompt,/not a calendar/);
 });
 
+test('maritime-security news directs photographs to ships and ports rather than generic meetings',()=>{
+ const maritime={title:'Saudi-led coalition hits Houthi targets as group threatens key ports',snippet:'Commercial shipping around the Red Sea and Strait of Hormuz is in focus.'},scenes=scenePlan(maritime,kit);
+ assert.equal(newsContext(maritime).maritimeSecurity,true);assert.equal(newsContext(maritime).actor,'Arabia Saudita');
+ assert.match(scenes[0].visual,/merchant ship/);assert.match(scenes[1].visual,/tanker/);assert.match(scenes[0].prompt,/No invented explosions/);assert.match(scenes[0].prompt,/Do not substitute a generic office meeting/);
+ assert.equal(newsContext({title:'A shipping company discloses a cyberattack at a port',snippet:'Forensic analysis of the hack.'}).maritimeSecurity,false);
+});
+test('a report about a physical maritime attack is not classified as a cyber forensic report',()=>{
+ const context=newsContext({title:'Informe sobre un ataque hutí en un puerto',snippet:'Un buque mercante y las instalaciones portuarias están en el foco de la noticia.'});
+ assert.equal(context.report,false);assert.equal(context.maritimeSecurity,true);
+});
+test('an already selected photographic edition keeps its images when planning instructions improve',async()=>{
+ const s=fixture();let calls=0;const service=createCarouselImages(s.env,{now:()=>NOW,generate:async()=>{calls++;return JPEG;}}),first=await service.next(story,kit);
+ const revisedInstructions={...kit,visualPlan:first.plan,slides:kit.slides.map(slide=>({...slide,body:slide.body+' Revised presentation.'}))};
+ const sameEdition=await service.next(story,revisedInstructions);assert.equal(sameEdition.plan.id,first.plan.id);assert.deepEqual(sameEdition.frames,first.frames);assert.equal(calls,3);
+});
+
 test('each slide gets a separately cached AI image, with zero extra generations on reuse',async()=>{
   const s=fixture(),calls=[];
   const service=createCarouselImages(s.env,{now:()=>NOW,generate:async brief=>{calls.push(brief.prompt);return JPEG+calls.length+'AAA';}});

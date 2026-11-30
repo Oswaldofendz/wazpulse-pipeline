@@ -1,5 +1,6 @@
 import test from'node:test';import assert from'node:assert/strict';
 import{setup,NOW,decodeUpload}from'./helpers.js';import{createMotionVideos,motionPlan}from'../src/motion-videos.js';import{createVideos}from'../src/videos.js';import{socialKitV2}from'../src/social.js';
+import{ensureNarrationSchema}from'../src/news-narration.js';
 const parent='b'.repeat(32),MP4=new Uint8Array([0,0,0,32,102,116,121,112,...Array(120).fill(0)]);
 async function fixture(continuous=false){
  const s=setup({VIDEO_ENABLED:'true',MEDIA_ENABLED:'true',DAILY_VIDEO_LIMIT:'1'}),st={now:NOW,submits:0,polls:0,renders:0,sends:0,lose:false,failed:false};
@@ -56,4 +57,41 @@ test('creator jobs validate and prepare their expressive narration before spendi
  const s=await fixture(),order=[];s.env.VIDEO_CREATOR_ENABLED='true';s.env.VIDEO_NARRATION_ENABLED='true';let spoken=0;
  const controller=createMotionVideos(s.env,{fetcher:s.fetcher,now:()=>s.st.now,narration:{next:async()=>{order.push('voice');return ++spoken===1?{state:'wait',reason:'pending',until:s.st.now+60000}:{state:'ready',script:{},audio:'cached',timing:{}};}},images:{next:async()=>{order.push('images');return{state:'preparing-images'};}},submit:async()=>{throw Error('GPU must not start before narration');}});
  const queued=await controller.enqueue(parent);assert.equal(queued.state,'motion-narration');await controller.step();assert.deepEqual(order,['voice']);s.st.now+=60001;assert.equal((await controller.step()).state,'motion-narration-ready');await controller.step();assert.deepEqual(order,['voice','voice','images']);
+});
+
+test('an old video waiting for script budget gets an accurate notice without another generation request',async()=>{
+ const s=await fixture(),texts=[];let narrationCalls=0;
+ await ensureNarrationSchema(s.env.DB);s.db.native.prepare('INSERT INTO narration_budget(day,scripts) VALUES(?,6)').run(new Date(NOW).toISOString().slice(0,10));
+ const fetcher=async(url,o={})=>{if(url.endsWith('/editMessageText')){texts.push(JSON.parse(o.body).text);return Response.json({ok:true,result:{message_id:101}});}return s.fetcher(url,o);};
+ const controller=createMotionVideos(s.env,{fetcher,now:()=>s.st.now,narration:{next:async()=>{narrationCalls++;throw Error('Must not spend script quota');}}});
+ const {id}=await controller.enqueue(parent);s.db.native.prepare("UPDATE video_jobs SET state='motion-narration',error='script-budget',lease_until=? WHERE story_id=?").run(NOW+86400000,id);
+ assert.equal((await controller.step()).state,'motion-wait-notice');assert.equal(narrationCalls,0);assert.match(texts.at(-1),/límite de guiones de hoy del bot/);
+ assert.equal((await controller.step()).state,'idle');assert.equal(texts.length,1);const status=await controller.status();assert.equal(status.jobs[0].phase,'script');assert.equal(status.jobs[0].clips_ready,0);
+});
+test('a consumed daily video slot prevents spending voice or reference-image quota on another new video',async()=>{
+ const s=await fixture();s.env.VIDEO_CREATOR_ENABLED='true';s.env.VIDEO_NARRATION_ENABLED='true';let voices=0,images=0;
+ const controller=createMotionVideos(s.env,{fetcher:s.fetcher,now:()=>s.st.now,narration:{next:async()=>{voices++;throw Error('No voice should run');}},images:{next:async()=>{images++;throw Error('No image should run');}}});
+ await controller.enqueue(parent);s.db.native.prepare('INSERT INTO motion_budget(day,used) VALUES(?,1)').run(new Date(NOW).toISOString().slice(0,10));
+ assert.equal((await controller.step()).state,'motion-daily-cap');assert.equal(voices,0);assert.equal(images,0);
+});
+
+test('legacy local budget waits resume at UTC midnight while provider and delivered waits stay protected',async()=>{
+ const s=await fixture(),texts=[];const fetcher=async(url,o={})=>{if(url.endsWith('/editMessageText')){texts.push(JSON.parse(o.body).text);return Response.json({ok:true,result:{message_id:101}});}return s.fetcher(url,o);};
+ await ensureNarrationSchema(s.env.DB);s.db.native.prepare('INSERT INTO narration_budget(day,scripts) VALUES(?,6)').run(new Date(NOW).toISOString().slice(0,10));
+ const controller=createMotionVideos(s.env,{fetcher,now:()=>s.st.now,narration:{next:async()=>{throw Error('No generation during a waiting notice');}}}),{id}=await controller.enqueue(parent);
+ const boundary=Math.floor(NOW/86400000)*86400000+86400000,late=boundary+16*3600000;
+ s.db.native.prepare("UPDATE video_jobs SET state='motion-narration',error='script-budget',lease_until=? WHERE story_id=?").run(late,id);
+ s.db.native.prepare("INSERT INTO runtime(key,value) VALUES(?,?)").run('video_progress:'+id,JSON.stringify({reason:'script-budget',until:late,signature:'old'}));
+ assert.equal((await controller.step()).state,'motion-wait-notice');assert.equal(s.db.native.prepare('SELECT lease_until FROM video_jobs WHERE story_id=?').get(id).lease_until,boundary);assert.match(texts.at(-1),new RegExp(new Date(boundary).toISOString().slice(0,10)+' 00:00 UTC'));
+ s.db.native.prepare("UPDATE video_jobs SET error='shared-gpu-quota',lease_until=? WHERE story_id=?").run(late,id);await controller.step();assert.equal(s.db.native.prepare('SELECT lease_until FROM video_jobs WHERE story_id=?').get(id).lease_until,late);
+ s.db.native.prepare("UPDATE video_jobs SET error='script-budget',message_id='delivered',lease_until=? WHERE story_id=?").run(late,id);const count=texts.length;await controller.step();assert.equal(s.db.native.prepare('SELECT lease_until FROM video_jobs WHERE story_id=?').get(id).lease_until,late);assert.equal(texts.length,count);
+});
+
+test('after midnight a stale local cap is released against the new counters without erasing yesterday usage',async()=>{
+ const s=await fixture();s.env.VIDEO_CREATOR_ENABLED='true';s.env.VIDEO_NARRATION_ENABLED='true';let calls=0;
+ const controller=createMotionVideos(s.env,{fetcher:s.fetcher,now:()=>s.st.now,narration:{next:async()=>{calls++;return{state:'script-ready'};}},images:{next:async()=>{throw Error('No images before voice');}}}),{id}=await controller.enqueue(parent);
+ await ensureNarrationSchema(s.env.DB);const day=new Date(NOW).toISOString().slice(0,10);s.db.native.prepare('INSERT INTO narration_budget(day,scripts) VALUES(?,6)').run(day);
+ s.db.native.prepare("UPDATE video_jobs SET error='script-budget',lease_until=? WHERE story_id=?").run(NOW+86400000,id);
+ s.st.now=Math.floor(NOW/86400000)*86400000+86400000+60000;
+ assert.equal((await controller.step()).state,'motion-narration');assert.equal(calls,1);assert.equal(s.db.native.prepare('SELECT scripts FROM narration_budget WHERE day=?').get(day).scripts,6);assert.equal(s.db.native.prepare('SELECT lease_until FROM video_jobs WHERE story_id=?').get(id).lease_until,0);assert.equal(s.st.submits,0);
 });

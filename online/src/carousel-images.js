@@ -18,16 +18,18 @@ export function createCarouselImages(env,{fetcher=fetch,now=Date.now,generate}={
     await ensureCarouselSchema(env.DB);
     const instant=now(),day=new Date(instant).toISOString().slice(0,10),scenes=scenePlan(story,kit);
     const portrait=kit.videoStyle==='creator-v1';
-    const planId=(await digest(JSON.stringify({version:SCENE_VERSION,title:story.title,excerpt:story.snippet,scenes,...(portrait?{aspect:'portrait-creator-v1'}:{})}))).slice(0,32);
-    const base=visualBrief(story),briefs=scenes.map(scene=>({...base,photoOnly:true,steps:4,...(portrait?{width:576,height:1024}:{}),prompt:portrait?creatorPhotographPrompt(story,scene):scene.prompt,art:{...base.art,mediaKind:'carousel-ai',sceneId:scene.intent,scene:scene.intent}}));
+    const pinned=!portrait&&kit.visualPlan?.style==='ai'&&/^[a-f0-9]{32}$/.test(kit.visualPlan.id||'')?kit.visualPlan:null;
+    const planId=pinned?.id||(await digest(JSON.stringify({version:SCENE_VERSION,title:story.title,excerpt:story.snippet,scenes:scenes.map(({visual,...scene})=>scene),...(portrait?{aspect:'portrait-creator-v1'}:{})}))).slice(0,32);
+    const base=visualBrief(story);let briefs=scenes.map(scene=>({...base,photoOnly:true,steps:4,...(portrait?{width:576,height:1024}:{}),prompt:portrait?creatorPhotographPrompt(story,scene):scene.prompt,art:{...base.art,mediaKind:'carousel-ai',sceneId:scene.intent,scene:scene.intent}}));
     let rows=await db.all('SELECT * FROM carousel_images WHERE parent_id=? AND plan_id=? ORDER BY position',story.id,planId);
+    if(pinned){if(rows.length!==scenes.length)return{state:'blocked',reason:'saved-plan-incomplete'};briefs=rows.map(row=>JSON.parse(row.manifest));}
     if(rows.length!==scenes.length){
       const statements=await Promise.all(scenes.map(async(scene,i)=>env.DB.prepare("INSERT OR IGNORE INTO carousel_images(image_id,parent_id,plan_id,position,manifest,created_at,updated_at) VALUES(?,?,?,?,?,?,?)").bind((await digest(story.id+'|'+planId+'|'+i)).slice(0,32),story.id,planId,i,JSON.stringify(briefs[i]),instant,instant)));
       await env.DB.batch(statements);
       rows=await db.all('SELECT * FROM carousel_images WHERE parent_id=? AND plan_id=? ORDER BY position',story.id,planId);
     }
     const backup=kit.imageProvider==='hf-spaces'?hfFirst:normal;
-    const finished=()=>({state:'ready',image:rows[0].image,provider:'carousel-ai',brief:briefs[0],frames:rows.map(row=>row.image),plan:{version:SCENE_VERSION,id:planId,style:'ai',scenes:scenes.map(({index,intent,actor})=>({index,intent,actor}))}});
+    const finished=()=>({state:'ready',image:rows[0].image,provider:'carousel-ai',brief:briefs[0],frames:rows.map(row=>row.image),plan:pinned||{version:SCENE_VERSION,id:planId,style:'ai',scenes:scenes.map(({index,intent,actor})=>({index,intent,actor}))}});
     const complete=()=>rows.every(row=>row.state==='ready'&&row.image);
     const progress=()=>({ready:rows.filter(row=>row.state==='ready'&&row.image).length,total:rows.length});
     const fresh=rows.filter(row=>row.state==='new').slice(0,3);

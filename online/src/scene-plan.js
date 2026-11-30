@@ -8,11 +8,14 @@ export function newsContext(story){
   const title=clean(story.title),excerpt=clean(story.snippet),whole=norm(title+' '+excerpt);
   const subjects=newsSubjects(title),all=newsSubjects(title+' '+excerpt);
   const actor=subjects[0]?.name||all[0]?.name||'';
-  const report=/postmortem|forensic|forense|informe/.test(whole)&&/hack|attack|security|ciber|ataqu/.test(whole);
+  const cyberIncident=/hack|cyber|ciber|ransom|malware|data breach|filtraci|vulnerab/.test(whole);
+  const forensicExchange=/postmortem|forensic|forense/.test(whole)&&all.some(s=>['exchange','wallet','card'].includes(s.kind));
+  const report=/postmortem|forensic|forense|informe/.test(whole)&&(cyberIncident||forensicExchange);
   const withheld=report&&/won.t.{0,25}see|not.{0,20}public|withheld|confidential|reservad|no.{0,20}public/.test(whole);
   const tariffs=/tariff|arancel/.test(whole);
   const stocks=/stock|indice|nasdaq|s&p|acciones/.test(whole)&&/fall|down|selloff|caid|cae/.test(whole);
-  return {title,excerpt,actor,subjects:all,report,withheld,tariffs,stocks,whole};
+  const maritimeSecurity=/\b(?:ports?|puertos?|shipping|tankers?|maritime|maritimo|strait|estrecho|red sea|mar rojo|hormuz)\b/.test(whole)&&/\b(?:houthi\w*|huti\w*|yemen|iran|saudi|attack\w*|ataq\w*|strikes?|amenaz\w*)\b/.test(whole)&&!/hack|cyber|ciber|ransom|malware/.test(whole);
+  return {title,excerpt,actor,subjects:all,report,withheld,tariffs,stocks,maritimeSecurity,whole};
 }
 
 export function refineNewsCopy(story,plan){
@@ -42,6 +45,10 @@ export function scenePlan(story,kit){
       else if(/preliminar|preliminary|2025/.test(text)){intent='preliminary-evidence';scene='A forensic analyst workstation examining a preliminary incident dossier, with layered document pages and abstract evidence relationships on a screen. The document review process is the focal action, not damaged hardware.';}
       else if(/detail|detalle|attacker|atacante|revel|public/.test(text)){intent='restricted-disclosure';scene='A controlled-disclosure scene: a technical incident report with intentionally redacted paragraphs, closed beside a secure review terminal. Show confidentiality of investigation details, not a stolen credit card or another attack.';}
       else {intent='forensic-analysis-'+index;scene='A close editorial view of digital forensic evidence being reviewed for the incident in the source. Focus on investigation records and the particular detail described by the slide.';}
+    }else if(context.maritimeSecurity){
+      intent=['maritime-security','port-exposure','shipping-context','maritime-detail'][index]||'maritime-detail';
+      scene=index===0?'A commercial merchant ship and a working cargo port in the maritime setting actually discussed by the source. The vessel, quay and cranes are the dominant physical subjects of the maritime-security news. Natural coastal light.':index===1?'A close dockside photographic view of a merchant tanker alongside port infrastructure, focusing on the commercial ships and port facilities discussed in this slide.':'A merchant vessel moving through a narrow coastal shipping channel, with a grounded view of the bridge and surrounding sea.';
+      scene+=' Illustrative maritime context, not claimed footage of an attack. No invented explosions, battle damage, casualties, military actions, specific ship identities, flags or routes. Do not substitute a generic office meeting or a political podium.';
     }else if(context.tariffs){
       intent=['trade-tariffs','rerouted-trade','trade-planning','trade-context'][index]||'trade-context';
       scene=index===0?'International cargo containers at a customs inspection terminal, with trade barriers as a subtle editorial motif. The subject is import tariffs and international commerce, not a generic politician giving a speech.':index===1?'An aerial editorial view of a container port and ships taking different outbound routes, showing the trade rerouting described in the source. No invented destinations or flags.':'A logistics planning workstation overlooking a working cargo port, an editorial view of companies adjusting trading routes. No calendar, meeting icon or generic political podium.';
@@ -69,6 +76,6 @@ export function scenePlan(story,kit){
       const [object,key]=options[0];object[key]=object[key].slice(0,Math.max(0,object[key].length-32));
     }
     const prompt=prefix+label+JSON.stringify(data)+suffix;
-    return {version:SCENE_VERSION,index,intent,actor:context.actor,title:clean(slide.title),detail:clean(slide.body),prompt};
+    return {version:SCENE_VERSION,index,intent,actor:context.actor,title:clean(slide.title),detail:clean(slide.body),visual:scene,prompt};
   });
 }

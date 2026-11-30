@@ -6,6 +6,7 @@ import{withHfConnection}from'./hf-connection.js';
 import{SPEECH_SPACE,CPU_SPEECH_SPACE,submitSpeech,pollSpeech,validSpeech,audioMime}from'./hf-speech.js';
 import{hfPool,hfFailure,nextUtcDay}from'./media-quota.js';
 import{digest}from'./domain.js';
+import{narrationCache}from'./narration-cache.js';
 const DAY=86400000;
 const schemas=[`CREATE TABLE IF NOT EXISTS news_narration(story_id TEXT PRIMARY KEY REFERENCES stories(id),state TEXT NOT NULL DEFAULT 'script',script TEXT,mp3 BLOB,timing TEXT,speaker TEXT NOT NULL DEFAULT 'aquila',day TEXT,error TEXT,updated_at INTEGER NOT NULL)`,`CREATE TABLE IF NOT EXISTS narration_budget(day TEXT PRIMARY KEY,scripts INTEGER NOT NULL DEFAULT 0,voice_calls INTEGER NOT NULL DEFAULT 0,characters INTEGER NOT NULL DEFAULT 0,alignments INTEGER NOT NULL DEFAULT 0)`,`CREATE TABLE IF NOT EXISTS narration_requests(story_id TEXT PRIMARY KEY,request TEXT NOT NULL,state TEXT NOT NULL DEFAULT 'generating',updated_at INTEGER NOT NULL)`];
 const initialized=new WeakMap();
@@ -38,7 +39,7 @@ export async function synthesizeNarration(env,text,speaker='aquila',{request,onS
  const bytes=new Uint8Array(Buffer.concat(parts,size));if(bytes.length<100||!(Buffer.from(bytes.subarray(0,3)).toString()==='ID3'||bytes[0]===255&&(bytes[1]&224)===224))throw Error('voice-format');return bytes;
 }
 export function createNarration(env,{now=Date.now,script=generateNarrative,speak=synthesizeNarration,transcribe}={}){
- const db=store(env.DB);
+ const db=store(env.DB),cache=narrationCache(env,{now});
  const scriptKey=async(story,plan)=>'news_script_cache:'+await digest(JSON.stringify({title:story.title,excerpt:story.snippet,source:plan.source,version:plan.version||'legacy',edit:plan.edit,scenes:plan.scenes.map(s=>({title:s.title,detail:s.promptDetail||s.detail}))}));
  async function cachedScript(story,plan){
   const key=await scriptKey(story,plan),saved=await db.first('SELECT value FROM runtime WHERE key=?',key);
@@ -54,6 +55,7 @@ export function createNarration(env,{now=Date.now,script=generateNarrative,speak
   await db.run('INSERT OR IGNORE INTO news_narration(story_id,speaker,updated_at) VALUES(?,?,?)',id,speaker,instant);
   let row=await db.first('SELECT * FROM news_narration WHERE story_id=?',id);if(row.state==='ready')return{state:'ready',script:JSON.parse(row.script),timing:JSON.parse(row.timing),audio:Buffer.from(row.mp3).toString('base64'),speaker:row.speaker};
   const request=await db.first("SELECT * FROM narration_requests WHERE story_id=? AND state='generating'",id);
+  if(!request&&row.script&&!row.mp3){const reused=await cache.get(JSON.parse(row.script),speaker).catch(()=>null);if(reused){await db.run("UPDATE news_narration SET state='ready',mp3=?,timing=?,speaker=?,error=NULL WHERE story_id=?",reused.bytes.buffer.slice(reused.bytes.byteOffset,reused.bytes.byteOffset+reused.bytes.byteLength),JSON.stringify(reused.timing),reused.speaker,id);await db.run('DELETE FROM runtime WHERE key=?','narration_retry:'+id);await db.run("INSERT INTO runtime(key,value) VALUES(?,'1') ON CONFLICT(key) DO UPDATE SET value=CAST(CAST(runtime.value AS INTEGER)+1 AS TEXT)",'narration_cache_hits:'+day).catch(()=>null);return{state:'alignment-ready',reused:true};}}
   if(/calling|wait/.test(row.state)&&!request){const saved=await db.first('SELECT value FROM runtime WHERE key=?','narration_retry:'+id),until=saved?JSON.parse(saved.value):row.updated_at+DAY;if(instant<until)return{state:'wait',reason:row.error||'narration-unconfirmed',until};}
   await db.run('INSERT OR IGNORE INTO narration_budget(day) VALUES(?)',day);
   const stage=row.mp3?'align':row.script?'voice':'script';
@@ -74,7 +76,10 @@ export function createNarration(env,{now=Date.now,script=generateNarrative,speak
    if(!await db.first('UPDATE narration_budget SET alignments=alignments+1 WHERE day=? AND alignments<4 RETURNING alignments',day))return{state:'wait',reason:'alignment-budget',until:nextUtcDay(instant)};
    await db.run("UPDATE news_narration SET state='align-calling',day=?,updated_at=? WHERE story_id=?",day,instant,id);
    const audio=new Uint8Array(row.mp3),raw=await timeout(transcribe?transcribe(audio):env.AI.run('@cf/deepgram/nova-3',{audio:{body:new Response(audio).body,contentType:audioMime(audio)},language:'es',punctuate:true,numerals:false}),25000),timing=alignNarrative(narration,raw);
-   await db.run("UPDATE news_narration SET state='ready',timing=?,error=NULL WHERE story_id=?",JSON.stringify(timing),id);await db.run('DELETE FROM runtime WHERE key=?','narration_retry:'+id);return{state:'alignment-ready'};
+   await db.run("UPDATE news_narration SET state='ready',timing=?,error=NULL WHERE story_id=?",JSON.stringify(timing),id);await db.run('DELETE FROM runtime WHERE key=?','narration_retry:'+id);
+   // The original narration is already saved. Cache failure must not turn a
+   // completed voice into an uncertain request or trigger another synthesis.
+   await cache.put(narration,speaker,row.speaker,audio,timing).catch(()=>null);return{state:'alignment-ready'};
   }catch(error){const reason=String(error?.message||'unavailable').replace(/hf_[a-zA-Z0-9]+/g,'[redacted]').slice(0,180);
    // A confirmed invalid text response may be corrected within the same small
    // daily text budget. An uncertain voice request is never submitted twice.

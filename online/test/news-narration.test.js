@@ -2,12 +2,38 @@ import test from'node:test';import assert from'node:assert/strict';
 import{setup,NOW}from'./helpers.js';import{validateNarrative,narrativePrompt,alignNarrative,generateNarrative}from'../src/news-narrative.js';import{createNarration,synthesizeNarration}from'../src/news-narration.js';
 import{calibrateSpeech}from'../src/motion-render.js';
 import{ensureMotionSchema}from'../src/motion-videos.js';
+import{narrationCache}from'../src/narration-cache.js';
 const id='d'.repeat(32),story={title:'Bybit’s completed report will not be public',snippet:'The CTO believes details could help attackers. Preliminary reports date from 2025.'};
 const plan={voice:'aquila',source:{name:'Fixture'},scenes:[{title:'Bybit no publicará su informe',detail:'Bybit tiene listo el informe del ataque, pero no lo publicará.'},{title:'Riesgo de revelar detalles',detail:'Su director técnico cree que revelar más detalles podría ayudar a atacantes.'}]};
 const value=()=>({beats:[{voice:'Bybit tiene listo el informe. No lo publicará.',headline:'El informe seguirá reservado',evidence:plan.scenes[0].detail},{voice:'Su director técnico cree que los detalles podrían ayudar a atacantes.',headline:'El riesgo de revelar detalles',evidence:plan.scenes[1].detail}]});
 const recognized=script=>({results:{channels:[{alternatives:[{words:script.beats.flatMap(b=>b.voice.split(/\s+/)).map((w,i)=>({word:w.replace(/[.!]/g,''),start:.2+i*.35,end:.5+i*.35}))}]}]}});
 function fixture(overrides={}){const s=setup(),count={script:0,speak:0,align:0};s.db.native.prepare("INSERT INTO stories(id,event_key,title,source,source_url,published_at,priority,snippet,state,created_at) VALUES(?,?,?,'Fixture','https://example.test',?,100,?,'approved',?)").run(id,id,story.title,NOW,story.snippet,NOW);const script=validateNarrative(story,plan,value());
  const voice=createNarration(s.env,{now:()=>NOW,script:async()=>{count.script++;return script;},speak:async()=>{count.speak++;return new Uint8Array([73,68,51,...Array(120).fill(0)]);},transcribe:async()=>{count.align++;return recognized(script);},...overrides});return{...s,voice,count};}
+
+test('an identical revision reuses complete narration and subtitles without voice or alignment requests',async()=>{
+ const s=fixture(),second='f'.repeat(32);for(let i=0;i<3;i++)await s.voice.next(id,story,plan);
+ s.db.native.prepare("INSERT INTO stories(id,event_key,title,source,source_url,published_at,priority,snippet,state,created_at) VALUES(?,?,?,'Fixture','https://example.test/revision',?,100,?,'approved',?)").run(second,second,story.title,NOW,story.snippet,NOW);
+ await s.voice.next(second,story,plan);const reused=await s.voice.next(second,story,plan);assert.equal(reused.reused,true);assert.equal((await s.voice.next(second,story,plan)).state,'ready');
+ assert.deepEqual(s.count,{script:1,speak:1,align:1});const budget=s.db.native.prepare('SELECT voice_calls,alignments FROM narration_budget').get();assert.equal(budget.voice_calls,1);assert.equal(budget.alignments,1);
+});
+test('narration reuse expires, rejects a different voice or script, and retains only two audio entries',async()=>{
+ const s=fixture();let now=NOW;const cache=narrationCache(s.env,{now:()=>now}),script=validateNarrative(story,plan,value()),timing=alignNarrative(script,recognized(script)),audio=new Uint8Array([73,68,51,...Array(120).fill(0)]);
+ assert.equal(await cache.put(script,'aquila','aquila',audio,timing),true);assert.ok(await cache.get(script,'aquila'));assert.equal(await cache.get(script,'estrella'),null);assert.equal(await cache.get({...script,text:script.text+' Cambio.'},'aquila'),null);
+ now+=86400001;assert.equal(await cache.get(script,'aquila'),null);
+ for(const speaker of ['aquila','estrella','selena']){now++;await cache.put(script,speaker,speaker,audio,timing);}
+ assert.equal(s.db.native.prepare('SELECT COUNT(*) AS n FROM narration_cache').get().n,2);
+ await cache.put(script,'qwen-natural-es','kokoro-alex-es',audio,timing);now+=1800001;assert.equal(await cache.get(script,'qwen-natural-es'),null);
+});
+test('damaged cached audio cannot enter a later edition',async()=>{
+ const s=fixture();for(let i=0;i<3;i++)await s.voice.next(id,story,plan);s.db.native.prepare("UPDATE narration_cache SET audio=x'0000'").run();
+ assert.equal(await narrationCache(s.env,{now:()=>NOW}).get(validateNarrative(story,plan,value()),'aquila'),null);assert.equal(s.db.native.prepare('SELECT COUNT(*) AS n FROM narration_cache').get().n,0);
+});
+test('a matching finished narration can release an old voice wait without resetting spent quotas',async()=>{
+ const s=fixture(),second='c'.repeat(32);for(let i=0;i<3;i++)await s.voice.next(id,story,plan);
+ s.db.native.prepare("INSERT INTO stories(id,event_key,title,source,source_url,published_at,priority,snippet,state,created_at) VALUES(?,?,?,'Fixture','https://example.test/waiting',?,100,?,'approved',?)").run(second,second,story.title,NOW,story.snippet,NOW);
+ s.db.native.prepare("INSERT INTO news_narration(story_id,state,script,speaker,error,updated_at) VALUES(?,'voice-wait',?,'aquila','voice-response-lost',?)").run(second,JSON.stringify(validateNarrative(story,plan,value())),NOW);
+ s.db.native.prepare('UPDATE narration_budget SET voice_calls=4').run();const result=await s.voice.next(second,story,plan);assert.equal(result.reused,true);assert.equal(s.count.speak,1);assert.equal(s.db.native.prepare('SELECT voice_calls FROM narration_budget').get().voice_calls,4);
+});
 
 test('a repeated edition reuses only a revalidated script with matching source and scenes',async()=>{
  const s=fixture(),second='e'.repeat(32);await s.voice.next(id,story,plan);

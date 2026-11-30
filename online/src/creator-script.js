@@ -5,7 +5,7 @@ const norm=s=>clean(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCa
 const words=s=>clean(s).split(/\s+/).filter(Boolean);
 const numbers=s=>(String(s).match(/\d+(?:[.,]\d+)*/g)||[]).map(n=>{const p=n.split(/[.,]/);return String(Number(p.length===2&&p[1].length!==3?p.join('.'):p.join('')));});
 export function creatorPhotographPrompt(story,scene){
- const data={newsContext:clean(story.title+' '+story.snippet).slice(0,1000),subject:scene.actor,particularDetail:clean(scene.detail).slice(0,230),sceneIntent:scene.intent};
+ const data={newsContext:clean(story.title+' '+story.snippet).slice(0,1000),subject:clean(scene.actor).slice(0,100),particularDetail:clean(scene.detail).slice(0,230),sceneIntent:clean(scene.intent).slice(0,80),physicalDirection:clean(scene.visual||scene.detail).slice(0,500)};
  const prefix='Use this news only as background knowledge to understand the physical subject. Never render its words, numbers or layout: ';
  const suffix=' FINAL IMAGE: ONE edge-to-edge vertical 9:16 documentary smartphone PHOTOGRAPH of the specific subject and physical action above. Natural practical daylight, ordinary real surroundings, plausible human anatomy, restrained colors. Keep the subject centered with room for movement. No dramatic neon, CGI, infographic, article layout, headline, title, typography, captions, white header, border or collage. Only the physical photographed scene fills the entire frame.';
  while((prefix+JSON.stringify(data)+suffix).length>2048)data.newsContext=data.newsContext.slice(0,-32);

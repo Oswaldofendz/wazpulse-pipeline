@@ -75,8 +75,10 @@ export function createStorage(env, {fetcher = fetch, now = Date.now} = {}) {
       const carouselTable=await db.first("SELECT name FROM sqlite_master WHERE type='table' AND name='carousel_images'");
       if(carouselTable)await db.run("UPDATE carousel_images SET image=NULL WHERE image_id IN (SELECT c.image_id FROM carousel_images c WHERE c.image IS NOT NULL AND c.updated_at<? AND EXISTS(SELECT 1 FROM channel_jobs j WHERE j.story_id=c.parent_id) AND NOT EXISTS(SELECT 1 FROM channel_jobs j WHERE j.story_id=c.parent_id AND (j.state NOT IN ('review','approved','rejected') OR j.delivery!='sent')) LIMIT 20)",instant-7*DAY);
       await db.run(`DELETE FROM runtime WHERE key IN (SELECT c.key FROM runtime c WHERE substr(c.key,1,?)=? AND NOT EXISTS(SELECT 1 FROM runtime r WHERE r.key=substr(c.key,?)) LIMIT 10)`, previewClock.length, previewClock, previewClock.length + 1);
+      const audioCache=await db.first("SELECT name FROM sqlite_master WHERE type='table' AND name='narration_cache'");
+      const audioReleased=audioCache?await db.run('DELETE FROM narration_cache WHERE expires_at<=?',instant):null;
       const result = {at: new Date(instant).toISOString(), state: 'ok',
-        deletedPreviews: deleted.meta?.changes || 0, releasedBackgrounds: released.meta?.changes || 0, releasedChannelBackgrounds:channelReleased.meta?.changes||0,
+        releasedNarrationCaches:audioReleased?.meta?.changes||0, deletedPreviews: deleted.meta?.changes || 0, releasedBackgrounds: released.meta?.changes || 0, releasedChannelBackgrounds:channelReleased.meta?.changes||0,
         bytes: await size(), limitBytes: STORAGE_LIMIT_BYTES};
       await db.set('storage_last_cleanup', result);
       return result;
