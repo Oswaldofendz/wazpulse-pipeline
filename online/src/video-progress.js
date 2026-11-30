@@ -1,6 +1,16 @@
 import {digest} from './domain.js';
 import {store} from './store.js';
 
+export function videoRequestText(result){
+ if(result.resumed)return'Vídeo reanudado. Se conservan la narración y las imágenes terminadas.';
+ const special={disabled:'La creación de vídeo está desactivada temporalmente.','approval-required':'Abre la tarjeta original de esta noticia y pulsa su botón de vídeo.','source-detail-required':'Esta noticia necesita más datos para preparar el vídeo.','storage-paused':'El vídeo espera a que se libere espacio. El borrador se conserva.',blocked:'La preparación está detenida. El material terminado se conserva.',review:'Este vídeo ya está preparado y enviado en este chat.',approved:'Este vídeo ya está preparado y revisado en este chat.',rejected:'La edición anterior fue descartada. No se ha reemplazado.',existing:'La solicitud ya está guardada. El bot la está comprobando.'};
+ if(result.scenes)return 'Vídeo añadido a la cola. Recibirás los avances en este chat.';
+ if(special[result.state])return special[result.state];
+ const stage={'motion-drafting':'preparando el borrador','motion-narration':'preparando el guion, la voz y los subtítulos','motion-images':'creando las imágenes de referencia','motion-clips':'creando escenas con movimiento','motion-wait':'esperando al generador','motion-encoding':'montando el vídeo','motion-rendering':'montando el vídeo',ready:'preparando el envío'}[result.state]||'comprobando su estado';
+ if(['script-budget','voice-budget','alignment-budget','motion-daily-cap'].includes(result.error))return'El vídeo ya está en cola y espera al límite diario del bot. El material preparado está guardado.';
+ return 'El vídeo ya está en cola: '+stage+'.'+(Number.isInteger(result.clips_ready)&&result.clips_total?' Escenas: '+result.clips_ready+'/'+result.clips_total+'.':'');
+}
+
 export function videoPhase(reason,state=''){
  if(['review','approved','rejected','blocked'].includes(state))return state;
  if(['motion-encoding','motion-rendering'].includes(state))return'encoding';

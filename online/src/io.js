@@ -82,6 +82,7 @@ export function telegram(env, net) {
   }
   return {
     info: () => call('getMe', {}),
+    webhookInfo: () => call('getWebhookInfo', {}),
     connect: target => call('setWebhook', {
       url: target, secret_token: env.TELEGRAM_WEBHOOK_SECRET,
       allowed_updates: ['message', 'callback_query'],

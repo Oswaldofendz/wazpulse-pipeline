@@ -239,7 +239,8 @@ export function createMedia(env, {fetcher = fetch, now = Date.now, render, gener
       const cached = await db.first('SELECT value FROM runtime WHERE key=?', key);
       let saved = cached ? JSON.parse(cached.value) : null;
       if (!saved && reuseOnly) {
-        const prior=await db.first('SELECT key,value FROM runtime WHERE key GLOB ? ORDER BY rowid DESC LIMIT 1','visual_preview:impact-v3:'+id+':*');
+        const prefix='visual_preview:impact-v3:'+id+':';
+        const prior=await db.first('SELECT key,value FROM runtime WHERE key>=? AND key<? ORDER BY rowid DESC LIMIT 1',prefix,prefix+'\uffff');
         if(prior){key=prior.key;saved=JSON.parse(prior.value);}
         else {
           const job=await getJob(id);

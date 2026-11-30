@@ -1,5 +1,7 @@
 # WaCapital online
 
+**30/11/2026:** [respuesta visible al botón de vídeo y titulares recientes con límites](docs/bot-availability.md). El diagnóstico privado permite separar problemas de Telegram, cola y filtros editoriales.
+
 **29/11/2026:** [reutilización de narración, avisos por etapa y contexto de escenas](docs/production-optimization.md); [recuperación automática y causa de imágenes atascadas](docs/image-recovery.md); [cupos coordinados, recuperación y voz CPU](docs/media-reliability.md); [montaje de creador y voz expresiva](docs/creator-reels.md); [respaldos reales de IA](docs/image-fallbacks.md) y [vídeos con movimiento generado](docs/news-videos.md). Cada lámina recibe una imagen propia. El botón «Crear vídeo de esta noticia» genera planos con Wan 2.2, movimiento de personas y objetos, guion breve, narración continua en español, subtítulos sincronizados y logo; entrega un MP4 vertical para revisión humana. El montaje narrado de fotografías está retirado del formato predeterminado. Las descripciones posteriores conservan el historial del proyecto.
 
 **Última hora, 05/11/2026:** [vigilancia directa, fuentes rápidas y gráficos sin IA](../docs/ULTIMA-HORA-2026-11-05.md).

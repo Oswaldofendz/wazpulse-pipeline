@@ -1,6 +1,7 @@
 import test from'node:test';import assert from'node:assert/strict';
 import{setup,NOW,decodeUpload}from'./helpers.js';import{createMotionVideos,motionPlan}from'../src/motion-videos.js';import{createVideos}from'../src/videos.js';import{socialKitV2}from'../src/social.js';
 import{ensureNarrationSchema}from'../src/news-narration.js';
+import{createPipeline}from'../src/pipeline.js';import{callback}from'./helpers.js';
 const parent='b'.repeat(32),MP4=new Uint8Array([0,0,0,32,102,116,121,112,...Array(120).fill(0)]);
 async function fixture(continuous=false){
  const s=setup({VIDEO_ENABLED:'true',MEDIA_ENABLED:'true',DAILY_VIDEO_LIMIT:'1'}),st={now:NOW,submits:0,polls:0,renders:0,sends:0,lose:false,failed:false};
@@ -19,6 +20,27 @@ test('default video creates real motion scenes with no narration and preserves t
  assert.equal((await s.next()).state,'motion-clips-ready');assert.equal((await s.next()).state,'motion-rendered');assert.equal(s.st.submits,3);assert.equal(s.st.renders,1);
  assert.equal((await s.videos.step()).state,'video-review');assert.equal(s.st.sends,1);const row=s.db.native.prepare('SELECT * FROM video_jobs WHERE story_id=?').get(id);assert.equal(row.approved_at,null);assert.equal(row.delivery,'sent');assert.equal(s.db.native.prepare('SELECT COUNT(*) AS n FROM motion_clip_chunks').get().n,0);
  assert.equal(s.db.native.prepare('SELECT state FROM stories WHERE id=?').get(parent).state,'approved');assert.equal((await s.next()).state,'idle');
+});
+
+test('pressing create video again answers with its actual stage and cannot create another job or spam repeated notices',async()=>{
+ const s=await fixture(),answers=[],messages=[];await s.motion.enqueue(parent,'123');
+ const fetcher=async(url,o={})=>{if(url.endsWith('/answerCallbackQuery'))answers.push(JSON.parse(o.body).text);if(url.endsWith('/sendMessage'))messages.push(JSON.parse(o.body));return s.fetcher(url,o);};
+ const p=createPipeline(s.env,{fetcher,now:()=>s.st.now}),update=callback({id:parent,message_id:123},{data:'vid:'+parent});await p.handleUpdate(update);await p.handleUpdate({...update,update_id:51});
+ assert.match(answers[0],/ya está en cola/);assert.match(answers[0],/referencia/);assert.equal(messages.length,1);assert.equal(messages[0].reply_parameters.message_id,123);assert.equal(s.db.native.prepare('SELECT COUNT(*) AS n FROM video_jobs').get().n,1);assert.equal(s.st.submits,0);
+});
+
+test('the corrected D1 image lookup can resume a blocked video from its references without resetting voice or provider budgets',async()=>{
+ const s=await fixture(),{id}=await s.motion.enqueue(parent,'123');await ensureNarrationSchema(s.env.DB);
+ s.db.native.prepare("INSERT INTO news_narration(story_id,state,mp3,updated_at) VALUES(?,'ready',?,?)").run(id,new Uint8Array([1,2,3]),NOW);
+ s.db.native.prepare("UPDATE video_jobs SET state='blocked',error='motion-preparation:D1_ERROR: LIKE or GLOB pattern too complex: SQLITE_ERROR' WHERE story_id=?").run(id);
+ const result=await s.motion.enqueue(parent,'123');assert.equal(result.state,'motion-images');assert.equal(result.resumed,true);assert.deepEqual([...s.db.native.prepare('SELECT mp3 FROM news_narration WHERE story_id=?').get(id).mp3],[1,2,3]);assert.equal(s.st.submits,0);
+ s.db.native.prepare("UPDATE video_jobs SET state='blocked',delivery='uncertain' WHERE story_id=?").run(id);assert.equal((await s.motion.retry(id)).state,'not-recoverable');
+});
+
+test('simultaneous repeated video requests claim a single status notice',async()=>{
+ const s=await fixture();await s.motion.enqueue(parent,'123');let notices=0;
+ const fetcher=async(url,o={})=>{if(url.endsWith('/sendMessage'))notices++;return s.fetcher(url,o);},p=createPipeline(s.env,{fetcher,now:()=>s.st.now}),update=callback({id:parent,message_id:123},{data:'vid:'+parent});
+ await Promise.all([p.handleUpdate(update),p.handleUpdate({...update,update_id:51})]);assert.equal(notices,1);assert.equal(s.db.native.prepare('SELECT COUNT(*) AS n FROM video_jobs').get().n,1);
 });
 test('a failed motion clip preserves previous clips and does not consume more GPU quota through resubmission',async()=>{
  const s=await fixture(),{id}=await s.motion.enqueue(parent);await s.next();await s.next();await s.next();s.st.failed=true;await s.next();assert.equal((await s.next()).state,'motion-provider-unavailable');

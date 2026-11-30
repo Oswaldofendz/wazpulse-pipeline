@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Buffer} from 'node:buffer';
-import {setup,NOW} from './helpers.js';
+import {setup,NOW,enforceD1PatternLimit} from './helpers.js';
 import {createImages} from '../src/image-providers.js';
 import {imageProvidersStatus} from '../src/image-backups.js';
 import {headlineMovement} from '../src/news-subject.js';
@@ -11,6 +11,13 @@ import {createChannels} from '../src/channels.js';
 import {CHART_PIXEL} from '../src/market-graph.js';
 
 const JPEG='/9j/'+'A'.repeat(160);
+
+test('HF recovery with real-length image IDs respects D1 pattern limits and preserves legacy uncertainty claims',async()=>{
+ const s=fixture({HF_SPACES_ENABLED:'true',HF_SPACES_TOKEN:'fixture-only',HF_SPACES_MODEL:'z-image-turbo'});enforceD1PatternLimit(s.db);
+ for(const model of ['z-image-turbo','flux'])s.db.native.prepare('INSERT INTO runtime(key,value) VALUES(?,?)').run('image_attempt:'+s.story.id+':hf-spaces:'+model+':2026-10-30:account',JSON.stringify({state:'uncertain',at:NOW-1000,retryAt:NOW+600000}));
+ let submissions=0;const fetcher=async(url,o)=>{if(url.endsWith('/whoami-v2'))return Response.json({type:'user',isPro:false});submissions++;throw Error('An uncertain legacy job must not submit again');};
+ const result=await createImages(s.env,{now:()=>NOW,fetcher}).next(s.story.id,s.brief);assert.equal(result.state,'daily-limit');assert.equal(submissions,0);assert.equal(s.db.native.prepare('SELECT COUNT(*) AS n FROM image_provider_budget').get().n,0);
+});
 function fixture(overrides={},title='A company announces an acquisition'){
   const s=setup({MEDIA_ENABLED:'true',DAILY_VISUAL_LIMIT:'0',HORDE_ENABLED:'false',...overrides});
   const story={id:'a'.repeat(32),title,snippet:'The source describes the reported event.',source:'Fuente',source_url:'https://example.test/story',published_at:NOW,editorial:{headline:title,hook:'Detalle de la fuente.',angle:'Contexto de la fuente.',reasoning:'Detalle documentado.',tweet:title,instagram:title}};

@@ -139,7 +139,10 @@ export function createImages(env, {fetcher = fetch, now = Date.now, generate,cac
         if(account.configured&&!account.usable)break;
         const circuits=await db.all('SELECT value FROM runtime WHERE key IN (?,?)','hf_space_circuit:'+account.identity,'hf_space_circuit:'+account.identity+':'+model);
         const claim='image_attempt:'+id+':hf-spaces:'+model+':'+account.identity;
-        const prior=await db.first("SELECT value FROM runtime WHERE key=? OR key LIKE ? ORDER BY json_extract(value,'$.at') DESC LIMIT 1",claim,'image_attempt:'+id+':hf-spaces:'+model+':%:'+account.identity);
+        // D1 limits LIKE/GLOB patterns to 50 bytes. Real image IDs make the
+        // legacy-attempt pattern longer than that; use an indexed key range.
+        const prefix='image_attempt:'+id+':hf-spaces:'+model+':',suffix=':'+account.identity;
+        const prior=await db.first("SELECT value FROM runtime WHERE key>=? AND key<? AND substr(key,-?)=? ORDER BY json_extract(value,'$.at') DESC LIMIT 1",prefix,prefix+'\uffff',suffix.length,suffix);
         const previous=prior?JSON.parse(prior.value):null;
         if(previous&&(previous.retryAt||previous.at+86400000)>instant)continue;
         if(!circuits.some(circuit=>JSON.parse(circuit.value).until>instant)&&await db.first("INSERT INTO runtime(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value WHERE COALESCE(json_extract(runtime.value,'$.retryAt'),json_extract(runtime.value,'$.at')+86400000)<=? RETURNING key",claim,JSON.stringify({state:'claimed',at:instant,retryAt:instant+86400000}),instant)){

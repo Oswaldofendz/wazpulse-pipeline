@@ -41,6 +41,16 @@ export function database() {
 }
 
 export const NOW = Date.parse('2026-10-31T12:00:00Z');
+// Reproduce D1's production limit, which desktop SQLite does not impose.
+export function enforceD1PatternLimit(db){
+ const prepare=db.prepare.bind(db);db.prepare=sql=>({bind(...args){
+  for(const match of sql.matchAll(/\b(?:LIKE|GLOB)\s+(\?|'[^']*')/gi)){
+   const pattern=match[1]==='?'?args[(sql.slice(0,match.index).match(/\?/g)||[]).length]:match[1].slice(1,-1);
+   if(typeof pattern==='string'&&Buffer.byteLength(pattern,'utf8')>50)throw Error('D1_ERROR: LIKE or GLOB pattern too complex: SQLITE_ERROR');
+  }
+  return prepare(sql).bind(...args);
+ }});return db;
+}
 export function article(override = {}) {
   return {
     title: 'Federal Reserve issues FOMC statement',

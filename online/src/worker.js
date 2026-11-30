@@ -22,6 +22,7 @@ import {hfAccount} from './hf-images.js';
 import {createNarration} from './news-narration.js';
 import {audioMime} from './hf-speech.js';
 import {quotaAwareEnv,mediaQuotaStatus} from './media-quota.js';
+import {operationsStatus} from './operations-status.js';
 
 const json = (data, status = 200) => Response.json(data, {status, headers: {'Cache-Control': 'no-store'}});
 const active = env => env.PIPELINE_ENABLED === 'true';
@@ -44,7 +45,7 @@ export default {
     if(['/tiktok/connect','/tiktok/connect.js','/tiktok/start','/tiktok/callback'].includes(path))return tiktokAuthRequest(request,env);
     if(path==='/auditoria'||path==='/auditoria/app.js')return auditRequest(request);
     if (path === '/health' && request.method === 'GET') {
-      return json({service: 'wacapital-online', version: '0.20.5', enabled: active(env), databaseBound: Boolean(env.DB), mediaEnabled: env.MEDIA_ENABLED === 'true',videoEnabled:env.VIDEO_ENABLED==='true',videoMode:'generative-motion',narration:env.VIDEO_NARRATION_ENABLED==='true',creatorEditing:env.VIDEO_CREATOR_ENABLED==='true'});
+      return json({service: 'wacapital-online', version: '0.21.3', enabled: active(env), databaseBound: Boolean(env.DB), mediaEnabled: env.MEDIA_ENABLED === 'true',videoEnabled:env.VIDEO_ENABLED==='true',videoMode:'generative-motion',narration:env.VIDEO_NARRATION_ENABLED==='true',creatorEditing:env.VIDEO_CREATOR_ENABLED==='true'});
     }
     if (path === '/telegram/webhook' && request.method === 'POST') {
       if (!await secretMatches(request.headers.get('X-Telegram-Bot-Api-Secret-Token'), env.TELEGRAM_WEBHOOK_SECRET)) return json({error: 'Unauthorized'}, 401);
@@ -67,6 +68,7 @@ export default {
       if (!env.DB) return json({error: 'Database not configured'}, 503);
       try {
         const pipeline = createPipeline(env);
+        if(path==='/admin/operations-status'&&request.method==='GET')return json(await operationsStatus(env));
         if(path==='/admin/hf-account'&&request.method==='POST')return json(await hfAccount(env));
         const motionProbe=path.match(/^\/admin\/motion-reference\/([a-f0-9]{32})$/);
         if(motionProbe&&request.method==='POST'){
@@ -262,17 +264,18 @@ export default {
       // Fast observation is independent of Render and media work. Redaction
       // drains more often but keeps the same shared hard daily call budget.
       const minute = new Date(event.scheduledTime).getUTCMinutes();
+      const trace=(stage,result)=>console.log(JSON.stringify({event:'wazpulse-schedule',at:new Date(event.scheduledTime).toISOString(),stage,state:result?.state||'unknown',...(result?.stage?{phase:result.stage}:{}),...(stage==='fast'?{prices:result.prices?.state,feedAttempts:result.feeds?.reduce((n,f)=>n+(f.attempts||0),0)||0}:{})}));
       if(env.FAST_ENABLED==='true') {
         ctx.waitUntil((async()=>{
-          const pulse=await createFast(env).tick();
+          const pulse=await createFast(env).tick();trace('fast',pulse);
           // Sending a new urgent alert takes precedence over background jobs.
           if(pulse.state!=='ok'||pulse.prices?.id||pulse.feeds?.some(f=>f.attempts>0))return;
           const pipeline=createPipeline(env);if(await pipeline.drainInbox(1))return;
           if(minute===1){await createStorage(env).cleanup();return;}
           if(minute%2===1){await pipeline.tick({collect:minute%10===3,inbox:false});return;}
           if(env.MEDIA_ENABLED==='true') {
-            const result=await createChannels(env).step();
-            const motion=await createMotionVideos(env).step(),video=await createVideos(env).step();
+            const result=await createChannels(env).step();trace('channels',result);
+            const motion=await createMotionVideos(env).step();trace('motion',motion);const video=await createVideos(env).step();trace('delivery',video);
             if([result,motion,video].every(item=>['idle','disabled'].includes(item.state)))await createMedia(env).step();
           }
         })());

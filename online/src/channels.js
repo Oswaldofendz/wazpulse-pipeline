@@ -7,6 +7,7 @@ import {createStorage} from './storage.js';
 import {shareXUrl,xButtons} from './share-x.js';
 import {shareTikTokUrl} from './share-tiktok.js';
 import {FAST_EDITORIAL_PROVIDER} from './fast-editorial.js';
+import {SOURCE_BRIEF_PROVIDER} from './source-briefs.js';
 import {draftTikTok} from './tiktok-content.js';
 import {NEWS_CAROUSEL} from './news-layout.js';
 import {createCarouselImages} from './carousel-images.js';
@@ -34,6 +35,7 @@ export function newsCard(story) {
     const time = new Date(story.published_at).toISOString().slice(11, 16);
     return ['🚨 ÚLTIMA HORA · ' + story.source, e.headline, date + ' · ' + time + ' UTC'].join('\n\n');
   }
+  if(e.provider===SOURCE_BRIEF_PROVIDER)return['📰 NOTICIA RECIENTE · '+story.source,e.headline,date+' · '+new Date(story.published_at).toISOString().slice(11,16)+' UTC'].join('\n\n');
   return ['📰 '+e.headline,story.source+' · '+date+(e.marketSnapshot?' · '+new Date(e.marketSnapshot.at).toISOString().slice(11,16)+' UTC':'')].join('\n\n');
 }
 export function newsButtons(id, sourceUrl) {

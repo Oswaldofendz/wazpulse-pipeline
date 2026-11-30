@@ -9,6 +9,8 @@ import {createFast} from './fast.js';
 import {FAST_EDITORIAL_PROVIDER} from './fast-editorial.js';
 import {shareOrigin} from './share-x.js';
 import {tiktokConnectUrl} from './tiktok-auth.js';
+import {videoRequestText} from './video-progress.js';
+import {sourceBriefs,SOURCE_BRIEF_PROVIDER} from './source-briefs.js';
 
 const enabled = value => value === 'true';
 const boundedInt = (value, fallback, max) => {
@@ -47,7 +49,7 @@ export function createPipeline(env, {fetcher = fetch, now = Date.now} = {}) {
     const story = await db.notification(id, force);
     if (!story) return false;
     try {
-      const source = JSON.parse(story.editorial).provider === FAST_EDITORIAL_PROVIDER ? story.source_url : null;
+      const source = [FAST_EDITORIAL_PROVIDER,SOURCE_BRIEF_PROVIDER].includes(JSON.parse(story.editorial).provider) ? story.source_url : null;
       const result = await bot.send(newsCard(story), newsButtons(story.id, source));
       if (!Number.isSafeInteger(result?.message_id)) throw new Error('Missing message ID');
       await db.notified(story.id, result.message_id);
@@ -76,10 +78,22 @@ export function createPipeline(env, {fetcher = fetch, now = Date.now} = {}) {
     if (!isOwner(update, env)) return;
     const callback = update.callback_query;
     if (callback) {
-      // Answer immediately; document generation uses no LLM and runs afterwards.
-      await bot.answer(callback.id, 'Procesando revisión').catch(() => {});
       const [action, id] = callback.data.split(':');
-      if(action==='vid'){await createMotionVideos(env,{fetcher,now}).enqueue(id,callback.message.message_id);return;}
+      if(action==='vid'){
+        const result=await createMotionVideos(env,{fetcher,now}).enqueue(id,callback.message.message_id),text=videoRequestText(result);
+        await bot.answer(callback.id,text).catch(()=>{});
+        if(result.id&&!result.scenes){
+          const key='video_click_notice:'+result.id,instant=now();
+          const claimed=await db.first("INSERT INTO runtime(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value WHERE json_extract(runtime.value,'$.at')<=? OR json_extract(runtime.value,'$.text')!=? RETURNING key",key,JSON.stringify({at:instant,text}),instant-90000,text);
+          if(claimed){
+            // Reserve before sending: an uncertain status notice must not spam
+            // the chat when Telegram retries the same callback.
+            await bot.send('🎬 '+text,undefined,{replyTo:Number(callback.message.message_id),silent:true}).catch(()=>{});
+          }
+        }
+        return;
+      }
+      await bot.answer(callback.id, 'Procesando revisión').catch(() => {});
       if(action==='vidok'||action==='vidno'){await createVideos(env,{fetcher,now}).review(id,callback.message.message_id,action==='vidok');return;}
       if (/^pick[xit]$/.test(action)) {
         await channels.pick(id,action.at(-1),callback.message.message_id);
@@ -215,7 +229,9 @@ export function createPipeline(env, {fetcher = fetch, now = Date.now} = {}) {
         const day = new Date(instant).toISOString().slice(0, 10);
         const cap=boundedInt(env.DAILY_LLM_LIMIT,6,16);
         const allowed=env.FAST_ENABLED==='true'&&pending?.priority<95?Math.max(0,cap-2):cap;
-        if (pending && await db.reserve(day, allowed)) {
+        const reserved=pending&&await db.reserve(day,allowed);
+        if(pending&&!reserved&&cap>0)result.sourceBrief=await sourceBriefs(env,{now}).prepare();
+        if (reserved) {
           const story = await db.claim(pending.id, instant);
           if (story) {
             try {

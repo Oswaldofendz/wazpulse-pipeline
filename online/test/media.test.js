@@ -5,7 +5,7 @@ import {createPipeline} from '../src/pipeline.js';
 import {xPublication, visualBrief, visualHtml, visualDimensions} from '../src/publication.js';
 import {minimalUpdate} from '../src/domain.js';
 import worker from '../src/worker.js';
-import {NOW, setup, callback, decodeUpload} from './helpers.js';
+import {NOW, setup, callback, decodeUpload,enforceD1PatternLimit} from './helpers.js';
 
 const JPEG = '/9j/' + 'A'.repeat(160);
 const PNG = new Uint8Array([137,80,78,71,13,10,26,10,1,2,3]);
@@ -225,6 +225,7 @@ test('X package pairs the selected story with its exact approved cover and refre
 
 test('caption-only preview corrections reuse the image at the cap without changing approval', async()=>{
   const s=await fixture();
+  enforceD1PatternLimit(s.db);
   await s.media.preview(s.story.id,0);
   const generated=s.mediaState.generated;
   const editorial=JSON.parse(s.story.editorial);

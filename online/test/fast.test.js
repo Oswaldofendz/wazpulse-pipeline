@@ -11,6 +11,7 @@ import {createPipeline} from '../src/pipeline.js';
 import {visualBrief,xPublication} from '../src/publication.js';
 import {setup,decodeUpload,article} from './helpers.js';
 import worker from '../src/worker.js';
+import{store}from'../src/store.js';import{normalizeStory}from'../src/domain.js';
 const NOW=Date.parse('2026-11-05T16:10:00Z');
 const btc=MARKET_ASSETS.find(a=>a.symbol==='BTC-USD');
 const raw=(asset,price=100,at=NOW,prev=100,extra={})=>({chart:{result:[{meta:{symbol:asset.symbol,regularMarketPrice:price,regularMarketTime:at/1000,chartPreviousClose:prev,currency:'USD',exchangeDataDelayedBy:0,...extra}}]}});
@@ -96,6 +97,15 @@ test('scheduled intake of eight stories and editorial fit D1 Free with the fast 
   assert.equal(s.state.calls.filter(c=>c.url.endsWith('/api/analysis/news-angle')).length,1);
   assert.ok(calls.length<=50,'D1 calls: '+calls.length+'\n'+calls.join('\n'));
   t.diagnostic('D1 API calls, monitor + intake of eight + editorial: '+calls.length+'/50');
+});
+
+test('scheduled source-headline delivery after the analysis reservation fits D1 Free',async t=>{
+ const s=fixture();await warm(s);s.fastState.clock=Date.parse('2026-11-05T16:25:00Z');
+ const source=await normalizeStory(article({title:'Treasury yields rise as markets await employment data',source:'CNBC',url:'https://www.cnbc.com/markets/source-brief-fixture.html',priority:66,publishedAt:new Date(s.fastState.clock-60000).toISOString()}),s.fastState.clock);await store(s.env.DB).insert(source,s.fastState.clock);
+ s.db.native.prepare('INSERT INTO daily_budget(day,used) VALUES(?,4)').run(new Date(s.fastState.clock).toISOString().slice(0,10));s.env.AI={run:async()=>({response:'Los rendimientos del Tesoro suben mientras el mercado espera datos de empleo'})};
+ const calls=meterQueries(s.db),originalFetch=globalThis.fetch,originalNow=Date.now,tasks=[];
+ try{globalThis.fetch=s.fetcher;Date.now=()=>s.fastState.clock;await worker.scheduled({scheduledTime:s.fastState.clock},s.env,{waitUntil:p=>tasks.push(p)});await Promise.all(tasks);}finally{globalThis.fetch=originalFetch;Date.now=originalNow;}
+ assert.equal(s.fastState.messages.length,1);assert.match(s.fastState.messages[0].text,/NOTICIA RECIENTE/);assert.ok(calls.length<=50,'D1 calls: '+calls.length+'\n'+calls.join('\n'));t.diagnostic('D1 API calls, monitor + source headline: '+calls.length+'/50');
 });
 
 test('simultaneous crypto fallback, confirmation and three source alerts fit D1 Free',async t=>{

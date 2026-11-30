@@ -16,6 +16,7 @@ import{videoProgress,videoPhase}from'./video-progress.js';
 import{validateNarrative}from'./news-narrative.js';
 import{creatorPlan}from'./creator-script.js';
 const CHUNK=1400000,DAY=86400000;
+const imageQueryFailure=error=>/^motion-preparation:D1_ERROR: LIKE or GLOB pattern too complex/.test(error||'');
 const schemas=[
  `CREATE TABLE IF NOT EXISTS motion_sources(story_id TEXT PRIMARY KEY REFERENCES video_jobs(story_id),parent_id TEXT NOT NULL REFERENCES stories(id))`,
  `CREATE TABLE IF NOT EXISTS motion_clips(story_id TEXT REFERENCES video_jobs(story_id),position INTEGER,state TEXT NOT NULL DEFAULT 'new',request TEXT,identity TEXT,error TEXT,updated_at INTEGER NOT NULL,PRIMARY KEY(story_id,position))`,
@@ -57,7 +58,8 @@ export function createMotionVideos(env,{fetcher=fetch,now=Date.now,images,submit
    }
   }
   parent=parent||await db.first("SELECT * FROM stories WHERE id=? AND state='approved'",parentId);if(!parent)return{state:'approval-required'};
-  const id=(await digest(parentId+(creator()?'|news-motion-v4':narrated()?'|news-motion-v3':'|news-motion-v1'))).slice(0,32),existing=await db.first('SELECT state,delivery FROM video_jobs WHERE story_id=?',id);if(existing)return{id,...existing};
+  const id=(await digest(parentId+(creator()?'|news-motion-v4':narrated()?'|news-motion-v3':'|news-motion-v1'))).slice(0,32),existing=await db.first("SELECT state,delivery,error,lease_until,json_array_length(plan,'$.scenes') AS clips_total,(SELECT COUNT(*) FROM motion_clips c WHERE c.story_id=video_jobs.story_id AND c.state='ready') AS clips_ready FROM video_jobs WHERE story_id=?",id);
+  if(existing){if(existing.state==='blocked'&&imageQueryFailure(existing.error)){const recovered=await retry(id);if(recovered.state!=='not-recoverable')return{id,...existing,...recovered,error:null,resumed:true};}return{id,...existing};}
   const saved=await db.first('SELECT value FROM runtime WHERE key IN (?,?) ORDER BY CASE WHEN key=? THEN 0 ELSE 1 END LIMIT 1','channel_social_kit:'+parentId+':tiktok','channel_social_kit:'+parentId,'channel_social_kit:'+parentId+':tiktok');
   const kit=saved?JSON.parse(saved.value):socialKitV2(parent,{platform:'tiktok'});let plan;try{plan=motionPlan(kit);}catch{return{state:'source-detail-required'};}
   if(creator())plan=creatorPlan(parent,kit);else if(narrated())Object.assign(plan,{version:'news-motion-v3',voice:'aquila'});
@@ -199,7 +201,8 @@ export function createMotionVideos(env,{fetcher=fetch,now=Date.now,images,submit
  async function wait(job,reason,until){await db.run("UPDATE video_jobs SET state='motion-wait',lease_until=?,error=? WHERE story_id=?",until,reason,job.story_id);const ready=await db.first("SELECT COUNT(*) AS n FROM motion_clips WHERE story_id=? AND state='ready'",job.story_id);await progress.report(job,{phase:'clips',reason,until,ready:ready.n,total:JSON.parse(job.plan).scenes.length});}
  async function retry(id){
   await ensureMotionSchema(env.DB);
-  const row=await db.first("SELECT story_id,state,draft_message FROM video_jobs WHERE story_id=? AND state IN ('blocked','motion-wait') AND delivery='sent' AND file_id IS NULL AND message_id IS NULL AND json_extract(plan,'$.mode')='generative-motion'",id);if(!row)return{state:'not-recoverable'};
+  const row=await db.first("SELECT story_id,state,draft_message,error,image_plan FROM video_jobs WHERE story_id=? AND state IN ('blocked','motion-wait') AND delivery='sent' AND file_id IS NULL AND message_id IS NULL AND approved_at IS NULL AND json_extract(plan,'$.mode')='generative-motion'",id);if(!row)return{state:'not-recoverable'};
+  if(row.state==='blocked'&&imageQueryFailure(row.error)&&!row.image_plan){await db.run("UPDATE video_jobs SET state='motion-images',error=NULL,lease_until=0 WHERE story_id=?",id);return{state:'motion-images'};}
   if(row.state==='motion-wait'){
    const active=await db.first("SELECT position FROM motion_clips WHERE story_id=? AND state='generating' AND request IS NOT NULL",id);
    if(active){await db.run("UPDATE video_jobs SET state='motion-clips',lease_until=0,error=NULL WHERE story_id=?",id);return{state:'motion-clips'};}

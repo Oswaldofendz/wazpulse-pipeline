@@ -6,6 +6,18 @@ import {cloudflareQuotaError,quotaAwareEnv} from '../src/media-quota.js';
 import {imageWaitNotice} from '../src/channels.js';
 const NOW=Date.parse('2026-11-29T10:00:00Z'),brief={model:'fixture',prompt:'Source-specific photograph',steps:4};
 
+test('Cloudflare Flux receives only supported prompt and step fields while the portrait brief stays intact for other providers',async()=>{
+ const s=setup({DAILY_VISUAL_LIMIT:'30'}),portrait={...brief,model:'@cf/black-forest-labs/flux-1-schnell',width:576,height:1024};let input;
+ s.env.AI={run:async(model,args)=>{assert.equal(model,portrait.model);input=args;if('width'in args||'height'in args)throw Error('Unsupported model fields');return{image:'valid'};}};
+ const r=await primaryImage(s.env,'portrait',portrait,{now:NOW,valid:x=>x==='valid'});assert.equal(r.state,'ready');assert.deepEqual(Object.keys(input).sort(),['prompt','steps']);assert.equal(portrait.width,576);assert.equal(portrait.height,1024);
+});
+
+test('correcting an old rejected portrait input can retry once without erasing spent image requests',async()=>{
+ const s=setup({DAILY_VISUAL_LIMIT:'30'}),portrait={...brief,model:'@cf/black-forest-labs/flux-1-schnell',width:576,height:1024};
+ s.db.native.prepare('INSERT INTO runtime(key,value) VALUES(?,?)').run('image_primary:portrait:2026-11-29',JSON.stringify({attempts:2,at:NOW-1000,retryAt:NOW+599000,kind:'generation-unconfirmed',state:'failed'}));s.db.native.prepare('INSERT INTO visual_budget(day,used) VALUES(?,3)').run('2026-11-29');
+ let calls=0;const r=await primaryImage(s.env,'portrait',portrait,{now:NOW,generate:async()=>{calls++;return'valid';},valid:x=>x==='valid'});assert.equal(r.state,'ready');assert.equal(calls,1);const saved=JSON.parse(s.db.native.prepare('SELECT value FROM runtime').get().value);assert.equal(saved.attempts,3);assert.equal(s.db.native.prepare('SELECT used FROM visual_budget').get().used,4);
+});
+
 test('a lost synchronous generation retries after cooldown without waiting for midnight',async()=>{
  const s=setup({DAILY_VISUAL_LIMIT:'30'});let now=NOW,calls=0;
  const generate=async()=>{if(++calls===1)throw Error('timeout');return'valid';},call=()=>primaryImage(s.env,'image',brief,{now,generate,valid:x=>x==='valid'});
