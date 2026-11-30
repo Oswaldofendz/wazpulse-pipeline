@@ -6,6 +6,7 @@ import {videoPlan} from './video-plan.js';
 import {createCarouselImages} from './carousel-images.js';
 import {createStorage} from './storage.js';
 import {renderNewsVideo} from './video-render.js';
+import {notifyVideoAccess} from './video-review.js';
 const DAY=86400000,MAX_BYTES=8500000,CHUNK=1400000;
 const schemas=[
   `CREATE TABLE IF NOT EXISTS video_jobs(story_id TEXT PRIMARY KEY REFERENCES stories(id),state TEXT NOT NULL DEFAULT 'queued',delivery TEXT NOT NULL DEFAULT 'new',kit TEXT NOT NULL,plan TEXT NOT NULL,image_plan TEXT,audio_day TEXT,draft_message TEXT,message_id TEXT,file_id TEXT,duration REAL,approved_at INTEGER,error TEXT,attempts INTEGER NOT NULL DEFAULT 0,send_attempts INTEGER NOT NULL DEFAULT 0,lease_until INTEGER NOT NULL DEFAULT 0,created_at INTEGER NOT NULL,updated_at INTEGER NOT NULL)`,
@@ -80,6 +81,7 @@ export function createVideos(env,{fetcher=fetch,now=Date.now,generateVoice,rende
       const kit=JSON.parse(job.kit),plan=JSON.parse(job.plan);
       if(job.state==='sending'){
         await db.run("UPDATE video_jobs SET state='blocked',delivery='uncertain',error='video-delivery-unconfirmed' WHERE story_id=?",job.story_id);
+        await notifyVideoAccess(env,job.story_id,{fetcher,now}).catch(()=>{});
         return {state:'blocked'};
       }
       if(job.state==='queued'){
@@ -157,6 +159,7 @@ export function createVideos(env,{fetcher=fetch,now=Date.now,generateVoice,rende
         const uncertain=current?.state==='sending'&&!error.rejected;
         if(current?.state==='sending'&&error.rejected&&error.status===429&&current.send_attempts<=2){await db.run("UPDATE video_jobs SET state='ready',delivery='sent',lease_until=?,error='video-delivery-deferred' WHERE story_id=?",instant+error.retryAfter*1000,job.story_id);return {state:'video-delivery-deferred'};}
         await db.run('UPDATE video_jobs SET state=?,delivery=?,error=? WHERE story_id=?','blocked',uncertain?'uncertain':'sent',error instanceof ServiceError?error.service:'video-preparation:'+detail,job.story_id);
+        if(uncertain)await notifyVideoAccess(env,job.story_id,{fetcher,now}).catch(()=>{});
         await edit(job,uncertain?'⚠️ No se confirmó la entrega del vídeo. El archivo sigue guardado; comprueba Telegram antes de reintentarlo.':'⚠️ El vídeo necesita revisión. El texto, las imágenes y el audio guardados se conservan.');
       }
       return {state:'blocked'};

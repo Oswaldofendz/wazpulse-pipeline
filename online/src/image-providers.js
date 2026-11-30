@@ -8,6 +8,8 @@ import {submitHfImage,pollHfImage,hfAccount,HF_SPACE,HF_ZSPACE} from './hf-image
 import {withHfConnection} from './hf-connection.js';
 import {hfFailure,nextUtcDay} from './media-quota.js';
 import {primaryImage,cloudflareQuotaError,PRIMARY_ATTEMPTS} from './image-primary.js';
+import{classicImage,classicLimit}from'./free-image-backup.js';
+import{nextModelScope,modelscopeEnabled}from'./modelscope.js';
 
 const HORDE = 'https://aihorde.net/api/v2';
 const headers = {'Content-Type': 'application/json', apikey: '0000000000', 'Client-Agent': 'WaCapital:1.0:https://github.com/Oswaldofendz/wazpulse-pipeline'};
@@ -40,6 +42,11 @@ export function createImages(env, {fetcher = fetch, now = Date.now, generate,cac
     const circuits=await db.all("SELECT value FROM runtime WHERE key LIKE 'hf_space_circuit:%'");
     const waits=circuits.map(r=>JSON.parse(r.value).until).filter(n=>n>instant);
     const day=new Date(instant).toISOString().slice(0,10),record=await db.first('SELECT value FROM runtime WHERE key=?','image_primary:'+id+':'+day),primary=record?JSON.parse(record.value):null;
+    if(env.POLLINATIONS_CLASSIC_ENABLED==='true'&&classicLimit(env)){
+      const [a,h,s,b]=await Promise.all([db.first('SELECT value FROM runtime WHERE key=?','image_attempt:'+id+':pollinations-classic:'+day),db.first("SELECT value FROM runtime WHERE key='image_health:pollinations-classic'"),db.first("SELECT value FROM runtime WHERE key='pollinations_classic_slot'"),db.first("SELECT used FROM image_provider_budget WHERE day=? AND provider='pollinations-classic'",day)]);
+      const attempt=a?JSON.parse(a.value):null;
+      if((attempt?.attempts||0)<3&&(b?.used||0)<classicLimit(env))waits.push(Math.max(instant+60000,attempt?.retryAt||0,h?JSON.parse(h.value).until:0,s?JSON.parse(s.value).until:0));
+    }
     const primaryRetry=primary?primary.attempts>=PRIMARY_ATTEMPTS?nextUtcDay(instant):primary.retryAt:null;
     const waitKind=/daily.cap/.test(reason)?'internal-cap':/unconfirmed|uncertain/.test(reason)?'unconfirmed':primary?.kind==='provider-quota'?'provider-quota':'provider-unavailable';
     return {state:'daily-limit',waitKind,reason,retryAt:Math.max(instant+60000,Math.min(nextUtcDay(instant),primaryRetry||instant+300000,...(waits.length?waits:[instant+300000])))};
@@ -109,6 +116,10 @@ export function createImages(env, {fetcher = fetch, now = Date.now, generate,cac
       if(!validOwner){if(row.request_id)await db.set('image_orphan:'+id,{provider:row.provider,requestId:row.request_id,at:row.updated_at,reason:'request-owner-mismatch'});await db.run("UPDATE channel_images SET state='fallback',request_id=NULL,error='request-owner-mismatch' WHERE story_id=?",id);row={...row,state:'fallback',request_id:null};}
     }
     const saved = JSON.parse(row.manifest);
+    if(modelscopeEnabled(env,'image')){
+      const existing=await db.first('SELECT value FROM runtime WHERE key=?','modelscope_job:image:'+id);
+      if(existing&&JSON.parse(existing.value).taskId){const result=await nextModelScope(env,'image',id,saved.prompt,{fetcher,now,portrait:saved.height>saved.width,onReady:image=>ready(id,saved,image,'modelscope',now())});return result.state==='ready'?{...result,brief:saved}:{...result,state:'pending',provider:'modelscope'};}
+    }
     if(row.state==='waiting-hf'){
       try{
         const account=await hfAccount(env,fetcher,instant),token=account.usable?env.HF_SPACES_TOKEN:undefined;
@@ -130,10 +141,15 @@ export function createImages(env, {fetcher = fetch, now = Date.now, generate,cac
       if(result.kind==='content-rejected'){await db.run("UPDATE channel_images SET state='blocked',error='content-rejected',request_id=NULL WHERE story_id=?",id);return{state:'blocked',reason:'content-rejected'};}
       if(row.state==='new'||result.state==='failed')await db.run("UPDATE channel_images SET state='fallback',error=? WHERE story_id=?",result.kind,id);
       row={...row,state:'fallback'};
-      if(primaryOnly||result.state==='failed')return{state:'pending',reason:result.kind,retryAt:result.retryAt};
+      if(primaryOnly)return{state:'pending',reason:result.kind,retryAt:result.retryAt};
     }
     if(row.state==='fallback') {
       const alternative=await external(id,saved,day,instant);if(alternative)return alternative;
+      const scoped=await nextModelScope(env,'image',id,saved.prompt,{fetcher,now,portrait:saved.height>saved.width,onReady:image=>ready(id,saved,image,'modelscope',now())});
+      if(scoped.state==='ready')return{...scoped,brief:saved};
+      if(scoped.state==='pending')return scoped;
+      const independent=await classicImage(env,id,saved,{fetcher,now,onReady:image=>ready(id,saved,image,'pollinations-classic',now())});
+      if(independent.state==='ready')return{...independent,brief:saved};
       if(env.HF_SPACES_ENABLED==='true')for(const model of env.HF_SPACES_MODEL==='z-image-turbo'?['z-image-turbo','flux']:['flux','z-image-turbo']){
         const account=await hfAccount(env,fetcher,instant),token=account.usable?env.HF_SPACES_TOKEN:undefined;
         if(account.configured&&!account.usable)break;

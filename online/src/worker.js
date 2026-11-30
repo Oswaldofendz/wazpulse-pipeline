@@ -12,7 +12,7 @@ import {tiktokMediaRequest} from './tiktok-drafts.js';
 import {auditRequest} from './audit.js';
 import {createFast} from './fast.js';
 import {socialRevisions} from './social-revision.js';
-import {imageProvidersStatus} from './image-backups.js';
+import {imageCascadeStatus} from './image-backups.js';
 import {Buffer} from 'node:buffer';
 import {createVideos} from './videos.js';
 import {createMotionVideos} from './motion-videos.js';
@@ -23,6 +23,7 @@ import {createNarration} from './news-narration.js';
 import {audioMime} from './hf-speech.js';
 import {quotaAwareEnv,mediaQuotaStatus} from './media-quota.js';
 import {operationsStatus} from './operations-status.js';
+import {videoReviewRequest,notifyVideoAccess,videoReviewUrl} from './video-review.js';
 
 const json = (data, status = 200) => Response.json(data, {status, headers: {'Cache-Control': 'no-store'}});
 const active = env => env.PIPELINE_ENABLED === 'true';
@@ -39,13 +40,14 @@ export default {
   async fetch(request, env, ctx) {
     env=quotaAwareEnv(env);
     const path = new URL(request.url).pathname;
+    if(path==='/review/video'||path.startsWith('/review/video/'))return videoReviewRequest(request,env);
     if(path==='/share/x'||path.startsWith('/share/x/'))return shareXRequest(request,env);
     if(path==='/share/tiktok'||path.startsWith('/share/tiktok/'))return shareTikTokRequest(request,env);
     if(path.startsWith('/tiktok/media/'))return tiktokMediaRequest(request,env);
     if(['/tiktok/connect','/tiktok/connect.js','/tiktok/start','/tiktok/callback'].includes(path))return tiktokAuthRequest(request,env);
     if(path==='/auditoria'||path==='/auditoria/app.js')return auditRequest(request);
     if (path === '/health' && request.method === 'GET') {
-      return json({service: 'wacapital-online', version: '0.21.3', enabled: active(env), databaseBound: Boolean(env.DB), mediaEnabled: env.MEDIA_ENABLED === 'true',videoEnabled:env.VIDEO_ENABLED==='true',videoMode:'generative-motion',narration:env.VIDEO_NARRATION_ENABLED==='true',creatorEditing:env.VIDEO_CREATOR_ENABLED==='true'});
+      return json({service: 'wacapital-online', version: '0.22.0', enabled: active(env), databaseBound: Boolean(env.DB), mediaEnabled: env.MEDIA_ENABLED === 'true',videoEnabled:env.VIDEO_ENABLED==='true',videoMode:'generative-motion',narration:env.VIDEO_NARRATION_ENABLED==='true',creatorEditing:env.VIDEO_CREATOR_ENABLED==='true'});
     }
     if (path === '/telegram/webhook' && request.method === 'POST') {
       if (!await secretMatches(request.headers.get('X-Telegram-Bot-Api-Secret-Token'), env.TELEGRAM_WEBHOOK_SECRET)) return json({error: 'Unauthorized'}, 401);
@@ -96,9 +98,11 @@ export default {
           const crop=request.headers.get('X-Video-Framing');if(crop?.length>200)return json({error:'Invalid framing'},400);
           return json(await createMotionVideos(env).importClip(motionClip[1],Number(motionClip[2]),new Uint8Array(Buffer.concat(parts)),crop?JSON.parse(crop):undefined));
         }
-        const videoPath=path.match(/^\/admin\/video\/([a-f0-9]{32})(?:\/(enqueue|file|retry|compact|narrated))?$/);
+        const videoPath=path.match(/^\/admin\/video\/([a-f0-9]{32})(?:\/(enqueue|file|retry|compact|narrated|access))?$/);
         if(videoPath){
           const [,id,action]=videoPath,video=createVideos(env);
+          if(action==='access'&&request.method==='POST')return json(await notifyVideoAccess(env,id));
+          if(action==='access'&&request.method==='GET')return json({url:await videoReviewUrl(env,id)});
           if(action==='enqueue'&&request.method==='POST')return json(await createMotionVideos(env).enqueue(id));
           if(action==='compact'&&request.method==='POST')return json(await createMotionVideos(env).compact(id));
           if(action==='narrated'&&request.method==='POST')return json(await createMotionVideos(env).narratedEdition(id));
@@ -129,7 +133,7 @@ export default {
           return json({plan,frames:rows.map(({image,manifest,...row})=>({...row,prompt:JSON.parse(manifest).prompt}))});
         }
         if(path==='/admin/media-quotas'&&request.method==='GET')return json(await mediaQuotaStatus(env));
-        if(path==='/admin/image-providers'&&request.method==='GET')return json({costPolicy:env.IMAGE_COST_POLICY==='allow-paid'?'allow-paid':'free-only',providers:imageProvidersStatus(env),budget:await store(env.DB).all('SELECT * FROM image_provider_budget ORDER BY day DESC LIMIT 20')});
+        if(path==='/admin/image-providers'&&request.method==='GET')return json({costPolicy:env.IMAGE_COST_POLICY==='allow-paid'?'allow-paid':'free-only',providers:await imageCascadeStatus(env),budget:await store(env.DB).all('SELECT * FROM image_provider_budget ORDER BY day DESC LIMIT 20')});
         const imageRecovery=path.match(/^\/admin\/image-recovery\/([a-f0-9]{32})$/);
         if(imageRecovery&&request.method==='POST')return json(await createChannels(env).resumeImage(imageRecovery[1]));
         const channelPath=path.match(/^\/admin\/channel\/([a-f0-9]{32})\/(x|tiktok|instagram)(?:\/(notice|draft|review|cancel))?$/);

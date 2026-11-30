@@ -428,10 +428,11 @@ test('Cloudflare cap opens the free Horde queue once, polls across ticks and per
 test('Cloudflare is first for news artwork and both quota errors and outages open the backup chain',async()=>{
   for(const failure of [null,Object.assign(Error('429 quota'),{status:429}),Error('service unavailable')]) {
     const s=await imageFixture({DAILY_VISUAL_LIMIT:'3'});
-    let calls=0;
-    const image=createImages(s.env,{fetcher:async()=>{throw Error('fallback only on next tick');},now:()=>NOW,generate:async()=>{calls++;if(failure)throw failure;return JPEG;}});
+    let calls=0,backups=0;
+    const image=createImages(s.env,{fetcher:async url=>{backups++;assert.ok(url.endsWith('/generate/async'));return Response.json({id:'12345678-1234-1234-1234-123456789abc'});},now:()=>NOW,generate:async()=>{calls++;if(failure)throw failure;return JPEG;}});
     assert.equal((await image.next(s.story.id,s.brief)).state,failure?'pending':'ready');
     assert.equal(calls,1);
+    assert.equal(backups,failure?1:0);
   }
 });
 test('lost Horde submission is never repeated; attempts include failures',async()=>{

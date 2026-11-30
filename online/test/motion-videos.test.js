@@ -117,3 +117,10 @@ test('after midnight a stale local cap is released against the new counters with
  s.st.now=Math.floor(NOW/86400000)*86400000+86400000+60000;
  assert.equal((await controller.step()).state,'motion-narration');assert.equal(calls,1);assert.equal(s.db.native.prepare('SELECT scripts FROM narration_budget WHERE day=?').get(day).scripts,6);assert.equal(s.db.native.prepare('SELECT lease_until FROM video_jobs WHERE story_id=?').get(id).lease_until,0);assert.equal(s.st.submits,0);
 });
+
+test('a configured independent cloud resumes a clip when HF GPU quota is exhausted, without another Wan request',async()=>{
+ const s=await fixture();Object.assign(s.env,{MODELSCOPE_ENABLED:'true',MODELSCOPE_FREE_VERIFIED:'true',MODELSCOPE_TOKEN:'private-ms-fixture',MODELSCOPE_VIDEO_MODEL:'Wan-AI/Wan2.2-T2V-A14B'});
+ const original=s.fetcher;let posts=0;const asset='https://modelscope.oss-cn-beijing.aliyuncs.com/aigc/test.mp4';s.fetcher=async(u,o={})=>{if(u.startsWith('https://api-inference.modelscope.ai')){if(o.method==='POST'){posts++;return Response.json({task_id:'independent-task-1234'});}return Response.json({task_status:'SUCCEED',outputs:{url:asset}});}if(u===asset)return new Response(MP4);return original(u,o);};
+ const {id}=await s.motion.enqueue(parent);await s.next();s.db.native.prepare('INSERT INTO runtime(key,value) VALUES(?,?)').run('hf_space_circuit:anonymous',JSON.stringify({until:NOW+86400000,reason:'shared-gpu-quota'}));
+ const service=createMotionVideos(s.env,{fetcher:s.fetcher,now:()=>s.st.now,continuous:false});const next=async()=>{s.st.now+=60000;return service.step();};assert.equal((await next()).provider,'modelscope');const done=await next();assert.equal(done.state,'motion-clip-ready');assert.equal(done.provider,'modelscope');assert.equal(posts,1);assert.equal(s.st.submits,0);assert.equal(s.db.native.prepare("SELECT COUNT(*) AS n FROM motion_clips WHERE state='ready'").get().n,1);
+});

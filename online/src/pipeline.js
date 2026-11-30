@@ -10,6 +10,7 @@ import {FAST_EDITORIAL_PROVIDER} from './fast-editorial.js';
 import {shareOrigin} from './share-x.js';
 import {tiktokConnectUrl} from './tiktok-auth.js';
 import {videoRequestText} from './video-progress.js';
+import {videoReviewUrl} from './video-review.js';
 import {sourceBriefs,SOURCE_BRIEF_PROVIDER} from './source-briefs.js';
 
 const enabled = value => value === 'true';
@@ -88,7 +89,8 @@ export function createPipeline(env, {fetcher = fetch, now = Date.now} = {}) {
           if(claimed){
             // Reserve before sending: an uncertain status notice must not spam
             // the chat when Telegram retries the same callback.
-            await bot.send('🎬 '+text,undefined,{replyTo:Number(callback.message.message_id),silent:true}).catch(()=>{});
+            const access=result.delivery==='uncertain'?await videoReviewUrl(env,result.id,instant):null;
+            await bot.send('🎬 '+text,access?{inline_keyboard:[[{text:'Abrir y descargar vídeo',url:access}]]}:undefined,{replyTo:Number(callback.message.message_id),silent:true}).catch(()=>{});
           }
         }
         return;

@@ -1,5 +1,6 @@
 import {Buffer} from 'node:buffer';
 import {readBounded,ServiceError} from './io.js';
+import {store} from './store.js';
 
 export const imageBackupDefinitions=[
   {id:'pollinations',key:'POLLINATIONS_API_KEY',limit:'DAILY_POLLINATIONS_LIMIT',model:'black-forest-labs/flux.1-schnell',url:'https://gen.pollinations.ai/v1/images/generations'},
@@ -38,8 +39,14 @@ async function readBoundedBytes(response,max){
 }
 export function imageProvidersStatus(env){
   return [{id:'cloudflare',configured:Boolean(env.AI),enabled:true,dailyLimit:imageLimit(env.DAILY_VISUAL_LIMIT,3,30)},
+    {id:'pollinations-classic',configured:true,enabled:env.POLLINATIONS_CLASSIC_ENABLED==='true',dailyLimit:imageLimit(env.DAILY_POLLINATIONS_CLASSIC_LIMIT,12),requiresCredentials:false,pool:'pollinations-classic',independentPool:true,watermark:true},
+    {id:'modelscope',configured:Boolean(env.MODELSCOPE_TOKEN),enabled:env.MODELSCOPE_ENABLED==='true'&&env.MODELSCOPE_FREE_VERIFIED==='true'&&Boolean(env.MODELSCOPE_TOKEN&&env.MODELSCOPE_IMAGE_MODEL),dailyLimit:imageLimit(env.DAILY_MODELSCOPE_IMAGE_LIMIT,6,12),pool:'modelscope-magicubes',independentPool:true,requiresCredentials:true,activation:'requires-free-account-and-model-verification'},
     {id:'hf-spaces',configured:true,enabled:env.HF_SPACES_ENABLED==='true',dailyLimit:imageLimit(env.DAILY_HF_SPACES_LIMIT,12),models:['Z-Image-Turbo','FLUX.1-schnell'],sharedQuota:true,accountConfigured:Boolean(env.HF_SPACES_TOKEN),cryptoEligible:true},
     ...imageBackupDefinitions.map(p=>({id:p.id,configured:Boolean(env[p.key]),enabled:env.IMAGE_COST_POLICY==='allow-paid'&&env.IMAGE_REMOTE_BACKUPS_ENABLED==='true'&&Boolean(env[p.key]),dailyLimit:imageLimit(env[p.limit]),requiresCredentials:true,blockedByFreePolicy:env.IMAGE_COST_POLICY!=='allow-paid'})),
     {id:'horde',configured:true,enabled:env.HORDE_ENABLED==='true',dailyLimit:imageLimit(env.DAILY_HORDE_LIMIT,2),cryptoEligible:false},
     {id:'editorial-local',configured:true,enabled:false,kind:'retired-template-fallback'}];
+}
+export async function imageCascadeStatus(env,now=Date.now()){
+  const row=await store(env.DB).first("SELECT value FROM runtime WHERE key='image_health:pollinations-classic'"),health=row?JSON.parse(row.value):null;
+  return imageProvidersStatus(env).map(provider=>provider.id==='pollinations-classic'?{...provider,verified:Boolean(health?.lastSuccess),availability:health?.until>now?'cooldown':health?.lastSuccess?'last-generation-succeeded':'unverified',lastSuccess:health?.lastSuccess||null,retryAt:health?.until>now?health.until:null,lastHttpStatus:health?.status||null}:provider);
 }

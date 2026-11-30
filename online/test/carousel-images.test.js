@@ -107,7 +107,7 @@ test('the shared daily budget uses remaining slots without overspending and quot
 test('X retries Cloudflare after the UTC reset and never returns the retired local image',async()=>{
   const s=fixture();let clock=NOW,calls=0;
   const service=createImages(s.env,{now:()=>clock,generate:async()=>{calls++;if(calls===1)throw Error('quota');return JPEG;}}),brief=visualBrief(story);
-  assert.equal((await service.next(story.id,brief)).state,'pending');assert.equal((await service.next(story.id,brief)).state,'daily-limit');assert.equal(calls,1);
+  assert.equal((await service.next(story.id,brief)).state,'daily-limit');assert.equal((await service.next(story.id,brief)).state,'daily-limit');assert.equal(calls,1);
   clock+=DAY;assert.equal((await service.next(story.id,brief)).provider,'cloudflare');assert.equal(calls,2);
   s.db.native.prepare("UPDATE channel_images SET provider='editorial-local'").run();
   assert.equal((await service.next(story.id,brief)).provider,'cloudflare');assert.equal(calls,3);

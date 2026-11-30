@@ -61,7 +61,7 @@ test('a price-news story stays pending when free generators are unavailable, nev
 
 test('AI provider integrations are reported honestly and missing keys or disabled spending never cause requests',async()=>{
   const s=fixture({IMAGE_REMOTE_BACKUPS_ENABLED:'true',POLLINATIONS_API_KEY:'fixture-only',TOGETHER_API_KEY:'fixture-only',STABILITY_API_KEY:'fixture-only'});let calls=0;
-  const list=imageProvidersStatus(s.env);assert.equal(list.filter(p=>p.id!=='editorial-local').length,6);assert.ok(list.filter(p=>p.requiresCredentials).every(p=>p.configured&&!p.enabled));
+  const list=imageProvidersStatus(s.env);assert.equal(list.filter(p=>p.id!=='editorial-local').length,8);assert.ok(list.filter(p=>['pollinations','together','stability'].includes(p.id)).every(p=>p.configured&&!p.enabled));assert.equal(list.find(p=>p.id==='modelscope').configured,false);
   const result=await createImages(s.env,{now:()=>NOW,fetcher:async()=>{calls++;throw Error('no paid calls');}}).next(s.story.id,s.brief);
   assert.equal(result.state,'daily-limit');assert.equal(calls,0);assert.equal(s.db.native.prepare('SELECT COUNT(*) AS n FROM image_provider_budget').get().n,0);
   assert.equal(list.find(p=>p.id==='editorial-local').enabled,false);
@@ -115,7 +115,7 @@ test('safe image recovery wakes only requested undelivered formats and cannot al
 test('invalid base64 image data does not reach the browser and a failed primary is not repeated',async()=>{
   const s=fixture({DAILY_VISUAL_LIMIT:'3'});let calls=0;
   const images=createImages(s.env,{now:()=>NOW,generate:async()=>{calls++;return Buffer.from('not an image'.repeat(15)).toString('base64');}});
-  assert.equal((await images.next(s.story.id,s.brief)).state,'pending');assert.equal((await images.next(s.story.id,s.brief)).state,'daily-limit');assert.equal(calls,1);
+  assert.equal((await images.next(s.story.id,s.brief)).state,'daily-limit');assert.equal((await images.next(s.story.id,s.brief)).state,'daily-limit');assert.equal(calls,1);
 });
 
 test('stock and positive price illustrations retain their own subject and palette',async()=>{
