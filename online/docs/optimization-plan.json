@@ -1,0 +1,104 @@
+{
+  "updatedAt": "2026-12-01",
+  "scope": "Optimización editorial de WaCapital sin costes nuevos ni publicación automática",
+  "steps": [
+    {
+      "id": 1,
+      "title": "Investigar y auditar",
+      "status": "completed",
+      "acceptance": [
+        "Fuentes oficiales actuales",
+        "Distinguir recomendaciones publicitarias de señales orgánicas",
+        "Detectar límites y fallos concretos"
+      ],
+      "findings": [
+        "X añade una pregunta genérica por tema sin tener en cuenta el suceso",
+        "El guion pide 11–15 palabras en todos los beats aunque solicita longitudes variadas",
+        "Las noticias ordinarias se ordenan por prioridad y fecha sin considerar repetición temática"
+      ],
+      "sources": [
+        "https://support.tiktok.com/en/using-tiktok/exploring-videos/how-tiktok-recommends-content",
+        "https://github.com/xai-org/x-algorithm/blob/main/README.md",
+        "https://ads.tiktok.com/business/en/creative-codes?redirected=1",
+        "https://business.x.com/en/basics/get-your-business-started-with-x",
+        "https://about.fb.com/news/2026/01/2026-ai-drives-performance/"
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Priorizar temas pertinentes, actuales y variados",
+      "status": "completed",
+      "acceptance": [
+        "Conservar noticias urgentes y límites de solicitudes",
+        "Reducir duplicados sin ocultar actualizaciones con datos distintos",
+        "Diagnóstico explicable sin inventar demanda o probabilidad viral"
+      ],
+      "evidence": [
+        "test/content-selection.test.js",
+        "test/source-briefs.test.js",
+        "Se mantiene una sola lectura de candidatos e historial"
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Mejorar tuits y variantes",
+      "status": "completed",
+      "acceptance": [
+        "Hecho concreto al inicio",
+        "Sin preguntas genéricas ajenas a la noticia",
+        "Conservar citas, atribución y límite de 280 caracteres"
+      ],
+      "evidence": [
+        "test/publication.test.js",
+        "test/channels.test.js",
+        "test/share-x.test.js",
+        "Se conservan variantes ya guardadas y aprobación humana"
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Humanizar guion y apertura de vídeo",
+      "status": "completed",
+      "acceptance": [
+        "Ritmo variable y apertura directa",
+        "Cierre con información o resolución",
+        "Conservar datos verificados y las ediciones ya creadas"
+      ],
+      "evidence": [
+        "test/creator-video.test.js",
+        "test/news-narration.test.js",
+        "test/motion-videos.test.js",
+        "Los guiones guardados conservan su compatibilidad; no se regenera voz"
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Medir resultados y verificar despliegue",
+      "status": "completed",
+      "acceptance": [
+        "Métricas de retención y compartidos con denominadores correctos",
+        "Sin inventar resultados ni conectar servicios de pago",
+        "Pruebas, despliegue y comprobación en producción"
+      ],
+      "evidence": [
+        "341 pruebas automatizadas aprobadas",
+        "Registro ficticio aislado en el auditor: medias correctas e historial conservado al recargar",
+        "Un guion real generado con la nueva política y normalización de las uniones entre planos",
+        "Cero solicitudes de voz, imágenes o clips para esa comprobación del guion",
+        "Versión 0.23.0 comprobada en producción; Telegram sin errores ni actualizaciones pendientes",
+        "El diagnóstico editorial privado rechaza el acceso sin autorización",
+        "La narración del vídeo terminado mantiene exactamente su contenido anterior"
+      ],
+      "deployment": "5a2bb380-ca4d-4b4e-8f42-d7b45bf15fe2"
+    }
+  ],
+  "nextEvaluation": {
+    "status": "requires-real-publication-results",
+    "action": "Registrar métricas a las 24 horas y a los 7 días y comparar publicaciones de la misma plataforma, formato y ventana de observación",
+    "knownLimits": [
+      "No se dispone de estadísticas conectadas de las cuentas ni de demanda medida de búsquedas",
+      "No hay un aumento de alcance o retención demostrado todavía",
+      "Las cuotas y los servicios gratuitos conservan sus límites; esta ronda no añade nuevos generadores"
+    ]
+  }
+}

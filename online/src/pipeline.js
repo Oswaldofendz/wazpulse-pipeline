@@ -228,6 +228,7 @@ export function createPipeline(env, {fetcher = fetch, now = Date.now} = {}) {
       if (enabled(env.AI_ENABLED)) {
         stage = 'editorial';
         const pending = await db.next(instant, instant - 6 * 3_600_000);
+        if(pending)result.selection=pending.audienceFit;
         const day = new Date(instant).toISOString().slice(0, 10);
         const cap=boundedInt(env.DAILY_LLM_LIMIT,6,16);
         const allowed=env.FAST_ENABLED==='true'&&pending?.priority<95?Math.max(0,cap-2):cap;

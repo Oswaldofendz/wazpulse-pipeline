@@ -1,6 +1,22 @@
 # WaCapital: investigación y aplicación editorial
 
-Revisión: 18 de noviembre de 2026.
+Revisión más reciente: 1 de diciembre de 2026. La revisión inicial del 18 de noviembre se conserva debajo.
+
+## Revisión y aplicación del 1 de diciembre
+
+La investigación no aporta una fórmula universal de viralidad. [TikTok explica](https://support.tiktok.com/en/using-tiktok/exploring-videos/how-tiktok-recommends-content) que el tiempo visto, ver completo o saltar y las interacciones participan en recomendaciones personalizadas. El [repositorio oficial actual de X](https://github.com/xai-org/x-algorithm/blob/main/README.md) describe predicciones de interacción y atención, además de señales negativas; no debemos convertirlas en pesos fijos para WaCapital. La [guía de X para empresas](https://business.x.com/en/basics/get-your-business-started-with-x) recomienda claridad y conversación pertinente. Las [Creative Codes de TikTok](https://ads.tiktok.com/business/en/creative-codes?redirected=1) orientan composición vertical, zonas de interfaz y apertura, desarrollo y cierre, pero son recomendaciones publicitarias, no una prueba de ponderaciones orgánicas. [Meta en enero de 2026](https://about.fb.com/news/2026/01/2026-ai-drives-performance/) destaca contenido original y oportuno; no se extrapolan sus cifras a esta cuenta.
+
+Se aplicaron cinco pasos en orden, registrados en [optimization-plan.json](optimization-plan.json):
+
+1. Auditar investigación y detectar preguntas genéricas, repetición temática y restricciones de guion contradictorias.
+2. Ordenar candidatos por actualidad, pertinencia, concreción y variedad. Preservar alertas urgentes, cambios numéricos y cambios de dirección. El diagnóstico privado `/admin/content-selection` explica el orden y declara que no dispone de demanda de búsquedas ni resultados reales de publicaciones. Conserva una sola lectura acotada de candidatos e historial y no añade solicitudes de IA.
+3. Dar prioridad al hecho concreto en X, conservar frases completas y retirar preguntas automáticas genéricas. Ofrecer una pregunta específica solo si comparte referencias de la noticia, o contexto factual cuando cabe. Las variantes ya elegidas conservan su texto.
+4. Sustituir la exigencia uniforme de 11–15 palabras por beat por un rango de 7–24 y una guía de ritmo variable, manteniendo el presupuesto total. Abrir con protagonista y cambio, aportar información en el cierre y rechazar introducciones vacías en guiones nuevos. Se mantienen los controles de cifras, atribución y negación y los guiones y voces guardados. Las indicaciones de escena física preceden al contexto completo en el prompt fotográfico. Se normalizan las uniones entre planos para evitar continuaciones como «febrero, Y». Esto modifica la escritura, no el motor de voz.
+5. Añadir a `/auditoria` tiempo medio visto, finalización y relación tiempo visto/duración. Las medias se ponderan por visualizaciones de muestras conocidas; los campos vacíos siguen desconocidos. La relación puede superar el 100 % por repeticiones. La duración es opcional, de modo que el historial anterior sigue siendo compatible.
+
+Validación: 341 pruebas automatizadas aprobadas y un registro ficticio aislado en el navegador (1.000 visualizaciones, 8 s vistos, 20 s de duración, 40 % de finalización) mostró los resultados esperados y persistió al recargar. También se comprobó un guion real de 55 palabras con la política nueva, sin crear voz ni clips y conservando intacta la narración terminada. La versión 0.23.0 está desplegada y verificada. No se conectaron estadísticas de cuentas ni se midió una mejora real de alcance. La siguiente evaluación requiere registrar resultados a las 24 horas y a los 7 días, comparando dentro de la misma plataforma, formato y ventana de observación. Las diferencias entre temas y tamaños de muestra impiden atribuir causalidad a una sola variante. No hay un ganador demostrado todavía.
+
+## Investigación inicial
 
 ## Qué explican las plataformas
 

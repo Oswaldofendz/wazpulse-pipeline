@@ -47,3 +47,19 @@ test('incomplete or wholly oversize copy requires editing without losing the ori
   assert.equal(fragment.ready,false);
   assert.equal(fragment.composeUrl,null);
 });
+
+test('new X variants omit generic engagement questions and preserve complete approved context',async()=>{
+ const{xDraftOptions}=await import('../src/publication.js');
+ const s=story({headline:'Bitcoin cae un 5,02%',tweet:'Bitcoin cae un 5.02% antes del informe de inflación.',instagram:'Los inversores esperan la publicación del IPC estadounidense.',socialQuestion:'¿Qué nivel de Bitcoin estás siguiendo?'});
+ const options=xDraftOptions(s);assert.equal(options[0].text,s.editorial.tweet);assert.ok(options.some(o=>o.label==='Con contexto'));assert.ok(options.every(o=>!o.text.includes('estás siguiendo')));assert.ok(options.every(o=>xPublication(s,o.text).ready));
+});
+test('a specific source-related X question can be offered without forcing it into the default draft',async()=>{
+ const{xDraftOptions}=await import('../src/publication.js');
+ const s=story({headline:'Binance reabre los retiros de Bitcoin',tweet:'Binance reabre los retiros de Bitcoin por fases.',socialQuestion:'¿Qué retiros de Bitcoin incluye esta reapertura de Binance?'});
+ const options=xDraftOptions(s);assert.ok(options.some(o=>o.label==='Pregunta específica'));assert.equal(options[0].text.includes('?'),false);
+});
+test('a generic empty opening yields to the source-bearing headline without invented figures',async()=>{
+ const{xDraftOptions}=await import('../src/publication.js');
+ const s=story({headline:'Nvidia publica sus resultados trimestrales',tweet:'Esto lo cambia todo. Las ventas se concentran en los centros de datos.'});
+ const options=xDraftOptions(s);assert.match(options[0].text,/^Nvidia publica/);assert.doesNotMatch(options[0].text,/Esto lo cambia|\d/);assert.match(options[0].text,/centros de datos/);
+});

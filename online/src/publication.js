@@ -5,6 +5,7 @@ import {marketGraph} from './market-graph.js';
 import {marketGrowthHtml} from './growth-layout.js';
 import {withBrandLogo} from './branding.js';
 import {editorialArt} from './editorial-art.js';
+import {editorialFiller} from './social-content.js';
 
 const compact = value => String(value || '').replace(/[\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim();
 const sentences = new Intl.Segmenter('es', {granularity: 'sentence'});
@@ -58,15 +59,15 @@ export function xPublication(story, selectedText = null) {
 }
 
 const xTopics = [
-  {match: /\b(?:bitcoin|btc)\b/iu, tag: 'Bitcoin', question: '¿Qué nivel de Bitcoin estás siguiendo?'},
-  {match: /\b(?:ethereum|eth)\b/iu, tag: 'Ethereum', question: '¿Qué dato de Ethereum te parece más relevante?'},
-  {match: /\b(?:fed|reserva federal|fomc)\b/iu, tag: 'Fed', question: '¿Qué señal de la Fed te parece más importante?'},
-  {match: /\b(?:bce|banco central europeo)\b/iu, tag: 'BCE', question: '¿Qué señal del BCE estás siguiendo?'},
-  {match: /\bnasdaq\b/iu, tag: 'Nasdaq', question: '¿Qué dato del Nasdaq estás siguiendo?'},
-  {match: /S&P\s*500/iu, tag: 'SP500', question: '¿Qué cifra del S&P 500 estás siguiendo?'},
-  {match: /\bnvidia\b/iu, tag: 'Nvidia', question: '¿Qué dato de Nvidia te parece más relevante?'},
-  {match: /\b(?:inflaci[oó]n|IPC|CPI|PCE)\b/iu, tag: 'Inflación', question: '¿Qué dato de inflación te llamó la atención?'},
-  {match: /\b(?:empleo|desempleo|n[oó]minas)\b/iu, tag: 'Empleo', question: '¿Qué dato de empleo te parece más relevante?'}
+  {match: /\b(?:bitcoin|btc)\b/iu, tag: 'Bitcoin'},
+  {match: /\b(?:ethereum|eth)\b/iu, tag: 'Ethereum'},
+  {match: /\b(?:fed|reserva federal|fomc)\b/iu, tag: 'Fed'},
+  {match: /\b(?:bce|banco central europeo)\b/iu, tag: 'BCE'},
+  {match: /\bnasdaq\b/iu, tag: 'Nasdaq'},
+  {match: /S&P\s*500/iu, tag: 'SP500'},
+  {match: /\bnvidia\b/iu, tag: 'Nvidia'},
+  {match: /\b(?:inflaci[oó]n|IPC|CPI|PCE)\b/iu, tag: 'Inflación'},
+  {match: /\b(?:empleo|desempleo|n[oó]minas)\b/iu, tag: 'Empleo'}
 ];
 
 export function xDraftOptions(story) {
@@ -75,21 +76,37 @@ export function xDraftOptions(story) {
   if (!original.ready) return [];
   const title = withoutLinks(editorial.headline);
   const lead = /[.!?]$/u.test(title) ? title : title + '.';
-  // Give the named subject and figures in the headline the first line.
+  // Keep the approved factual copy. Put a concrete, subject-bearing headline
+  // before a generic opening, without cutting sentences or inventing a hook.
   let direct = original.text;
-  const overlaps = similar(title, original.text);
-  const newFigure = (title.match(/\d+(?:[.,]\d+)*/g) || []).some(value => !original.text.includes(value));
-  if (!editorial.marketSnapshot && complete(title) && (!overlaps || newFigure)) {
-    const expanded = overlaps ? lead : lead + '\n\n' + original.text;
-    if (xPublication(story, expanded).ready) direct = expanded;
-    else if (xPublication(story, lead).ready) direct = lead;
+  const first=sentenceParts(original.text)[0]||'';
+  const emptyOpening=/^(?:paren todo|nadie te cuenta|esto lo cambia todo|no (?:vas a|te lo) creer|[uú]ltima hora\s*[:!]|atenci[oó]n\s*[:!])/iu;
+  const useful=part=>!editorialFiller(part)&&!emptyOpening.test(part)&&!/^fuente\s*:/iu.test(part);
+  const overlaps = similar(title, first);
+  const figures=value=>(value.match(/\d+(?:[.,]\d+)*/g)||[]).map(n=>n.replace(',','.'));
+  const approvedFigures=new Set(figures(original.text));
+  const newFigure = figures(title).some(value => !approvedFigures.has(value));
+  if (!editorial.marketSnapshot && complete(title) && (!overlaps || newFigure || emptyOpening.test(first))) {
+    if(xPublication(story,lead).ready){
+      direct=lead;
+      for(const part of sentenceParts(original.text).filter(useful)){
+        if(similar(direct,part))continue;
+        const expanded=direct+'\n\n'+part;if(xPublication(story,expanded).ready)direct=expanded;
+      }
+    }
   }
   const variants = [{code: 'x', label: 'Directo', text: direct}];
   const topic = xTopics.find(({match}) => match.test(title)) || xTopics.find(({match}) => match.test(direct));
-  const question = topic?.question || '¿Qué dato de esta noticia te parece más importante?';
-  if (!direct.includes('?')) {
+  const question=compact(editorial.socialQuestion);
+  const anchor=terms(title+' '+story.title),shared=[...terms(question)].filter(t=>anchor.has(t));
+  const specificQuestion=/^¿[^?]+\?$/u.test(question)&&shared.length>=2&&!/qu[eé] dato|te parece|est[aá]s siguiendo|comprar|vender|hazte rico|dale like/iu.test(question);
+  if (!direct.includes('?')&&specificQuestion) {
     const text = direct + '\n\n' + question;
-    if (xPublication(story, text).ready) variants.push({code: 'q', label: 'Pregunta', text});
+    if (xPublication(story, text).ready) variants.push({code: 'q', label: 'Pregunta específica', text});
+  }
+  if(!variants.some(v=>v.code==='q')){
+    const context=[...sentenceParts(editorial.tweet),...sentenceParts(editorial.instagram)].filter(useful).find(part=>!similar(direct,part)&&!direct.includes(part)&&xPublication(story,direct+'\n\n'+part).ready);
+    if(context)variants.push({code:'q',label:'Con contexto',text:direct+'\n\n'+context});
   }
   if (topic && !/(?:^|\s)#[\p{L}\d_]/u.test(direct)) {
     const text = direct + '\n\n#' + topic.tag;

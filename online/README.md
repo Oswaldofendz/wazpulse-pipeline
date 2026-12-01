@@ -1,5 +1,7 @@
 # WaCapital online
 
+**01/12/2026:** [investigación y mejoras editoriales](docs/growth-research-2026-11-18.md) y [lista de tareas verificable](docs/optimization-plan.json). Selección de noticias con actualidad y variedad, tuits con hechos concretos, guiones de ritmo variable y medición de retención en `/auditoria`. El orden editorial es una hipótesis propia; no representa una probabilidad de viralidad ni datos de tendencias. Se conservan el coste gratuito y la aprobación humana.
+
 **30/11/2026:** [cascada por recursos independientes y recuperación de vídeos terminados](docs/production-cascade.md). Los diagnósticos distinguen integración preparada, cuenta conectada y generación comprobada. ModelScope sigue pendiente de conexión; las API de pago permanecen desactivadas.
 
 **30/11/2026:** [respuesta visible al botón de vídeo y titulares recientes con límites](docs/bot-availability.md). El diagnóstico privado permite separar problemas de Telegram, cola y filtros editoriales.

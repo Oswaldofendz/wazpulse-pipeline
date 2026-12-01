@@ -31,8 +31,14 @@ export function auditStats(rows) {
     return {value:sum?1000*measured.reduce((total,row)=>total+row[key],0)/sum:null,count:measured.length};
   };
   const saved=normalized('saves','views'),reached=normalized('shares','reach');
+  const weighted=(field,predicate=()=>true,transform=row=>row[field])=>{
+    const sample=rows.filter(row=>row.views>0&&Number.isFinite(row[field])&&row[field]>=0&&predicate(row)),weight=sample.reduce((n,row)=>n+row.views,0);
+    return{value:weight?sample.reduce((n,row)=>n+row.views*transform(row),0)/weight:null,count:sample.length};
+  };
+  const watching=weighted('watch'),completion=weighted('completion',row=>row.completion<=100),retention=weighted('watch',row=>Number.isFinite(row.duration)&&row.duration>0,row=>100*row.watch/row.duration);
   return {median, rate:exposure>0?100*actions/exposure:null, measured:comparable.length,
-    shareRate:shareViews>0?1000*shares/shareViews:null, shareSample:sharing.length,saveRate:saved.value,saveSample:saved.count,reachShareRate:reached.value,reachSample:reached.count};
+    shareRate:shareViews>0?1000*shares/shareViews:null, shareSample:sharing.length,saveRate:saved.value,saveSample:saved.count,reachShareRate:reached.value,reachSample:reached.count,
+    watchSeconds:watching.value,watchSample:watching.count,completionRate:completion.value,completionSample:completion.count,retentionRatio:retention.value,retentionSample:retention.count};
 }
 
 const page = `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>WaCapital · Auditor de redes</title>
@@ -68,7 +74,8 @@ const page = `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta n
 <div class="grid"><label>Guardados (si están disponibles)<input name="saves" type="number" min="0" max="999999999999" step="1" inputmode="numeric"></label>
 <label>Alcance: cuentas únicas (opcional)<input name="reach" type="number" min="0" max="999999999999" step="1" inputmode="numeric"></label></div>
 <div class="grid" id="videoMetrics" hidden><label>Tiempo medio visto (s)<input name="watch" type="number" min="0" max="86400" step="0.01" inputmode="decimal"></label>
-<label>Vieron completo (%)<input name="completion" type="number" min="0" max="100" step="0.01" inputmode="decimal"></label></div>
+<label>Vieron completo (%)<input name="completion" type="number" min="0" max="100" step="0.01" inputmode="decimal"></label>
+<label>Duración del vídeo (s, opcional)<input name="duration" type="number" min="0.01" max="86400" step="0.01" inputmode="decimal"></label></div>
 <p class="small">Anota las cifras que muestre la plataforma. Si un carrusel no ofrece tiempo visto o finalización, déjalos vacíos. Alcance y visualizaciones se comparan por separado.</p>
 <button class="primary" type="submit">Guardar medición</button>
 </form>
@@ -88,7 +95,7 @@ const page = `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta n
 
 const client = String.raw`'use strict';
 const config = {
-  x: {name:'X', views:'Impresiones', variants:['Directo','Pregunta','Con etiqueta','Otro'], analytics:'https://analytics.x.com/'},
+  x: {name:'X', views:'Impresiones', variants:['Directo','Con contexto','Pregunta','Con etiqueta','Otro'], analytics:'https://analytics.x.com/'},
   instagram: {name:'Instagram', views:'Visualizaciones', variants:['Carrusel','Reel','Imagen','Otro'], analytics:'https://www.instagram.com/professional_dashboard/'},
   tiktok: {name:'TikTok', views:'Visualizaciones', variants:['Carrusel','Vídeo','Otro'], analytics:'https://www.tiktok.com/tiktokstudio'}
 };
@@ -154,6 +161,8 @@ function cleanPost(row) {
   const network = row.platform;
   if (!Object.hasOwn(config, network) || !windows.includes(row.window) ||
       !config[network].variants.includes(row.variant)) throw Error('Red, ventana o enfoque no válido.');
+  const duration=network!=='x'?metric(row.duration,{optional:true,max:86400,decimal:true}):null;
+  if(duration===0)throw Error('La duración del vídeo debe ser mayor que cero.');
   return {
     platform:network, url:postUrl(row.url,network), date:date(row.date), window:row.window, variant:row.variant,
     topic:String(row.topic || '').trim().slice(0,65), views:metric(row.views),
@@ -162,7 +171,8 @@ function cleanPost(row) {
     shares:metric(row.shares,{optional:true}),
     saves:metric(row.saves,{optional:true}),reach:metric(row.reach,{optional:true}),
     watch:network !== 'x' ? metric(row.watch,{optional:true,max:86400,decimal:true}) : null,
-    completion:network !== 'x' ? metric(row.completion,{optional:true,max:100,decimal:true}) : null
+    completion:network !== 'x' ? metric(row.completion,{optional:true,max:100,decimal:true}) : null,
+    duration
   };
 }
 function cleanFollow(row) {
@@ -214,6 +224,11 @@ function render() {
     card('Guardados por 1.000',result.saveRate===null?'—':fmt(result.saveRate),result.saveSample ? fmt(result.saveSample)+' posts · '+current.views.toLowerCase() : 'Sin guardados registrados'),
     card('Compartidos / 1.000 de alcance',result.reachShareRate===null?'—':fmt(result.reachShareRate),result.reachSample ? fmt(result.reachSample)+' posts con alcance único' : 'Sin alcance registrado')
   );
+  if(platform!=='x')get('metrics').append(
+    card('Tiempo medio visto',result.watchSeconds===null?'—':fmt(result.watchSeconds)+' s',result.watchSample+' posts · ponderado por vistas'),
+    card('Vieron completo',result.completionRate===null?'—':fmt(result.completionRate)+'%',result.completionSample+' posts · ponderado por vistas'),
+    card('Tiempo visto / duración',result.retentionRatio===null?'—':fmt(result.retentionRatio)+'%',result.retentionSample+' posts con duración. Las repeticiones pueden superar el 100%.')
+  );
   const cuts = history.followers.filter(row=>row.platform===platform).sort((a,b)=>b.date.localeCompare(a.date));
   get('followers').textContent = !cuts.length ? 'Agrega un primer corte para empezar a medir crecimiento.' :
     fmt(cuts[0].count)+' seguidores el '+cuts[0].date+(cuts[1] ?
@@ -239,9 +254,10 @@ function render() {
     const content = node('div');
     const rate = group.rate===null ? '' : ' · '+fmt(group.rate)+'% interacción ('+group.measured+' medidos)';
     const shares = group.shareRate===null ? '' : ' · '+fmt(group.shareRate)+' compartidos por 1.000';
+    const retention=group.retentionRatio===null?'':' · '+fmt(group.retentionRatio)+'% tiempo visto / duración ('+group.retentionSample+' medidos)';
     const bar = node('meter');
     bar.max = Math.max(1,groups[0].median);bar.value=group.median;bar.setAttribute('aria-label','Mediana de '+group.name);
-    content.append(node('h3',group.name),node('p',group.count+' posts · mediana '+fmt(group.median)+rate+shares,'small'),bar);
+    content.append(node('h3',group.name),node('p',group.count+' posts · mediana '+fmt(group.median)+rate+shares+retention,'small'),bar);
     div.append(content);
     get('groups').append(div);
   }
@@ -258,6 +274,7 @@ function render() {
     if (row.saves!==null) info.push(fmt(row.saves)+' guardados');
     if (row.hook!=='Sin clasificar') info.push(row.hook);
     if (row.watch!==null) info.push(fmt(row.watch)+' s de media');
+    if (row.duration!==null&&row.duration!==undefined) info.push(fmt(row.duration)+' s de duración');
     if (row.completion!==null) info.push(fmt(row.completion)+'% completado');
     content.append(link,node('p',info.join(' · '),'small'));
     const edit = node('button','Editar');

@@ -1,3 +1,4 @@
+import {newsCandidates,rankNews} from './content-selection.js';
 export function store(db) {
   const statement = (sql, args) => db.prepare(sql).bind(...args);
   const first = (sql, ...args) => statement(sql, args).first();
@@ -29,9 +30,7 @@ export function store(db) {
       const results=await db.batch(stories.map(story=>insertStatement(story,now)));
       return results.reduce((n,r)=>n+(r.meta?.changes||0),0);
     },
-    next: (now, cutoff) => first(
-      "SELECT * FROM stories WHERE (state='new' OR (state='processing' AND lease_until<=?)) AND retry_at<=? AND published_at>=? AND attempts<3 ORDER BY priority DESC,published_at DESC LIMIT 1",
-      now, now, cutoff),
+    next: async (now, cutoff) => rankNews(await newsCandidates({all},now,cutoff,{processing:true}),{now})[0]||null,
     claim: (id, now) => first(
       "UPDATE stories SET state='processing',lease_until=?,attempts=attempts+1 WHERE id=? AND (state='new' OR (state='processing' AND lease_until<=?)) RETURNING *",
       now + 120_000, id, now),

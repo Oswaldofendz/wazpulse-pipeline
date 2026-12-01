@@ -72,3 +72,10 @@ test('new editorial portraits keep their official credits and percentage covers 
   assert.doesNotMatch(picture,/Retrato oficial de|Montaje · Retratos oficiales/);
   assert.match(picture,/Ilustración con IA/);
 });
+
+test('video retention uses matched measurements, weights by views and preserves replays and unknowns',()=>{
+ const rows=[{views:1000,watch:8,duration:20,completion:60},{views:100,watch:18,duration:20,completion:20},{views:9000,watch:null,duration:20,completion:null},{views:0,watch:100,duration:10,completion:100}];
+ const stats=auditStats(rows);assert.equal(stats.watchSample,2);assert.equal(stats.completionSample,2);assert.equal(stats.retentionSample,2);assert.ok(Math.abs(stats.watchSeconds-9800/1100)<1e-9);assert.ok(Math.abs(stats.retentionRatio-49000/1100)<1e-9);assert.ok(Math.abs(stats.completionRate-62000/1100)<1e-9);
+ const replay=auditStats([{views:100,watch:25,duration:20}]);assert.equal(replay.retentionRatio,125);assert.equal(replay.completionRate,null);
+ assert.equal(auditStats([{views:100,watch:8}]).retentionRatio,null);assert.equal(auditStats([{views:0,watch:8,duration:20}]).watchSeconds,null);assert.equal(auditStats([{views:100,watch:8,duration:0}]).retentionRatio,null);
+});

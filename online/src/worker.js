@@ -24,6 +24,7 @@ import {audioMime} from './hf-speech.js';
 import {quotaAwareEnv,mediaQuotaStatus} from './media-quota.js';
 import {operationsStatus} from './operations-status.js';
 import {videoReviewRequest,notifyVideoAccess,videoReviewUrl} from './video-review.js';
+import {newsCandidates,rankNews,audienceFit,CONTENT_POLICY_VERSION} from './content-selection.js';
 
 const json = (data, status = 200) => Response.json(data, {status, headers: {'Cache-Control': 'no-store'}});
 const active = env => env.PIPELINE_ENABLED === 'true';
@@ -47,7 +48,7 @@ export default {
     if(['/tiktok/connect','/tiktok/connect.js','/tiktok/start','/tiktok/callback'].includes(path))return tiktokAuthRequest(request,env);
     if(path==='/auditoria'||path==='/auditoria/app.js')return auditRequest(request);
     if (path === '/health' && request.method === 'GET') {
-      return json({service: 'wacapital-online', version: '0.22.0', enabled: active(env), databaseBound: Boolean(env.DB), mediaEnabled: env.MEDIA_ENABLED === 'true',videoEnabled:env.VIDEO_ENABLED==='true',videoMode:'generative-motion',narration:env.VIDEO_NARRATION_ENABLED==='true',creatorEditing:env.VIDEO_CREATOR_ENABLED==='true'});
+      return json({service: 'wacapital-online', version: '0.23.0', enabled: active(env), databaseBound: Boolean(env.DB), mediaEnabled: env.MEDIA_ENABLED === 'true',videoEnabled:env.VIDEO_ENABLED==='true',videoMode:'generative-motion',narration:env.VIDEO_NARRATION_ENABLED==='true',creatorEditing:env.VIDEO_CREATOR_ENABLED==='true'});
     }
     if (path === '/telegram/webhook' && request.method === 'POST') {
       if (!await secretMatches(request.headers.get('X-Telegram-Bot-Api-Secret-Token'), env.TELEGRAM_WEBHOOK_SECRET)) return json({error: 'Unauthorized'}, 401);
@@ -71,6 +72,11 @@ export default {
       try {
         const pipeline = createPipeline(env);
         if(path==='/admin/operations-status'&&request.method==='GET')return json(await operationsStatus(env));
+        if(path==='/admin/content-selection'&&request.method==='GET'){
+          const now=Date.now(),rows=await newsCandidates(store(env.DB),now,now-21600000,{processing:true}),ranked=rankNews(rows,{now});
+          let recent=[];try{recent=JSON.parse(rows[0]?.recent_context||'[]');}catch{}
+          return json({policy:CONTENT_POLICY_VERSION,basis:'editorial-fit-not-viral-probability',socialTrendData:false,postPerformanceData:false,ranked:ranked.map(s=>({id:s.id,title:s.title,source:s.source,priority:s.priority,published_at:s.published_at,...s.audienceFit})),excluded:rows.filter(s=>!audienceFit(s,{now,recent}).eligible).map(s=>({id:s.id,...audienceFit(s,{now,recent})}))});
+        }
         if(path==='/admin/hf-account'&&request.method==='POST')return json(await hfAccount(env));
         const motionProbe=path.match(/^\/admin\/motion-reference\/([a-f0-9]{32})$/);
         if(motionProbe&&request.method==='POST'){
