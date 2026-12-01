@@ -64,7 +64,7 @@ export async function encodeCreatorVideo(payload){
      const top=ctx.createLinearGradient(0,0,0,470);top.addColorStop(0,'#06101cd4');top.addColorStop(1,'#06101c00');ctx.fillStyle=top;ctx.fillRect(0,0,1080,470);
      const bottom=ctx.createLinearGradient(0,1190,0,1840);bottom.addColorStop(0,'#06101c00');bottom.addColorStop(1,'#06101c95');ctx.fillStyle=bottom;ctx.fillRect(0,1190,1080,730);
      ctx.drawImage(logo,48,78,64,64);ctx.fillStyle='#ffffff';ctx.font='bold 22px Arial';ctx.fillText('WA CAPITAL',128,119);ctx.font='18px Arial';ctx.fillStyle='#f1f4fa';ctx.fillText('ESCENAS Y VOZ CON IA',655,116);
-     const beat=Math.max(0,timing.beatStarts.findLastIndex(t=>time>=t+lead)),local=time-(timing.beatStarts[beat]+lead);if(time<2.2)title(plan.title,280,76);else if(beat>0&&local<1.25)title(payload.spoken.script.beats[beat].headline,285,54);
+     const beat=Math.max(0,timing.beatStarts.findLastIndex(t=>time>=t+lead)),local=time-(timing.beatStarts[beat]+lead);if(time<2.2)title(payload.spoken.script.beats[0].headline||plan.title,280,76);else if(beat>0&&local<1.25)title(payload.spoken.script.beats[beat].headline,285,54);
      captions(time);
      if(i===payload.clips.length-1){ctx.font='21px Arial';ctx.fillStyle='#eef5ff';ctx.fillText('Fuente: '+plan.source.name+' · '+plan.source.publishedAt.slice(0,10),58,1550);}
      await video.add(time,1/30);n++;
