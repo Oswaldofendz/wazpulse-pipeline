@@ -82,14 +82,15 @@ export function createPipeline(env, {fetcher = fetch, now = Date.now} = {}) {
       const [action, id] = callback.data.split(':');
       if(action==='vid'){
         const result=await createMotionVideos(env,{fetcher,now}).enqueue(id,callback.message.message_id),text=videoRequestText(result);
+        await db.set('video_request:'+id,{at:now(),state:result.state,id:result.id||null,reason:result.reason||result.error||null});
         await bot.answer(callback.id,text).catch(()=>{});
-        if(result.id&&!result.scenes){
-          const key='video_click_notice:'+result.id,instant=now();
+        if(!result.scenes){
+          const key='video_click_notice:'+(result.id||id),instant=now();
           const claimed=await db.first("INSERT INTO runtime(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value WHERE json_extract(runtime.value,'$.at')<=? OR json_extract(runtime.value,'$.text')!=? RETURNING key",key,JSON.stringify({at:instant,text}),instant-90000,text);
           if(claimed){
             // Reserve before sending: an uncertain status notice must not spam
             // the chat when Telegram retries the same callback.
-            const access=result.delivery==='uncertain'?await videoReviewUrl(env,result.id,instant):null;
+            const access=result.id&&result.delivery==='uncertain'?await videoReviewUrl(env,result.id,instant):null;
             await bot.send('🎬 '+text,access?{inline_keyboard:[[{text:'Abrir y descargar vídeo',url:access}]]}:undefined,{replyTo:Number(callback.message.message_id),silent:true}).catch(()=>{});
           }
         }

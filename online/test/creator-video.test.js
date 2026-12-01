@@ -56,7 +56,7 @@ test('new creator scripts request varied spoken rhythm and protect the completed
  const p=creatorPlan(story,kit);let input;
  const env={AI:{run:async(model,args)=>{input=args;return{response:sample()};}}};
  const result=await generateCreatorScript(env,story,p),payload=JSON.parse(input.messages[1].content);
- assert.equal(result.writingPolicy,'conversational-news-v2');assert.deepEqual(payload.limits.rhythm.opening.targetWords,[7,12]);assert.deepEqual(payload.limits.rhythm.development.targetWords,[10,20]);assert.doesNotMatch(input.messages[0].content,/cada voice debe tener entre 11 y 15/);assert.match(input.messages[0].content,/No retrases el dato principal/);
+ assert.equal(result.writingPolicy,'conversational-news-v3');assert.deepEqual(payload.limits.rhythm.opening.targetWords,[4,12]);assert.deepEqual(payload.limits.rhythm.development.targetWords,[10,20]);assert.doesNotMatch(input.messages[0].content,/cada voice debe tener entre 11 y 15/);assert.match(input.messages[0].content,/No retrases el dato principal/);
  const intro=sample();intro.beats[0].voice='En este vídeo, Bybit tiene listo el informe sobre su hackeo.';
  assert.ok(validateCreatorScript(story,p,intro));await assert.rejects(generateCreatorScript({AI:{run:async()=>({response:intro})}},story,p),/script-empty-opening/);
 });

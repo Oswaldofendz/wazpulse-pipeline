@@ -1,6 +1,6 @@
 import test from'node:test';import assert from'node:assert/strict';
 import{setup,NOW,decodeUpload}from'./helpers.js';import{createMotionVideos,motionPlan}from'../src/motion-videos.js';import{createVideos}from'../src/videos.js';import{socialKitV2}from'../src/social.js';
-import{ensureNarrationSchema}from'../src/news-narration.js';
+import{ensureNarrationSchema,createNarration}from'../src/news-narration.js';
 import{createPipeline}from'../src/pipeline.js';import{callback}from'./helpers.js';
 const parent='b'.repeat(32),MP4=new Uint8Array([0,0,0,32,102,116,121,112,...Array(120).fill(0)]);
 async function fixture(continuous=false){
@@ -41,6 +41,46 @@ test('simultaneous repeated video requests claim a single status notice',async()
  const s=await fixture();await s.motion.enqueue(parent,'123');let notices=0;
  const fetcher=async(url,o={})=>{if(url.endsWith('/sendMessage'))notices++;return s.fetcher(url,o);},p=createPipeline(s.env,{fetcher,now:()=>s.st.now}),update=callback({id:parent,message_id:123},{data:'vid:'+parent});
  await Promise.all([p.handleUpdate(update),p.handleUpdate({...update,update_id:51})]);assert.equal(notices,1);assert.equal(s.db.native.prepare('SELECT COUNT(*) AS n FROM video_jobs').get().n,1);
+});
+
+test('a rejected video request leaves a durable explanation and a private source diagnostic',async()=>{
+ const s=await fixture(),messages=[],kit={...s.kit,quality:{ready:false,issues:['mobile-copy-needs-edit']}};
+ s.db.native.prepare('UPDATE runtime SET value=? WHERE key=?').run(JSON.stringify(kit),'channel_social_kit:'+parent+':tiktok');
+ const fetcher=async(url,o={})=>{if(url.endsWith('/sendMessage'))messages.push(JSON.parse(o.body));return s.fetcher(url,o);},p=createPipeline(s.env,{fetcher,now:()=>s.st.now}),update=callback({id:parent,message_id:123},{data:'vid:'+parent});
+ await p.handleUpdate(update);await p.handleUpdate({...update,update_id:51});
+ assert.equal(messages.length,1);assert.match(messages[0].text,/necesita más datos/);assert.equal(s.db.native.prepare('SELECT COUNT(*) AS n FROM video_jobs').get().n,0);
+ assert.equal(JSON.parse(s.db.native.prepare('SELECT value FROM runtime WHERE key=?').get('video_request:'+parent).value).state,'source-detail-required');
+ await s.db.prepare('INSERT INTO inbox(update_id,payload,created_at) VALUES(?,?,?)').bind(update.update_id,JSON.stringify(update),NOW).run();
+ const result=await s.motion.status();assert.equal(result.requests[0].parentId,parent);assert.equal(result.requests[0].reason,'motion-source-detail');assert.equal(result.requests[0].carouselQuality.ready,false);assert.ok(result.requests[0].sourceExtract.includes('Preliminary'));
+ assert.equal(s.st.submits,0);
+});
+
+test('the creator video queues from raw news evidence without requiring a ready carousel',async()=>{
+ const s=await fixture();s.env.VIDEO_NARRATION_ENABLED='true';s.env.VIDEO_CREATOR_ENABLED='true';
+ const title='Bitcoin bounces above $61,000 after worst month since 2022 as ETF outflows hit ninth day',snippet='Bitcoin (BTC) advanced 2.6% since midnight UTC, rebounding from an overnight low near $57,800 as leverage returns and stocks barely move.';
+ s.db.native.prepare('UPDATE stories SET title=?,snippet=?,editorial=? WHERE id=?').run(title,snippet,JSON.stringify({headline:'Bitcoin rebota sobre los 61.000 dólares',tweet:'Bitcoin rebota sobre los 61.000 dólares.'}),parent);
+ s.db.native.prepare('UPDATE runtime SET value=? WHERE key=?').run(JSON.stringify({...s.kit,quality:{ready:false,issues:['insufficient-distinct-facts','mobile-copy-needs-edit']},slides:[{title,body:''}]}),'channel_social_kit:'+parent+':tiktok');
+ const result=await s.motion.enqueue(parent,'123');assert.equal(result.state,'motion-narration');assert.equal(result.scenes,3);
+ const job=s.db.native.prepare('SELECT kit,plan FROM video_jobs WHERE story_id=?').get(result.id);assert.equal(JSON.parse(job.kit).videoEvidence.basis,'original-headline-and-excerpt');assert.equal(JSON.parse(job.plan).title,'Bitcoin rebota sobre los 61.000 dólares');assert.equal(s.st.submits,0);
+ assert.equal((await s.motion.enqueue(parent,'123')).id,result.id);assert.equal(s.db.native.prepare('SELECT COUNT(*) AS n FROM video_jobs').get().n,1);
+});
+
+test('repairing confirmed subtitle validation resumes the waiting job and preserves its recorded voice',async()=>{
+ const s=await fixture(),{id}=await s.motion.enqueue(parent);await ensureNarrationSchema(s.env.DB);
+ const script={beats:[{voice:'Bybit tiene listo el informe.'},{voice:'Los datos públicos son preliminares.'},{voice:'Revelar detalles podría ayudar a atacantes.'}]};script.text=script.beats.map(b=>b.voice).join(' ');const audio=new Uint8Array([73,68,51,...Array(120).fill(0)]);
+ s.db.native.prepare("INSERT INTO news_narration(story_id,state,script,mp3,error,updated_at) VALUES(?,'align-wait',?,?,'alignment-time',?)").run(id,JSON.stringify(script),audio,NOW);
+ s.db.native.prepare("UPDATE video_jobs SET state='motion-narration',error='alignment-time',lease_until=? WHERE story_id=?").run(NOW+86400000,id);
+ let voices=0;const narrator=createNarration(s.env,{now:()=>NOW,speak:async()=>{voices++;throw Error('must preserve voice');},transcribe:async()=>({results:{channels:[{alternatives:[{words:script.text.split(' ').map((word,i)=>({word,start:.2+i*.3,end:.45+i*.3}))}]}]}})});
+ assert.equal((await narrator.editScript(id,{action:'align'})).state,'alignment-ready');assert.equal(voices,0);const job=s.db.native.prepare('SELECT error,lease_until FROM video_jobs WHERE story_id=?').get(id);assert.equal(job.error,null);assert.equal(job.lease_until,0);assert.deepEqual([...s.db.native.prepare('SELECT mp3 FROM news_narration WHERE story_id=?').get(id).mp3],[...audio]);
+});
+
+test('a rejected script yields its turn so one faulty news item cannot consume every other job slot',async()=>{
+ const s=await fixture(),second='c'.repeat(32),calls=[];s.env.VIDEO_NARRATION_ENABLED='true';s.env.VIDEO_CREATOR_ENABLED='true';
+ s.db.native.prepare("INSERT INTO stories(id,event_key,title,source,source_url,published_at,priority,snippet,state,editorial,message_id,created_at,approved_at) SELECT ?,?,title,source,source_url,published_at,priority,snippet,state,editorial,message_id,created_at,approved_at FROM stories WHERE id=?").run(second,second,parent);
+ s.db.native.prepare('INSERT INTO runtime(key,value) VALUES(?,?)').run('channel_social_kit:'+second+':tiktok',JSON.stringify(s.kit));
+ let firstId;const controller=createMotionVideos(s.env,{fetcher:s.fetcher,now:()=>s.st.now,narration:{next:async id=>{calls.push(id);return id===firstId?{state:'script-retry',reason:'script-length'}:{state:'script-ready'};}}});
+ firstId=(await controller.enqueue(parent)).id;s.st.now++;const nextId=(await controller.enqueue(second)).id;
+ assert.equal((await controller.step()).stage,'script-retry');assert.equal((await controller.step()).stage,'script-ready');assert.deepEqual(calls,[firstId,nextId]);assert.equal(s.st.submits,0);
 });
 test('a failed motion clip preserves previous clips and does not consume more GPU quota through resubmission',async()=>{
  const s=await fixture(),{id}=await s.motion.enqueue(parent);await s.next();await s.next();await s.next();s.st.failed=true;await s.next();assert.equal((await s.next()).state,'motion-provider-unavailable');

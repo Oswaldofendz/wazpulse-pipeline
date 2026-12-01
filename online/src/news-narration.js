@@ -7,6 +7,7 @@ import{SPEECH_SPACE,CPU_SPEECH_SPACE,submitSpeech,pollSpeech,validSpeech,audioMi
 import{hfPool,hfFailure,nextUtcDay}from'./media-quota.js';
 import{digest}from'./domain.js';
 import{narrationCache}from'./narration-cache.js';
+import{validateCreatorScript,CREATOR_WRITING_VERSION}from'./creator-script.js';
 const DAY=86400000;
 const schemas=[`CREATE TABLE IF NOT EXISTS news_narration(story_id TEXT PRIMARY KEY REFERENCES stories(id),state TEXT NOT NULL DEFAULT 'script',script TEXT,mp3 BLOB,timing TEXT,speaker TEXT NOT NULL DEFAULT 'aquila',day TEXT,error TEXT,updated_at INTEGER NOT NULL)`,`CREATE TABLE IF NOT EXISTS narration_budget(day TEXT PRIMARY KEY,scripts INTEGER NOT NULL DEFAULT 0,voice_calls INTEGER NOT NULL DEFAULT 0,characters INTEGER NOT NULL DEFAULT 0,alignments INTEGER NOT NULL DEFAULT 0)`,`CREATE TABLE IF NOT EXISTS narration_requests(story_id TEXT PRIMARY KEY,request TEXT NOT NULL,state TEXT NOT NULL DEFAULT 'generating',updated_at INTEGER NOT NULL)`];
 const initialized=new WeakMap();
@@ -55,6 +56,14 @@ export function createNarration(env,{now=Date.now,script=generateNarrative,speak
   await db.run('INSERT OR IGNORE INTO news_narration(story_id,speaker,updated_at) VALUES(?,?,?)',id,speaker,instant);
   let row=await db.first('SELECT * FROM news_narration WHERE story_id=?',id);if(row.state==='ready')return{state:'ready',script:JSON.parse(row.script),timing:JSON.parse(row.timing),audio:Buffer.from(row.mp3).toString('base64'),speaker:row.speaker};
   const request=await db.first("SELECT * FROM narration_requests WHERE story_id=? AND state='generating'",id);
+  const previous=!row.script&&!row.mp3?await db.first('SELECT value FROM runtime WHERE key=?','narration_script_feedback:'+id):null;
+  // An upgrade may accept an already returned, factual response. Revalidate it
+  // locally even after a text-budget wait; never reset or spend that budget.
+  if(previous&&plan.edit==='creator-v1'&&['script','script-wait'].includes(row.state)){
+   const feedback=JSON.parse(previous.value);let candidate;
+   if(feedback.reason==='script-length'&&feedback.draft)try{candidate={...validateCreatorScript(story,plan,feedback.draft,{fresh:true}),writingPolicy:CREATOR_WRITING_VERSION};}catch{}
+   if(candidate){await db.set(await scriptKey(story,plan),candidate);await env.DB.batch([env.DB.prepare("UPDATE news_narration SET state='voice',script=?,error=NULL WHERE story_id=?").bind(JSON.stringify(candidate),id),env.DB.prepare('DELETE FROM runtime WHERE key IN (?,?)').bind('narration_script_feedback:'+id,'narration_retry:'+id)]);return{state:'script-ready',reused:true,source:'revalidated-response'};}
+  }
   if(!request&&row.script&&!row.mp3){const reused=await cache.get(JSON.parse(row.script),speaker).catch(()=>null);if(reused){await db.run("UPDATE news_narration SET state='ready',mp3=?,timing=?,speaker=?,error=NULL WHERE story_id=?",reused.bytes.buffer.slice(reused.bytes.byteOffset,reused.bytes.byteOffset+reused.bytes.byteLength),JSON.stringify(reused.timing),reused.speaker,id);await db.run('DELETE FROM runtime WHERE key=?','narration_retry:'+id);await db.run("INSERT INTO runtime(key,value) VALUES(?,'1') ON CONFLICT(key) DO UPDATE SET value=CAST(CAST(runtime.value AS INTEGER)+1 AS TEXT)",'narration_cache_hits:'+day).catch(()=>null);return{state:'alignment-ready',reused:true};}}
   if(/calling|wait/.test(row.state)&&!request){const saved=await db.first('SELECT value FROM runtime WHERE key=?','narration_retry:'+id),until=saved?JSON.parse(saved.value):row.updated_at+DAY;if(instant<until)return{state:'wait',reason:row.error||'narration-unconfirmed',until};}
   await db.run('INSERT OR IGNORE INTO narration_budget(day) VALUES(?)',day);
@@ -65,7 +74,7 @@ export function createNarration(env,{now=Date.now,script=generateNarrative,speak
     if(reused){await db.run("UPDATE news_narration SET state='voice',script=?,error=NULL WHERE story_id=?",JSON.stringify(reused),id);return{state:'script-ready',reused:true};}
     if(!await db.first('UPDATE narration_budget SET scripts=scripts+1 WHERE day=? AND scripts<6 RETURNING scripts',day))return{state:'wait',reason:'script-budget',until:nextUtcDay(instant)};
     await db.run("UPDATE news_narration SET state='script-calling',day=?,updated_at=? WHERE story_id=?",day,instant,id);
-    const previous=await db.first('SELECT value FROM runtime WHERE key=?','narration_script_feedback:'+id),value=await timeout(script(env,story,plan,{feedback:previous?JSON.parse(previous.value):undefined}),20000);await db.set(await scriptKey(story,plan),value);await env.DB.batch([env.DB.prepare("UPDATE news_narration SET state='voice',script=?,error=NULL WHERE story_id=?").bind(JSON.stringify(value),id),env.DB.prepare('DELETE FROM runtime WHERE key=?').bind('narration_script_feedback:'+id)]);return{state:'script-ready'};
+    const value=await timeout(script(env,story,plan,{feedback:previous?JSON.parse(previous.value):undefined}),20000);await db.set(await scriptKey(story,plan),value);await env.DB.batch([env.DB.prepare("UPDATE news_narration SET state='voice',script=?,error=NULL WHERE story_id=?").bind(JSON.stringify(value),id),env.DB.prepare('DELETE FROM runtime WHERE key=?').bind('narration_script_feedback:'+id)]);return{state:'script-ready'};
    }
    const narration=JSON.parse(row.script);
    if(stage==='voice'){
@@ -73,10 +82,16 @@ export function createNarration(env,{now=Date.now,script=generateNarrative,speak
     await db.run("UPDATE news_narration SET state='voice-calling',day=?,updated_at=? WHERE story_id=?",day,instant,id);
     const bytes=await timeout(speak(env,narration.text,speaker,{request:request?JSON.parse(request.request):undefined,age:request?instant-request.updated_at:0,onProvider:value=>db.run('UPDATE news_narration SET speaker=? WHERE story_id=?',value,id),onFallback:()=>db.run("UPDATE narration_requests SET state='fallback' WHERE story_id=?",id),onSubmit:task=>db.run('INSERT OR REPLACE INTO narration_requests(story_id,request,updated_at) VALUES(?,?,?)',id,JSON.stringify(task),instant)}),speaker==='qwen-natural-es'?125000:25000);if(!validSpeech(bytes))throw Error('voice-format');await env.DB.batch([env.DB.prepare("UPDATE news_narration SET state='align',mp3=?,error=NULL WHERE story_id=?").bind(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),id),env.DB.prepare("UPDATE narration_requests SET state='complete' WHERE story_id=?").bind(id)]);return{state:'voice-ready'};
    }
-   if(!await db.first('UPDATE narration_budget SET alignments=alignments+1 WHERE day=? AND alignments<4 RETURNING alignments',day))return{state:'wait',reason:'alignment-budget',until:nextUtcDay(instant)};
-   await db.run("UPDATE news_narration SET state='align-calling',day=?,updated_at=? WHERE story_id=?",day,instant,id);
-   const audio=new Uint8Array(row.mp3),raw=await timeout(transcribe?transcribe(audio):env.AI.run('@cf/deepgram/nova-3',{audio:{body:new Response(audio).body,contentType:audioMime(audio)},language:'es',punctuate:true,numerals:false}),25000),timing=alignNarrative(narration,raw);
-   await db.run("UPDATE news_narration SET state='ready',timing=?,error=NULL WHERE story_id=?",JSON.stringify(timing),id);await db.run('DELETE FROM runtime WHERE key=?','narration_retry:'+id);
+   const audio=new Uint8Array(row.mp3),audioHash=Buffer.from(await crypto.subtle.digest('SHA-256',audio)).toString('hex'),asrKey='narration_asr:'+id,savedTranscript=await db.first('SELECT value FROM runtime WHERE key=?',asrKey),cachedTranscript=savedTranscript?JSON.parse(savedTranscript.value):null;
+   let raw=cachedTranscript?.audioHash===audioHash&&instant-cachedTranscript.at<DAY?cachedTranscript.raw:null;
+   if(!raw){
+    if(!await db.first('UPDATE narration_budget SET alignments=alignments+1 WHERE day=? AND alignments<4 RETURNING alignments',day))return{state:'wait',reason:'alignment-budget',until:nextUtcDay(instant)};
+    await db.run("UPDATE news_narration SET state='align-calling',day=?,updated_at=? WHERE story_id=?",day,instant,id);
+    raw=await timeout(transcribe?transcribe(audio):env.AI.run('@cf/deepgram/nova-3',{audio:{body:new Response(audio).body,contentType:audioMime(audio)},language:'es',punctuate:true,numerals:false}),25000);
+    if(JSON.stringify(raw).length>45000)throw Error('alignment-response-large');await db.set(asrKey,{at:instant,audioHash,raw});
+   }
+   const timing=alignNarrative(narration,raw);
+   await db.run("UPDATE news_narration SET state='ready',timing=?,error=NULL WHERE story_id=?",JSON.stringify(timing),id);await db.run('DELETE FROM runtime WHERE key IN (?,?)','narration_retry:'+id,asrKey);
    // The original narration is already saved. Cache failure must not turn a
    // completed voice into an uncertain request or trigger another synthesis.
    await cache.put(narration,speaker,row.speaker,audio,timing).catch(()=>null);return{state:'alignment-ready'};
@@ -89,10 +104,10 @@ export function createNarration(env,{now=Date.now,script=generateNarrative,speak
    if(repair&&error.draft&&JSON.stringify(error.draft).length<8500)await db.set('narration_script_feedback:'+id,{reason,draft:error.draft});
    await db.run("UPDATE news_narration SET state=?,error=?,day=?,updated_at=? WHERE story_id=?",repair?'script':stage+'-wait',reason,day,instant,id);return repair?{state:'script-retry',reason}:{state:'wait',reason,until};}
  }
- async function material(id){await ensureNarrationSchema(env.DB);const row=await db.first('SELECT state,script,timing,speaker,error,mp3 FROM news_narration WHERE story_id=?',id);return row?{...row,script:row.script?JSON.parse(row.script):null,timing:row.timing?JSON.parse(row.timing):null}:null;}
+ async function material(id){await ensureNarrationSchema(env.DB);const row=await db.first("SELECT state,script,timing,speaker,error,mp3,(SELECT value FROM runtime WHERE key='narration_script_feedback:'||news_narration.story_id) AS validation_feedback,(SELECT value FROM runtime WHERE key='narration_asr:'||news_narration.story_id) AS alignment_feedback FROM news_narration WHERE story_id=?",id);if(!row)return null;const{validation_feedback,alignment_feedback,...value}=row;return{...value,script:row.script?JSON.parse(row.script):null,timing:row.timing?JSON.parse(row.timing):null,...(validation_feedback?{validationFeedback:JSON.parse(validation_feedback)}:{}),...(alignment_feedback?{alignmentFeedback:JSON.parse(alignment_feedback)}:{})};}
  async function editScript(id,value){
   await ensureNarrationSchema(env.DB);const job=await db.first("SELECT j.plan,s.title,s.snippet,m.parent_id AS source_id FROM video_jobs j JOIN motion_sources m ON m.story_id=j.story_id JOIN stories s ON s.id=m.parent_id WHERE j.story_id=? AND s.state='approved' AND (?=1 OR (j.state IN ('motion-importing','motion-narration','motion-encoding') AND j.message_id IS NULL AND j.file_id IS NULL AND j.approved_at IS NULL))",id,value?.action==='draft'?1:0);if(!job)return{state:'not-editable'};
-  if(value?.action==='align'){const audio=await db.first("SELECT 1 FROM news_narration WHERE story_id=? AND mp3 IS NOT NULL AND state IN ('align','ready')",id);return audio?next(id,job,JSON.parse(job.plan)):{state:'voice-required'};}
+  if(value?.action==='align'){const audio=await db.first("SELECT state,error FROM news_narration WHERE story_id=? AND mp3 IS NOT NULL AND (state IN ('align','ready') OR (state='align-wait' AND error IN ('alignment-time','alignment-empty','alignment-transcript-mismatch')))",id);if(!audio)return{state:'voice-required'};if(audio.state==='align-wait')await env.DB.batch([env.DB.prepare("UPDATE news_narration SET state='align',error=NULL WHERE story_id=?").bind(id),env.DB.prepare('DELETE FROM runtime WHERE key=?').bind('narration_retry:'+id)]);const result=await next(id,job,JSON.parse(job.plan));if(['alignment-ready','ready'].includes(result.state))await db.run("UPDATE video_jobs SET lease_until=0,error=NULL WHERE story_id=? AND state='motion-narration' AND file_id IS NULL AND message_id IS NULL AND approved_at IS NULL",id);return result;}
   if(value?.action==='draft'){
    if(!value.feedback){const cached=await cachedScript(job,JSON.parse(job.plan));if(cached)return{state:'candidate',script:cached,reused:true};}
    const day=new Date(now()).toISOString().slice(0,10);await db.run('INSERT OR IGNORE INTO narration_budget(day) VALUES(?)',day);

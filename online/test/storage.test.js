@@ -93,7 +93,7 @@ test('corrupt or future retention clocks never authorize deletion', async () => 
   assert.equal((await createStorage(s.env,{now:()=>NOW,fetcher:s.fetcher}).cleanup()).deletedPreviews,0);
 });
 
-test('capacity guard pauses before one hundred MB, suppresses repeated alerts and never calls image AI', async () => {
+test('capacity guard retains its headroom, suppresses repeated alerts and never calls image AI', async () => {
   const s=setup({MEDIA_ENABLED:'true'}); job(s,{state:'queued',count:0});
   const original=s.env.DB.prepare;
   s.env.DB.prepare=sql=>sql==='SELECT 1 AS storage_probe'?{bind(){return this;},all:async()=>({results:[{storage_probe:1}],meta:{size_after:STORAGE_LIMIT_BYTES-1_000_000}})}:original(sql);
@@ -106,6 +106,13 @@ test('capacity guard pauses before one hundred MB, suppresses repeated alerts an
   assert.equal((await media.step()).state,'storage-paused');
   assert.equal(aiCalls,0);
   assert.equal(s.db.native.prepare('SELECT COUNT(*) AS n FROM visual_budget').get().n,0);
+});
+
+test('video reservations fit the free database capacity and have a separate pause diagnostic',async()=>{
+ const s=setup(),original=s.env.DB.prepare;let bytes=76_394_496;
+ s.env.DB.prepare=sql=>sql==='SELECT 1 AS storage_probe'?{bind(){return this;},all:async()=>({results:[{storage_probe:1}],meta:{size_after:bytes}})}:original(sql);
+ const storage=createStorage(s.env,{now:()=>NOW,fetcher:s.fetcher});assert.equal(await storage.allow(30_000_000),true);assert.ok(STORAGE_LIMIT_BYTES<=450_000_000);assert.equal((await storage.status()).videoGenerationPaused,false);
+ bytes=STORAGE_LIMIT_BYTES-20_000_000;const status=await storage.status();assert.equal(status.generationPaused,false);assert.equal(status.videoGenerationPaused,true);assert.equal(await storage.allow(30_000_000),false);
 });
 
 test('unknown database size fails closed, and maintenance respects the media lock and pause switch', async () => {

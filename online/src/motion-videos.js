@@ -16,6 +16,7 @@ import{videoProgress,videoPhase}from'./video-progress.js';
 import{validateNarrative}from'./news-narrative.js';
 import{creatorPlan}from'./creator-script.js';
 import{nextModelScope,modelscopeEnabled}from'./modelscope.js';
+import{creatorSourceKit}from'./video-source.js';
 const CHUNK=1400000,DAY=86400000;
 const imageQueryFailure=error=>/^motion-preparation:D1_ERROR: LIKE or GLOB pattern too complex/.test(error||'');
 const schemas=[
@@ -62,8 +63,8 @@ export function createMotionVideos(env,{fetcher=fetch,now=Date.now,images,submit
   const id=(await digest(parentId+(creator()?'|news-motion-v4':narrated()?'|news-motion-v3':'|news-motion-v1'))).slice(0,32),existing=await db.first("SELECT state,delivery,error,lease_until,json_array_length(plan,'$.scenes') AS clips_total,(SELECT COUNT(*) FROM motion_clips c WHERE c.story_id=video_jobs.story_id AND c.state='ready') AS clips_ready FROM video_jobs WHERE story_id=?",id);
   if(existing){if(existing.state==='blocked'&&imageQueryFailure(existing.error)){const recovered=await retry(id);if(recovered.state!=='not-recoverable')return{id,...existing,...recovered,error:null,resumed:true};}return{id,...existing};}
   const saved=await db.first('SELECT value FROM runtime WHERE key IN (?,?) ORDER BY CASE WHEN key=? THEN 0 ELSE 1 END LIMIT 1','channel_social_kit:'+parentId+':tiktok','channel_social_kit:'+parentId,'channel_social_kit:'+parentId+':tiktok');
-  const kit=saved?JSON.parse(saved.value):socialKitV2(parent,{platform:'tiktok'});let plan;try{plan=motionPlan(kit);}catch{return{state:'source-detail-required'};}
-  if(creator())plan=creatorPlan(parent,kit);else if(narrated())Object.assign(plan,{version:'news-motion-v3',voice:'aquila'});
+  let kit=saved?JSON.parse(saved.value):socialKitV2(parent,{platform:'tiktok'}),plan;
+  try{if(creator()){kit=creatorSourceKit(parent,kit);plan={...creatorPlan(parent,kit),title:kit.title};}else{plan=motionPlan(kit);if(narrated())Object.assign(plan,{version:'news-motion-v3',voice:'aquila'});}}catch(error){return{state:'source-detail-required',reason:error.message};}
   if(!await storage.allow(30000000))return{state:'storage-paused'};
   const instant=now();
   const results=await env.DB.batch([
@@ -167,7 +168,7 @@ export function createMotionVideos(env,{fetcher=fetch,now=Date.now,images,submit
    if(plan.voice){
     spoken=await narrator.next(job.story_id,parent,plan);
     if(spoken.state!=='ready'){
-     await db.run("UPDATE video_jobs SET state='motion-narration',lease_until=?,error=? WHERE story_id=?",spoken.state==='wait'?spoken.until:0,spoken.state==='wait'?spoken.reason:null,job.story_id);
+     await db.run("UPDATE video_jobs SET state='motion-narration',lease_until=?,error=? WHERE story_id=?",spoken.state==='wait'?spoken.until:spoken.state==='script-retry'?instant+60000:0,spoken.reason||null,job.story_id);
      const phase=spoken.state==='wait'?videoPhase(spoken.reason):spoken.state==='script-ready'?'voice':spoken.state==='voice-ready'?'alignment':spoken.state==='alignment-ready'?'narration-ready':'script';
      await progress.report(job,{phase,reason:spoken.state==='wait'?spoken.reason:undefined,until:spoken.until});
      return{state:'motion-narration',stage:spoken.state,reason:spoken.reason};
@@ -271,7 +272,9 @@ export function createMotionVideos(env,{fetcher=fetch,now=Date.now,images,submit
  async function status(){
   await ensureMotionSchema(env.DB);await ensureNarrationSchema(env.DB);
   const jobs=await db.all("SELECT j.story_id,m.parent_id,j.state,j.delivery,j.error,j.lease_until,n.state AS narration_state,n.speaker,(SELECT COUNT(*) FROM motion_clips c WHERE c.story_id=j.story_id AND c.state='ready') AS clips_ready,json_array_length(j.plan,'$.scenes') AS clips_total FROM video_jobs j JOIN motion_sources m ON m.story_id=j.story_id LEFT JOIN news_narration n ON n.story_id=j.story_id ORDER BY j.created_at DESC LIMIT 10");
-  return{at:new Date(now()).toISOString(),jobs:jobs.map(j=>({...j,phase:j.state==='ready'?'ready-for-delivery':videoPhase(j.error,j.state==='motion-narration'?(j.narration_state||j.state):j.state)}))};
+  const recent=await db.all("SELECT i.update_id,i.created_at,s.id,s.state,s.title,s.snippet,s.editorial,s.source,s.source_url,s.published_at,(SELECT value FROM runtime WHERE key='channel_social_kit:'||s.id||':tiktok') AS saved_kit,(SELECT value FROM runtime WHERE key='video_request:'||s.id) AS outcome FROM (SELECT * FROM inbox ORDER BY update_id DESC LIMIT 50) i JOIN stories s ON s.id=substr(json_extract(i.payload,'$.callback_query.data'),5) WHERE json_extract(i.payload,'$.callback_query.data') LIKE 'vid:%' ORDER BY i.update_id DESC LIMIT 8");
+  const requests=recent.map(row=>{const kit=row.saved_kit?JSON.parse(row.saved_kit):socialKitV2(row,{platform:'tiktok'});let reason=null,videoBasis='carousel';try{if(creator()){const source=creatorSourceKit(row,kit);creatorPlan(row,source);videoBasis=source.videoEvidence?.basis||videoBasis;}else motionPlan(kit);}catch(e){reason=e.message;}return{updateId:row.update_id,at:row.created_at,parentId:row.id,parentState:row.state,sourceTitle:row.title,sourceExtract:row.snippet,carouselQuality:kit.quality||null,carouselTitles:kit.slides?.map(s=>s.title),videoBasis,reason,outcome:row.outcome?JSON.parse(row.outcome):null};});
+  return{at:new Date(now()).toISOString(),jobs:jobs.map(j=>({...j,phase:j.state==='ready'?'ready-for-delivery':videoPhase(j.error,j.state==='motion-narration'?(j.narration_state||j.state):j.state)})),requests};
  }
  return{enqueue,step,retry,compact,clip,narratedEdition,importClip,status};
 }

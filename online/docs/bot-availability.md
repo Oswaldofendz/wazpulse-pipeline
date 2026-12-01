@@ -1,5 +1,29 @@
 # Botón de vídeo y llegada de noticias
 
+## Corrección de solicitudes nuevas: 1 de diciembre de 2026
+
+La investigación en producción confirmó que las pulsaciones llegaban y terminaban de procesarse, pero dos validaciones impedían guardar trabajos nuevos. Una noticia de Bitcoin disponía de titular y extracto originales con varios datos, mientras el carrusel solo contenía una lámina y había marcado su titular como demasiado largo. El vídeo exigía aprobar esa maquetación antes de usar la fuente. Después de separar esos requisitos apareció un segundo bloqueo: la base ocupaba unos 76 MB y la reserva de vídeo de 30 MB no cabía bajo el tope interno de 100 MB.
+
+En la versión 0.24.0, el formato narrado puede preparar sus referencias desde el titular y extracto originales cuando el carrusel no cumple su formato. Las referencias son entradas para el guion y las imágenes, no láminas de relleno. Se rechazan extractos ausentes, repetidos, promocionales o genéricos y se conservan las comprobaciones de cifras, atribución, negación y fecha. Los rótulos breves en español proceden del guion validado; no se exige que el titular original cumpla el ancho de un carrusel.
+
+El tope interno de almacenamiento es ahora 450 MB, con 50 MB de margen respecto al [máximo gratuito oficial de 500 MB por base de D1](https://developers.cloudflare.com/d1/platform/limits/). Se mantiene la reserva de 30 MB por trabajo de vídeo, la pausa ante medidas desconocidas y la limpieza existente. `/admin/storage-status` distingue la pausa de imágenes de la de vídeos. No se contrató otro plan ni se cambió el límite diario de producción.
+
+También se detectó una respuesta factual rechazada por tener una apertura de cuatro palabras. Las aperturas concretas pueden tener desde cuatro palabras; el desarrollo conserva su mínimo de siete y el resto de límites. Una respuesta guardada que pasa la validación completa tras una actualización se recupera localmente, incluso si espera por un presupuesto de texto agotado, sin reiniciarlo ni pedir otra generación. Los guiones que aún incumplen los controles siguen rechazados.
+
+Toda pulsación deja un resultado privado en `video_request:ID`. Los rechazos anteriores a crear el trabajo dejan ahora una explicación persistente en Telegram, con separación de avisos repetidos. `/admin/video-status` incluye las últimas pulsaciones, la fuente disponible, el control del carrusel, la base de las referencias de vídeo y el resultado guardado. Son diagnósticos protegidos del propietario. El material privado del guion también conserva el motivo y la respuesta rechazada para investigar una validación. Un aviso inicial incierto se diferencia de un vídeo terminado cuya entrega no se confirmó.
+
+Un guion rechazado cede su turno durante un minuto antes de otro intento. Así, las demás noticias pueden avanzar antes de que un trabajo defectuoso consuma todo el presupuesto compartido. Los límites diarios y sus contadores se conservan.
+
+La investigación recuperó las dos solicitudes que estaban sin trabajo. La situación de generación y entrega se registra por separado: añadir un vídeo a la cola no significa que el MP4 esté terminado ni confirma su entrega en Telegram.
+
+La comprobación real también encontró una respuesta de subtítulos con una frase corta duplicada y tiempos superpuestos. La sincronización elimina únicamente duplicados de hasta cuatro palabras con las mismas palabras y marcas de tiempo próximas; otros retrocesos, tiempos inválidos y transcripciones incompatibles siguen rechazados. Las cifras de los subtítulos se comparan con su forma pronunciada en español y se agrupan de nuevo bajo el texto numérico original. No se sustituye el audio ni se cambia el motor de voz para esta reparación.
+
+Una respuesta de transcripción se conserva temporalmente, limitada a 45 KB y vinculada al hash del audio, para ajustar su interpretación sin otra solicitud al proveedor. Se reutiliza como máximo durante 24 horas y se libera al completar la sincronización. Una recuperación manual de una validación confirmada puede reanudar el trabajo conservando la voz; no libera esperas por solicitudes inciertas ni reinicia contadores. El presupuesto de sincronizaciones cuenta solicitudes reales, no correcciones locales.
+
+Validación de esta revisión: 358 pruebas automatizadas aprobadas, incluidas las noticias que dispararon el problema, respuesta persistente al rechazo, reserva de vídeo, apertura breve, recuperación sin otra llamada de texto, sincronización de cifras, duplicados con tiempos superpuestos, conservación de audio y reparto de turnos entre noticias. La respuesta real de subtítulos se reparó con el audio original, y el vídeo recuperado avanzó a la generación de escenas con movimiento. La segunda solicitud conservó su espera por el presupuesto diario agotado; no se presentó como un MP4 terminado.
+
+## Historial del 30 de noviembre
+
 Revisión: 30/11/2026, versión 0.21.3. Mantiene los servicios gratuitos y la publicación manual.
 
 ## Respuesta al crear un vídeo

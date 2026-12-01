@@ -1,6 +1,7 @@
 import{SCRIPT_MODEL}from'./editorial-models.js';
 import{newsSubjects}from'./news-subject.js';
 import{validateCreatorScript,generateCreatorScript}from'./creator-script.js';
+import{spokenTokens}from'./spoken-numbers.js';
 const clean=s=>String(s||'').replace(/<[^>]*>/g,' ').replace(/[\u0000-\u001f]/g,' ').replace(/\s+/g,' ').trim();
 const norm=s=>clean(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 const words=s=>clean(s).split(/\s+/).filter(Boolean);
@@ -45,17 +46,24 @@ export async function generateNarrative(env,story,plan,options){
 }
 
 const token=s=>norm(s).replace(/[^\p{L}\p{N}]/gu,'');
+const speechToken=s=>token(s).replace(/^un$/,'uno').replace(/^(?:punto|coma)$/,'decimal');
 export function alignNarrative(script,result){
  const raw=result?.results?.channels?.[0]?.alternatives?.[0]?.words;
  if(!Array.isArray(raw)||raw.length<3||raw.length>150)throw Error('alignment-empty');
- let prior=0;const actual=raw.map(w=>{if(!Number.isFinite(w.start)||!Number.isFinite(w.end)||w.start<prior-.03||w.end<=w.start||w.end>45)throw Error('alignment-time');prior=w.start;return{text:String(w.word),start:w.start,end:w.end};});
- const expected=script.beats.flatMap((b,beat)=>words(b.voice.replace(/([\p{L}\p{N}])$/u,'$1.')).map(text=>({text,beat}))),n=expected.length,m=actual.length;
+ let prior=0;const measured=[];for(let r=0;r<raw.length;r++){const w=raw[r];if(!Number.isFinite(w.start)||!Number.isFinite(w.end)||w.start<0||w.end<=w.start||w.end>45)throw Error('alignment-time');
+  if(w.start<prior-.03){let duplicate=0;for(let k=1;k<=Math.min(4,measured.length,raw.length-r);k++)if(raw.slice(r,r+k).every((v,j)=>speechToken(v.word)===speechToken(measured[measured.length-k+j].text)&&Math.abs(v.start-measured[measured.length-k+j].start)<=.25&&Math.abs(v.end-measured[measured.length-k+j].end)<=.25))duplicate=k;
+   if(duplicate){r+=duplicate-1;continue;}throw Error('alignment-time');}
+  prior=w.start;measured.push({text:String(w.word),start:w.start,end:w.end});
+ }
+ const actual=measured.flatMap(w=>{const parts=spokenTokens(w.text);return parts.map((text,i)=>({text,start:w.start+(w.end-w.start)*i/parts.length,end:w.start+(w.end-w.start)*(i+1)/parts.length}));});
+ const captions=script.beats.flatMap((b,beat)=>words(b.voice.replace(/([\p{L}\p{N}])$/u,'$1.')).map(text=>({text,beat}))),expected=captions.flatMap((w,caption)=>spokenTokens(w.text).map(text=>({...w,text,caption}))),n=expected.length,m=actual.length;if(n>400||m>500)throw Error('alignment-size');
  const dp=Array.from({length:n+1},()=>new Uint16Array(m+1));for(let i=0;i<=n;i++)dp[i][0]=i;for(let j=0;j<=m;j++)dp[0][j]=j;
- for(let i=1;i<=n;i++)for(let j=1;j<=m;j++)dp[i][j]=Math.min(dp[i-1][j]+1,dp[i][j-1]+1,dp[i-1][j-1]+(token(expected[i-1].text)===token(actual[j-1].text)?0:1));
+ for(let i=1;i<=n;i++)for(let j=1;j<=m;j++)dp[i][j]=Math.min(dp[i-1][j]+1,dp[i][j-1]+1,dp[i-1][j-1]+(speechToken(expected[i-1].text)===speechToken(actual[j-1].text)?0:1));
  if(dp[n][m]/Math.max(n,m)>.30)throw Error('alignment-transcript-mismatch');
- const aligned=expected.map(x=>({...x}));let i=n,j=m;
- while(i||j){if(i&&j&&dp[i][j]===dp[i-1][j-1]+(token(expected[i-1].text)===token(actual[j-1].text)?0:1)){aligned[i-1]={...aligned[i-1],start:actual[j-1].start,end:actual[j-1].end};i--;j--;}else if(i&&dp[i][j]===dp[i-1][j]+1)i--;else j--;}
- for(let k=0;k<n;){if(aligned[k].start!==undefined){k++;continue;}let end=k;while(end<n&&aligned[end].start===undefined)end++;const a=k?aligned[k-1].end:0,b=end<n?aligned[end].start:actual.at(-1).end,step=Math.max(.02,(b-a)/(end-k));for(let p=k;p<end;p++)Object.assign(aligned[p],{start:a+(p-k)*step,end:a+(p-k+1)*step});k=end;}
+ const matched=expected.map(x=>({...x}));let i=n,j=m;
+ while(i||j){if(i&&j&&dp[i][j]===dp[i-1][j-1]+(speechToken(expected[i-1].text)===speechToken(actual[j-1].text)?0:1)){matched[i-1]={...matched[i-1],start:actual[j-1].start,end:actual[j-1].end};i--;j--;}else if(i&&dp[i][j]===dp[i-1][j]+1)i--;else j--;}
+ for(let k=0;k<n;){if(matched[k].start!==undefined){k++;continue;}let end=k;while(end<n&&matched[end].start===undefined)end++;const a=k?matched[k-1].end:0,b=end<n?matched[end].start:actual.at(-1).end,step=Math.max(.02,(b-a)/(end-k));for(let p=k;p<end;p++)Object.assign(matched[p],{start:a+(p-k)*step,end:a+(p-k+1)*step});k=end;}
+ const aligned=captions.map((w,caption)=>{const parts=matched.filter(p=>p.caption===caption);return{...w,start:parts[0].start,end:parts.at(-1).end};});
  const cues=[];let group=[];
  const flush=()=>{if(group.length)cues.push({start:group[0].start,end:group.at(-1).end,beat:group[0].beat,words:group});group=[];};
  const dependent=/^(?:el|la|los|las|un|una|de|del|a|al|con|sobre|para|por|que|su|sus|y|o|podr[ií]an?|pueden?)$/i;

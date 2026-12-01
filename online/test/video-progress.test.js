@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import{videoRequestText}from'../src/video-progress.js';
 import {setup,NOW} from './helpers.js';
+
+test('an uncertain initial notice is distinguished from a finished video whose delivery was not confirmed',()=>{assert.match(videoRequestText({delivery:'uncertain',error:'motion-draft-unconfirmed'}),/todavía no hay un vídeo terminado confirmado/);assert.match(videoRequestText({delivery:'uncertain',error:'video-delivery-unconfirmed'}),/El vídeo está terminado/);});
 import {videoProgress,videoProgressText,videoPhase} from '../src/video-progress.js';
 import worker from '../src/worker.js';
 

@@ -2,7 +2,9 @@ import {store} from './store.js';
 import {network, telegram} from './io.js';
 
 const DAY = 86_400_000;
-export const STORAGE_LIMIT_BYTES = 100_000_000;
+// D1 Free permits 500 MB/database (official limits checked 2026-12-01).
+// Keep 50 MB outside the application guard in addition to each job's reserve.
+export const STORAGE_LIMIT_BYTES = 450_000_000;
 const PREVIEW_AGE = 7 * DAY, IMAGE_AGE = 30 * DAY;
 // Clocks are separate from cached images, so legacy caches can receive a
 // conservative first-observed timestamp without rewriting megabytes of JSON.
@@ -29,6 +31,7 @@ export function createStorage(env, {fetcher = fetch, now = Date.now} = {}) {
     const bytes = await size();
     const last = await db.first("SELECT value FROM runtime WHERE key='storage_last_cleanup'");
     return {bytes, limitBytes: STORAGE_LIMIT_BYTES, guardReserveBytes: 2_400_000, generationPaused: bytes === null || bytes + 2_400_000 >= STORAGE_LIMIT_BYTES,
+      videoReserveBytes:30_000_000,videoGenerationPaused:bytes===null||bytes+30_000_000>=STORAGE_LIMIT_BYTES,
       previewRetentionDays: 7, deliveredBackgroundRetentionDays: 30,
       lastCleanup: last ? JSON.parse(last.value) : null, ...await plan()};
   }
@@ -42,7 +45,7 @@ export function createStorage(env, {fetcher = fetch, now = Date.now} = {}) {
       // Mark before notification to avoid repeated messages on lost responses.
       await db.set('storage_last_alert', now());
       if (env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID) await telegram(env, network(fetcher)).send(
-        '🧹 Protección de almacenamiento\nLa creación de nuevas imágenes está pausada ' +
+        '🧹 Protección de almacenamiento\nLa creación de nuevos materiales está pausada ' +
         (bytes === null ? 'porque no se pudo medir el espacio disponible.' : 'para mantener margen dentro del plan gratuito.') +
         '\nLos textos, las aprobaciones y los archivos entregados se conservan. La limpieza programada seguirá comprobando el espacio. No se ha activado un plan de pago.'
       ).catch(() => {});

@@ -6,9 +6,24 @@ import{narrationCache}from'../src/narration-cache.js';
 const id='d'.repeat(32),story={title:'Bybit’s completed report will not be public',snippet:'The CTO believes details could help attackers. Preliminary reports date from 2025.'};
 const plan={voice:'aquila',source:{name:'Fixture'},scenes:[{title:'Bybit no publicará su informe',detail:'Bybit tiene listo el informe del ataque, pero no lo publicará.'},{title:'Riesgo de revelar detalles',detail:'Su director técnico cree que revelar más detalles podría ayudar a atacantes.'}]};
 const value=()=>({beats:[{voice:'Bybit tiene listo el informe. No lo publicará.',headline:'El informe seguirá reservado',evidence:plan.scenes[0].detail},{voice:'Su director técnico cree que los detalles podrían ayudar a atacantes.',headline:'El riesgo de revelar detalles',evidence:plan.scenes[1].detail}]});
+
+test('spoken financial figures align to measured spans while captions retain the original numbers',()=>{
+ const script={beats:[{voice:'Bitcoin llegó a $61,000.'},{voice:'El avance fue del 2.6% durante 2022.'}]},tokens='Bitcoin llegó a sesenta y un mil dólares el avance fue del dos punto seis por ciento durante dos mil veintidós'.split(' '),raw={results:{channels:[{alternatives:[{words:tokens.map((word,i)=>({word,start:i*.3,end:i*.3+.25}))}]}]}};
+ const timing=alignNarrative(script,raw);assert.deepEqual(timing.words.map(w=>w.text),script.beats.flatMap(b=>b.voice.split(' ')));assert.ok(timing.words.find(w=>w.text==='$61,000.').end-timing.words.find(w=>w.text==='$61,000.').start>1);assert.ok(timing.words.find(w=>w.text==='2.6%').end-timing.words.find(w=>w.text==='2.6%').start>1);assert.equal(timing.beatStarts.length,2);
+});
+test('overlapping duplicate ASR phrases are removed, while unrelated backwards timestamps remain invalid',()=>{
+ const script={beats:[{voice:'Hay salidas de ETF por noveno día.'}]},raw={results:{channels:[{alternatives:[{words:[{word:'Hay',start:0,end:.3},{word:'salidas',start:.3,end:.6},{word:'de',start:.6,end:.9},{word:'ETF',start:.9,end:1.2},{word:'de',start:.64,end:.94},{word:'ETF',start:.94,end:1.24},{word:'por',start:1.24,end:1.5},{word:'noveno',start:1.5,end:1.8},{word:'día',start:1.8,end:2.1}]}]}]}};
+ assert.equal(alignNarrative(script,raw).words.length,7);raw.results.channels[0].alternatives[0].words[4].word='distinto';assert.throws(()=>alignNarrative(script,raw),/alignment-time/);
+});
 const recognized=script=>({results:{channels:[{alternatives:[{words:script.beats.flatMap(b=>b.voice.split(/\s+/)).map((w,i)=>({word:w.replace(/[.!]/g,''),start:.2+i*.35,end:.5+i*.35}))}]}]}});
 function fixture(overrides={}){const s=setup(),count={script:0,speak:0,align:0};s.db.native.prepare("INSERT INTO stories(id,event_key,title,source,source_url,published_at,priority,snippet,state,created_at) VALUES(?,?,?,'Fixture','https://example.test',?,100,?,'approved',?)").run(id,id,story.title,NOW,story.snippet,NOW);const script=validateNarrative(story,plan,value());
  const voice=createNarration(s.env,{now:()=>NOW,script:async()=>{count.script++;return script;},speak:async()=>{count.speak++;return new Uint8Array([73,68,51,...Array(120).fill(0)]);},transcribe:async()=>{count.align++;return recognized(script);},...overrides});return{...s,voice,count};}
+
+test('a confirmed alignment failure retains its response for local repair without another transcription or voice call',async()=>{
+ let calls=0;const bad=recognized(validateNarrative(story,plan,value()));bad.results.channels[0].alternatives[0].words[2].start=-1;
+ const s=fixture({transcribe:async()=>{calls++;return bad;}});await s.voice.next(id,story,plan);await s.voice.next(id,story,plan);assert.equal((await s.voice.next(id,story,plan)).reason,'alignment-time');assert.equal((await s.voice.material(id)).alignmentFeedback.raw.results.channels[0].alternatives[0].words[2].start,-1);
+ s.db.native.prepare("UPDATE news_narration SET state='align',error=NULL WHERE story_id=?").run(id);s.db.native.prepare('DELETE FROM runtime WHERE key=?').run('narration_retry:'+id);assert.equal((await s.voice.next(id,story,plan)).reason,'alignment-time');assert.equal(calls,1);assert.equal(s.count.speak,1);assert.equal(s.db.native.prepare('SELECT alignments FROM narration_budget').get().alignments,1);
+});
 
 test('an identical revision reuses complete narration and subtitles without voice or alignment requests',async()=>{
  const s=fixture(),second='f'.repeat(32);for(let i=0;i<3;i++)await s.voice.next(id,story,plan);
