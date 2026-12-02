@@ -2,6 +2,7 @@ import{Buffer}from'node:buffer';
 import{waCapitalLogo}from'../assets/brand-logo-transparent.js';
 import{VIDEO_LIBRARIES}from'./video-render.js';
 import{calibrateSpeech}from'./motion-render.js';
+import{drawLayeredNewsFrame}from'./layered-video.js';
 
 export function creatorTimeline(native,total,beats){
  if(!Array.isArray(native)||native.length<3||native.some(n=>!Number.isFinite(n)||n<2||n>6))throw Error('creator-native-duration');
@@ -21,7 +22,7 @@ export function creatorTimeline(native,total,beats){
 export async function encodeCreatorVideo(payload){
  const M=globalThis.Mediabunny,decode=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
  if(!await M.canEncodeAudio('aac'))globalThis.MediabunnyAacEncoder.registerAacEncoder();
- const ac=new AudioContext({sampleRate:48000}),raw=await ac.decodeAudioData(decode(payload.spoken.audio).buffer),plan=payload.plan;
+ const ac=new AudioContext({sampleRate:48000}),raw=await ac.decodeAudioData(decode(payload.spoken.audio).buffer),plan=payload.plan,layered=plan.presentation==='layered-news-v1';
  if(raw.duration<plan.minSeconds-1||raw.duration>plan.maxSeconds)throw Error('creator-voice-duration');
  const calibrated=globalThis.calibrateSpeech(raw.getChannelData(0),48000,payload.spoken.timing),timing=calibrated.timing,lead=.08;
  const duration=Math.ceil((raw.duration-calibrated.trim+lead+.22)*30)/30;
@@ -43,8 +44,8 @@ export async function encodeCreatorVideo(payload){
   for(const w of c.words){const width=ctx.measureText(w.text).width;if(length+width>790&&lines.at(-1).length){lines.push([]);length=0;}lines.at(-1).push(w);length+=width+16;}
   if(lines.length>2)throw Error('creator-caption-overflow');
   const dependent=/^(?:el|la|los|las|de|del|a|al|que|su|sus|por|para|con|y|o)$/i;if(lines.length===2&&lines[0].length>1&&dependent.test(lines[0].at(-1).text))lines[1].unshift(lines[0].pop());
-  lines.forEach((line,l)=>{const widths=line.map(w=>ctx.measureText(w.text).width),width=widths.reduce((a,b)=>a+b,0)+16*(line.length-1);if(width>830)throw Error('creator-caption-width');let x=62+(816-width)/2;const y=1350+l*82+5*(1-Math.min(1,(t-c.start+.035)/.09));
-   ctx.fillStyle='#07101d99';ctx.fillRect(x-14,y-66,width+28,86);ctx.lineWidth=4;ctx.strokeStyle='#00000090';ctx.lineJoin='round';line.forEach((w,k)=>{ctx.fillStyle=t>=w.start-.035&&t<w.end+.045?'#ffe270':'#ffffff';ctx.strokeText(w.text,x,y);ctx.fillText(w.text,x,y);x+=widths[k]+16;});});};
+  lines.forEach((line,l)=>{const widths=line.map(w=>ctx.measureText(w.text).width),width=widths.reduce((a,b)=>a+b,0)+16*(line.length-1);if(width>830)throw Error('creator-caption-width');let x=62+(816-width)/2;const y=(layered?300:1350)+l*82+5*(1-Math.min(1,(t-c.start+.035)/.09));
+   if(!layered){ctx.fillStyle='#07101d99';ctx.fillRect(x-14,y-66,width+28,86);}ctx.lineWidth=layered?7:4;ctx.strokeStyle='#00000090';ctx.lineJoin='round';line.forEach((w,k)=>{ctx.fillStyle=layered?(/ca[eé]|ca[ií]da|baja|desplom|m[ií]nimos|p[eé]rdid/i.test(w.text)?'#ff6568':/\d|%/.test(w.text)?'#ffe1a0':'#ffffff'):(t>=w.start-.035&&t<w.end+.045?'#ffe270':'#ffffff');ctx.strokeText(w.text,x,y);ctx.fillText(w.text,x,y);x+=widths[k]+16;});});};
  const lengths=[];for(const bytes of payload.clips){const media=new M.Input({source:new M.BlobSource(new Blob([decode(bytes)],{type:'video/mp4'})),formats:M.ALL_FORMATS});try{lengths.push(await media.computeDuration());}finally{media.dispose();}}
  const schedule=globalThis.creatorTimeline(lengths,duration,timing.beatStarts);
  let offset=0,originalFrames=0,shots=0;
@@ -60,13 +61,13 @@ export async function encodeCreatorVideo(payload){
      const insert=seconds>4.2&&p>.51,zoom=insert?1.09:1,crop=plan.scenes[i].sourceCrop||{x:0,y:0,width:1,height:1};
      if([crop.x,crop.y,crop.width,crop.height].some(n=>!Number.isFinite(n)||n<0||n>1)||crop.width<.3||crop.height<.3||crop.x+crop.width>1.001||crop.y+crop.height>1.001)throw Error('creator-source-crop');
      const sw=w*crop.width,sh=h*crop.height,scale=Math.max(1080/sw,1920/sh)*zoom,vw=sw*scale,vh=sh*scale,focal=plan.scenes[i].focalX??.55;
-     ctx.drawImage(shot,w*crop.x,h*crop.y,sw,sh,(1080-vw)*focal,(1920-vh)*.5,vw,vh);
+     if(layered)globalThis.drawLayeredNewsFrame(ctx,shot,{crop,focalX:focal,time:n/30,index:i,zoom});else ctx.drawImage(shot,w*crop.x,h*crop.y,sw,sh,(1080-vw)*focal,(1920-vh)*.5,vw,vh);
      const top=ctx.createLinearGradient(0,0,0,470);top.addColorStop(0,'#06101cd4');top.addColorStop(1,'#06101c00');ctx.fillStyle=top;ctx.fillRect(0,0,1080,470);
      const bottom=ctx.createLinearGradient(0,1190,0,1840);bottom.addColorStop(0,'#06101c00');bottom.addColorStop(1,'#06101c95');ctx.fillStyle=bottom;ctx.fillRect(0,1190,1080,730);
      ctx.drawImage(logo,48,78,64,64);ctx.fillStyle='#ffffff';ctx.font='bold 22px Arial';ctx.fillText('WA CAPITAL',128,119);ctx.font='18px Arial';ctx.fillStyle='#f1f4fa';ctx.fillText('ESCENAS Y VOZ CON IA',655,116);
-     const beat=Math.max(0,timing.beatStarts.findLastIndex(t=>time>=t+lead)),local=time-(timing.beatStarts[beat]+lead);if(time<2.2)title(payload.spoken.script.beats[0].headline||plan.title,280,76);else if(beat>0&&local<1.25)title(payload.spoken.script.beats[beat].headline,285,54);
+     const beat=Math.max(0,timing.beatStarts.findLastIndex(t=>time>=t+lead)),local=time-(timing.beatStarts[beat]+lead);if(layered)title(payload.spoken.script.beats[beat].headline,1530,48);else if(time<2.2)title(payload.spoken.script.beats[0].headline||plan.title,280,76);else if(beat>0&&local<1.25)title(payload.spoken.script.beats[beat].headline,285,54);
      captions(time);
-     if(i===payload.clips.length-1){ctx.font='21px Arial';ctx.fillStyle='#eef5ff';ctx.fillText('Fuente: '+plan.source.name+' · '+plan.source.publishedAt.slice(0,10),58,1550);}
+     if(layered||i===payload.clips.length-1){ctx.font='21px Arial';ctx.fillStyle='#eef5ff';ctx.fillText('Fuente: '+plan.source.name+' · '+plan.source.publishedAt.slice(0,10),58,layered?1630:1550);}
      await video.add(time,1/30);n++;
     }
     if(seconds>4.2)shots++;offset=end;
@@ -80,7 +81,7 @@ export async function renderCreatorVideo(env,plan,clips,spoken){
  const{launch}=await import('@cloudflare/playwright'),browser=await launch(env.BROWSER,{keep_alive:120000});
  try{const page=await browser.newPage({viewport:{width:1080,height:1920},deviceScaleFactor:1}),origin='https://wacapital-render.invalid/';
   await page.route('**/*',route=>{const u=route.request().url();if(u===origin)return route.fulfill({contentType:'text/html',body:'<!doctype html><html><head><meta charset="utf-8"></head><body></body></html>'});return VIDEO_LIBRARIES.includes(u)||u==='about:blank'||u.startsWith('data:')||u.startsWith('blob:')?route.continue():route.abort();});
-  await page.goto(origin);await page.evaluate(async u=>{globalThis.Mediabunny=await import(u)},VIDEO_LIBRARIES[0]);await page.addScriptTag({url:VIDEO_LIBRARIES[1]});await page.addScriptTag({content:'globalThis.__name=(fn)=>fn;globalThis.calibrateSpeech='+calibrateSpeech.toString()+';globalThis.creatorTimeline='+creatorTimeline.toString()});
+  await page.goto(origin);await page.evaluate(async u=>{globalThis.Mediabunny=await import(u)},VIDEO_LIBRARIES[0]);await page.addScriptTag({url:VIDEO_LIBRARIES[1]});await page.addScriptTag({content:'globalThis.__name=(fn)=>fn;globalThis.calibrateSpeech='+calibrateSpeech.toString()+';globalThis.creatorTimeline='+creatorTimeline.toString()+';globalThis.drawLayeredNewsFrame='+drawLayeredNewsFrame.toString()});
   const result=await page.evaluate(encodeCreatorVideo,{plan,spoken,clips:clips.map(c=>Buffer.from(c).toString('base64')),logo:waCapitalLogo});return{...result,bytes:new Uint8Array(Buffer.from(result.base64,'base64')),base64:undefined};
  }finally{await browser.close().catch(()=>{});}
 }

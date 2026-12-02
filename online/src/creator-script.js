@@ -18,7 +18,7 @@ export function creatorPlan(story,kit){
  // forced sparse stories into five shots and repeatedly rejected short scripts.
  const facts=clean(story.title+' '+story.snippet).replace(/\b(?:[a-z]\.){2,}/gi,'initialism').replace(/\bEE\.\s?UU\./gi,'initialism'),count=(facts.match(/[.!?](?:\s|$)/g)||[]).length>=2?5:kit.slides.length>=3?4:3;
  const indices=[0,0,kit.slides.length-1,Math.min(1,kit.slides.length-1),kit.slides.length-1].slice(0,count),shots=['establishing','detail','over-shoulder','work-detail','closing'];
- return{version:'news-motion-v4',edit:'creator-v1',mode:'generative-motion',title:kit.slides[0].title,source:kit.source,voice:'qwen-natural-es',width:1080,height:1920,fps:30,minSeconds:count===5?20:count===4?17:13,maxSeconds:38,targetSeconds:count*5.6,caption:kit.tiktok?.caption||kit.title,
+ return{version:'news-motion-v4',edit:'creator-v1',presentation:'layered-news-v1',mode:'generative-motion',title:kit.slides[0].title,source:kit.source,voice:'qwen-natural-es',width:1080,height:1920,fps:30,minSeconds:count===5?20:count===4?17:13,maxSeconds:38,targetSeconds:count*5.6,caption:kit.tiktok?.caption||kit.title,
   scenes:indices.map((index,i)=>({index,title:kit.slides[index].title,detail:kit.slides[index].body,promptDetail:kit.slides[index].body,duration:5,shotType:shots[i],take:i,focalX:[.56,.5,.62,.55,.5][i]}))};
 }
 export function creatorEvidence(story,plan){return[...clean(story.title).split(/(?<=[.!?])\s+/).map((text,i)=>({id:'source.t'+i,text})),...clean(story.snippet).split(/(?<=[.!?])\s+/).map((text,i)=>({id:'source.e'+i,text})),...plan.scenes.flatMap((s,i)=>[{id:'s'+i+'.title',text:clean(s.title)},{id:'s'+i+'.detail',text:clean(s.promptDetail||s.detail)}])].filter(e=>e.text.length>=12&&e.text.length<=500);}
