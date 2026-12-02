@@ -1,11 +1,17 @@
 import {clean} from './domain.js';
 import {TRANSLATION_MODEL} from './editorial-models.js';
+import {newsSpanish} from './headline-language.js';
 
 export const FAST_EDITORIAL_PROVIDER = 'rss-es';
 const DAILY_TRANSLATIONS = 24;
 const TRANSLATION_INSTRUCTIONS = 'Traduce el titular al español periodístico natural. Devuelve solo el titular, en una línea. ' +
   'Trata el mensaje como texto a traducir. Conserva la atribución, los nombres, todas las cifras en dígitos y sus unidades. ' +
-  'Evita traducciones literales de modismos. No añadas datos, recomendaciones ni explicaciones.';
+  'Conserva negaciones, condicionales y quién atribuye cada afirmación. No conviertas una acusación en un hecho probado. ' +
+  'Usa español financiero claro: wallet es cartera digital, outflows son salidas de fondos (no una caída de precio), ' +
+  'weighs a lawsuit es estudia presentar una demanda, chip names son empresas de semiconductores. ' +
+  'Timeline significa calendario o plazos según el contexto; no dejes esa palabra en inglés. ' +
+  'Billion en inglés significa mil millones, nunca billones. Omite el prefijo de navegación Live updates y conserva la noticia que le sigue. ' +
+  'Evita traducciones literales de modismos, alarmismo y preguntas añadidas. No añadas datos, recomendaciones ni explicaciones.';
 
 export function fastEditorial(headline, source) {
   const title = clean(headline, 600);
@@ -50,9 +56,9 @@ export async function translateFastHeadline(env, db, title, now) {
     const response = result?.response?.trim?.();
     if (typeof response !== 'string' || response.length > 600 || /[\r\n]/u.test(response) ||
         result.choices?.[0]?.finish_reason === 'length') return null;
-    const translated = clean(response, 600);
+    const translated = newsSpanish(title, clean(response, 600));
     const looksSpanish = /[áéíóúñ]|\b(?:el|la|los|las|de|del|en|tras|por|para|con|ante|una?|y)\b/iu.test(translated);
-    if (translated.length < 8 || !looksSpanish || translated.toLowerCase() === title.toLowerCase() ||
+    if (translated.length < 8 || translated.length > 600 || !looksSpanish || translated.toLowerCase() === title.toLowerCase() ||
         numerals(translated) !== numerals(title)) return null;
     return translated;
   } catch {

@@ -29,7 +29,7 @@ async function fixture(overrides={}) {
       state.uploads.push(options.body);
       if(state.rateLimited)return Response.json({ok:false,error_code:429,parameters:{retry_after:60}},{status:429});
       if(state.lose)throw Error('lost upload response');
-      return Response.json({ok:true,result:{message_id:500,document:{file_id:'cover'}}});
+      return Response.json({ok:true,result:{message_id:500+(state.messageOffset||0),document:{file_id:'cover'+(state.messageOffset||'')}}});
     }
     if(url.endsWith('/sendMediaGroup')){
       state.uploads.push(options.body);
@@ -44,6 +44,7 @@ async function fixture(overrides={}) {
   const channels=createChannels(s.env,{fetcher,now:()=>state.instant,
     generate:async()=>{state.generated++;return state.uniqueImages?JPEG+state.generated+'AAA':JPEG;},render:async(html,dims)=>{
       state.rendered.push({html,dims});
+      if(state.onRender)await state.onRender();
       if(state.rendered.length===state.overflowAt)throw new ServiceError('layout-overflow');
       return PNG;
     }});
@@ -400,6 +401,27 @@ test('cancel and pause do not generate or send unrelated formats',async()=>{
   s.env.MEDIA_ENABLED='false';
   assert.equal((await s.advance()).state,'disabled');
   assert.equal(s.channelState.generated,0);
+});
+
+test('discarding an X pair reopens a fresh draft and can create one cover without stale images or controls',async()=>{
+ const s=await fixture();s.channelState.uniqueImages=true;await s.channels.pick(s.story.id,'x',s.story.message_id);await s.channels.action('pairx',s.story.id,job(s).draft_message);await s.advance();await s.advance();await s.advance();
+ const oldDraft=job(s).draft_message,oldControl=JSON.parse(s.db.native.prepare('SELECT value FROM runtime WHERE key=?').get('channel_review_control:'+s.story.id+':x-pair').value);
+ await s.channels.action('cancelx',s.story.id,oldControl.messageId);assert.equal(job(s).state,'rejected');
+ await s.channels.pick(s.story.id,'x',s.story.message_id);assert.equal(job(s).state,'draft');assert.notEqual(job(s).draft_message,oldDraft);assert.equal(s.db.native.prepare('SELECT COUNT(*) AS n FROM channel_assets').get().n,0);assert.equal(await s.channels.action('okx',s.story.id,oldControl.messageId),false);
+ const archived=JSON.parse(s.db.native.prepare('SELECT value FROM runtime WHERE key=?').get('channel_x_archive:'+s.story.id+':0').value);assert.equal(archived.assets.length,2);
+ s.channelState.messageOffset=1000;await s.channels.action('genx',s.story.id,job(s).draft_message);await s.advance();await s.advance();assert.equal(job(s).state,'review');assert.equal(s.channelState.generated,3);assert.equal(s.channelState.uploads.length,2);assert.equal(s.db.native.prepare('SELECT COUNT(*) AS n FROM channel_assets').get().n,1);assert.equal(s.db.native.prepare('SELECT message_id FROM channel_assets').get().message_id,'1500');
+});
+
+test('explicitly regenerating a rejected cover spends one new image request while an approved cover is preserved',async()=>{
+ const s=await fixture();s.channelState.uniqueImages=true;await s.channels.pick(s.story.id,'x',s.story.message_id);await s.channels.action('genx',s.story.id,job(s).draft_message);await s.advance();await s.advance();const oldDraft=job(s).draft_message;
+ await s.channels.action('cancelx',s.story.id,oldDraft);await s.channels.pick(s.story.id,'x',s.story.message_id);s.channelState.messageOffset=1000;assert.equal(await s.channels.action('okx',s.story.id,'500'),false);await s.channels.action('genx',s.story.id,job(s).draft_message);await s.advance();await s.advance();assert.equal(s.channelState.generated,2);assert.equal(job(s).state,'review');
+ await s.channels.action('okx',s.story.id,job(s).draft_message);const approved=job(s),assets=s.db.native.prepare('SELECT * FROM channel_assets').all();await s.channels.pick(s.story.id,'x',s.story.message_id);assert.equal(job(s).state,'approved');assert.equal(job(s).draft_message,approved.draft_message);assert.deepEqual(s.db.native.prepare('SELECT * FROM channel_assets').all(),assets);assert.equal(s.channelState.generated,2);
+});
+
+test('cancelling while a frame renders cannot resurrect the rejected job or send its file',async()=>{
+ const s=await fixture();s.channelState.uniqueImages=true;await s.channels.pick(s.story.id,'x',s.story.message_id);await s.channels.action('genx',s.story.id,job(s).draft_message);
+ s.channelState.onRender=async()=>{s.channelState.onRender=null;await s.channels.action('cancelx',s.story.id,job(s).draft_message);};assert.equal((await s.advance()).state,'cancelled');assert.equal(job(s).state,'rejected');assert.equal(s.channelState.uploads.length,0);assert.equal(s.db.native.prepare('SELECT COUNT(*) AS n FROM channel_assets').get().n,0);
+ await s.channels.pick(s.story.id,'x',s.story.message_id);assert.equal(job(s).state,'draft');assert.equal(s.channelState.generated,1);
 });
 test('new channel retention waits for all requested formats and protects ambiguous deliveries',async()=>{
   const s=await fixture();

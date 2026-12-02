@@ -10,7 +10,8 @@ import {FAST_EDITORIAL_PROVIDER} from './fast-editorial.js';
 import {SOURCE_BRIEF_PROVIDER} from './source-briefs.js';
 import {draftTikTok} from './tiktok-content.js';
 import {NEWS_CAROUSEL} from './news-layout.js';
-import {createCarouselImages} from './carousel-images.js';
+import {createCarouselImages,ensureCarouselSchema} from './carousel-images.js';
+import{digest}from'./domain.js';
 import {SCENE_VERSION} from './scene-plan.js';
 import{createXPairImages,xPairHtml,xPairFormatKey,xPairControlKey,isXPair}from'./x-pair.js';
 
@@ -19,7 +20,8 @@ const names={x:'x',i:'instagram',t:'tiktok'};
 const codes={x:'x',instagram:'i',tiktok:'t'};
 const xCopyKey = id => 'channel_x_copy:' + id;
 const tiktokControlKey = id => 'channel_review_control:'+id+':tiktok';
-const jobWithCopy = "SELECT j.*, (SELECT value FROM runtime WHERE key='channel_x_copy:'||j.story_id AND j.platform='x') AS x_copy,(SELECT value FROM runtime WHERE key='channel_x_format:'||j.story_id AND j.platform='x') AS x_format, COALESCE((SELECT value FROM runtime WHERE key='channel_social_kit:'||j.story_id||':'||j.platform),(SELECT value FROM runtime WHERE key='channel_social_kit:'||j.story_id AND j.platform!='x')) AS social_kit FROM channel_jobs j";
+const jobWithCopy = "SELECT j.*, (SELECT value FROM runtime WHERE key='channel_x_copy:'||j.story_id AND j.platform='x') AS x_copy,(SELECT value FROM runtime WHERE key='channel_x_revision:'||j.story_id AND j.platform='x') AS x_revision,(SELECT value FROM runtime WHERE key='channel_x_format:'||j.story_id AND j.platform='x') AS x_format, COALESCE((SELECT value FROM runtime WHERE key='channel_social_kit:'||j.story_id||':'||j.platform),(SELECT value FROM runtime WHERE key='channel_social_kit:'||j.story_id AND j.platform!='x')) AS social_kit FROM channel_jobs j";
+const xRevision=job=>{try{const n=JSON.parse(job?.x_revision||'0');return Number.isSafeInteger(n)&&n>0?n:0;}catch{return 0;}};
 const xPrepareButtons=(id,choices)=>choices.map(option=>[{text:choices.length===1?'Preparar portada':'Portada · '+option.label,callback_data:'gen'+option.code+':'+id},{text:choices.length===1?'Doble imagen':'Doble · '+option.label,callback_data:'pair'+option.code+':'+id}]);
 const xForJob = (story, job) => xPublication(story, selectedXText(job.x_copy));
 const kitForJob = (story,job) => socialKit({...story,social_kit:job.social_kit});
@@ -41,10 +43,9 @@ export function newsCard(story) {
   return ['📰 '+e.headline,story.source+' · '+date+(e.marketSnapshot?' · '+new Date(e.marketSnapshot.at).toISOString().slice(11,16)+' UTC':'')].join('\n\n');
 }
 export function newsButtons(id) {
-  return {inline_keyboard:[[{text:'Twitter',callback_data:'pickx:'+id}],
-    [{text:'TikTok',callback_data:'pickt:'+id},{text:'Instagram',callback_data:'picki:'+id}],
-    [{text:'Video',callback_data:'vid:'+id}],
-    [{text:'Descartar',callback_data:'reject:'+id}]]};
+  return {inline_keyboard:[[{text:'Twitter',callback_data:'pickx:'+id},
+    {text:'TikTok',callback_data:'pickt:'+id},{text:'Instagram',callback_data:'picki:'+id}],
+    [{text:'Video',callback_data:'vid:'+id},{text:'Descartar',callback_data:'reject:'+id}]]};
 }
 function draftText(story,platform,xCopy=null,savedKit=null) {
   const kit=savedKit||socialKit(story);
@@ -66,7 +67,7 @@ function draftText(story,platform,xCopy=null,savedKit=null) {
 }
 export function createChannels(env,{fetcher=fetch,now=Date.now,render,generate}={}) {
   const db=store(env.DB),bot=telegram(env,network(fetcher));
-  const images=createImages(env,{fetcher,now,generate}),storage=createStorage(env,{fetcher,now});
+  const images=createImages(env,{fetcher,now,generate}),revisedImages=createImages(env,{fetcher,now,generate,cache:'carousel'}),storage=createStorage(env,{fetcher,now});
   const carouselImages=createCarouselImages(env,{fetcher,now,generate});
   const pairImages=createXPairImages(env,{fetcher,now,generate});
   const getJob=(id,p)=>db.first(jobWithCopy+' WHERE j.story_id=? AND j.platform=?',id,p);
@@ -189,7 +190,24 @@ export function createChannels(env,{fetcher=fetch,now=Date.now,render,generate}=
     const story=await db.review(id,messageId,true,now())||await db.first("SELECT * FROM stories WHERE id=? AND state='approved' AND message_id=?",id,String(messageId));
     if(!story)return false;
     const inserted=await db.run('INSERT OR IGNORE INTO channel_jobs(story_id,platform,created_at) VALUES(?,?,?)',id,platform,now());
-    if(!inserted.meta?.changes){if(platform==='x')await refreshDraft(id,'x');return true;}
+    if(!inserted.meta?.changes){
+      const current=await getJob(id,platform);
+      if(platform==='x'&&current?.state==='rejected'&&current.delivery==='sent'&&!current.approved_at){
+        const owner=crypto.randomUUID();if(!await db.lock('visual',owner,now(),180000)){await bot.send('Twitter · La preparación anterior está terminando. Vuelve a pulsar Twitter en unos segundos.',undefined,{replyTo:Number(messageId),silent:true});return false;}
+        try{
+          const previous=await getJob(id,'x');if(previous?.state!=='rejected'||previous.delivery!=='sent'||previous.approved_at)return false;
+          const assets=await db.all('SELECT position,filename,file_id,message_id FROM channel_assets WHERE story_id=? AND platform=\'x\' ORDER BY position',id),revision=xRevision(previous);
+          const control=await db.first('SELECT value FROM runtime WHERE key=?',xPairControlKey(id));
+          await env.DB.batch([
+            env.DB.prepare('INSERT OR IGNORE INTO runtime(key,value) VALUES(?,?)').bind('channel_x_archive:'+id+':'+revision,JSON.stringify({at:now(),draftMessage:previous.draft_message,copy:previous.x_copy,format:previous.x_format,control:control?.value||null,assets})),
+            env.DB.prepare("DELETE FROM channel_assets WHERE story_id=? AND platform='x'").bind(id),
+            env.DB.prepare('DELETE FROM runtime WHERE key IN (?,?,?)').bind(xCopyKey(id),xPairFormatKey(id),xPairControlKey(id)),
+            env.DB.prepare('INSERT INTO runtime(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').bind('channel_x_revision:'+id,JSON.stringify(revision+1)),
+            env.DB.prepare("UPDATE channel_jobs SET state='draft',draft_message=NULL,delivery='new',error=NULL,lease_until=0,created_at=? WHERE story_id=? AND platform='x' AND state='rejected' AND approved_at IS NULL").bind(now(),id)
+          ]);
+        }finally{await db.unlock('visual',owner);}
+      }else{if(platform==='x'){if(current?.state==='approved')await refreshX(id);else if(current?.state==='review')await showReview(current,story);else await refreshDraft(id,'x');}return true;}
+    }
     await db.run("UPDATE channel_jobs SET delivery='sending' WHERE story_id=? AND platform=?",id,platform);
     try {
       const choices=platform==='x'?xDraftOptions(story):[];
@@ -274,7 +292,7 @@ export function createChannels(env,{fetcher=fetch,now=Date.now,render,generate}=
       else if(platform==='tiktok')await refreshTikTok(id);
       else await edit(job,'✅ '+platforms[code]+' · Material aprobado\n\n'+kitForJob(story,job)[platform].caption+'\n\nFuente: '+story.source_url+'\nNo se ha publicado en redes.');
     } else if(verb==='cancel'&&['draft','review','queued','rendering','blocked'].includes(job.state)&&job.delivery==='sent'&&!job.approved_at) {
-      await db.run("UPDATE channel_jobs SET state='rejected' WHERE story_id=? AND platform=?",id,platform);
+      const rejected=await db.run("UPDATE channel_jobs SET state='rejected' WHERE story_id=? AND platform=? AND state IN ('draft','review','queued','rendering','blocked') AND delivery='sent' AND approved_at IS NULL",id,platform);if(!rejected.meta?.changes)return false;
       await edit(job,'Formato descartado · '+platforms[code]+'.');
       if(platform==='tiktok')await tiktokControl(job,'TikTok · Carrusel descartado',{inline_keyboard:[]},{create:false});
       if(platform==='x') {
@@ -376,7 +394,7 @@ export function createChannels(env,{fetcher=fetch,now=Date.now,render,generate}=
       if(!await storage.allow(7200000))return{state:'storage-paused'};
       const last=await db.first("SELECT value FROM runtime WHERE key='visual_last_browser'"),instant=now();
       if(last&&instant-JSON.parse(last.value)<25000)return{state:'browser-cooldown',retryAt:JSON.parse(last.value)+25000};
-      const result=await pairImages.next(story);if(result.state!=='ready')return result;
+      const previewJob=await getJob(id,'x'),result=await pairImages.next({...story,visualRevision:xRevision(previewJob)});if(result.state!=='ready')return result;
       await db.set('visual_last_browser',now());
       const bytes=await renderPng(xPairHtml(story,result.frames[position],position),{width:1080,height:1350},'jpeg');
       if(bytes.length>1900000||!(bytes[0]===255&&bytes[1]===216&&bytes[2]===255||[137,80,78,71,13,10,26,10].every((n,i)=>bytes[i]===n)))throw new ServiceError('png-size-or-format');
@@ -423,12 +441,15 @@ export function createChannels(env,{fetcher=fetch,now=Date.now,render,generate}=
       if(!await storage.allow(complete?0:pair?7200000:kit?.presentation===NEWS_CAROUSEL?kit.slides.length*1700000:2400000))return {state:'storage-paused'};
       let result;
       if(complete)result={state:'ready',brief:{...visualBrief(story),art:{mediaKind:'carousel-ai'}},provider:'saved-files'};
-      else if(pair)result=await pairImages.next(story);
+      else if(pair)result=await pairImages.next({...story,visualRevision:xRevision(job)});
       else if(kit?.presentation===NEWS_CAROUSEL)result=await carouselImages.next(story,kit);
       else{
         const prior=await db.all("SELECT manifest FROM channel_images WHERE state='ready' ORDER BY created_at DESC LIMIT 2");
-        result=await images.next(job.story_id,visualBrief(story,{recent:prior.map(r=>JSON.parse(r.manifest))}));
+        const brief=visualBrief(story,{recent:prior.map(r=>JSON.parse(r.manifest))}),revision=xRevision(job);
+        if(job.platform==='x'&&revision){await ensureCarouselSchema(env.DB);const imageId=(await digest(job.story_id+'|x-cover|'+revision)).slice(0,32);await db.run('INSERT OR IGNORE INTO carousel_images(image_id,parent_id,plan_id,position,manifest,created_at,updated_at) VALUES(?,?,?,?,?,?,?)',imageId,job.story_id,'x-cover-r'+revision,0,JSON.stringify(brief),instant,instant);result=await revisedImages.next(imageId,brief);}
+        else result=await images.next(job.story_id,brief);
       }
+      if(!await db.first("SELECT 1 AS active FROM channel_jobs WHERE story_id=? AND platform=? AND draft_message=? AND state IN ('queued','rendering') AND delivery='sent'",job.story_id,job.platform,job.draft_message))return{state:'cancelled'};
       if(result.state==='blocked')throw new ServiceError(result.reason);
       const waitKey='image-wait:'+(result.waitKind||'provider-unavailable')+':'+(result.progress?result.progress.ready+'/'+result.progress.total:'cover');
       if(result.state==='daily-limit'&&job.error!==waitKey) {
@@ -463,11 +484,13 @@ export function createChannels(env,{fetcher=fetch,now=Date.now,render,generate}=
         const dims=pair?{width:1080,height:1350}:job.platform==='x'?visualDimensions(result.brief,0):socialDimensions(job.platform);
         const png=await renderPng(html,dims,pair?'jpeg':'png'),jpeg=png[0]===255&&png[1]===216&&png[2]===255;
         if(png.length>1_900_000||!(pair&&jpeg||[137,80,78,71,13,10,26,10].every((n,i)=>png[i]===n)))throw new ServiceError('png-size-or-format');
-        await db.run('INSERT INTO channel_assets(story_id,platform,position,filename,png) VALUES(?,?,?,?,?)',job.story_id,job.platform,position,'WaCapital-'+job.story_id.slice(0,8)+'-'+job.platform+'-'+(position+1)+(jpeg?'.jpg':'.png'),png.buffer.slice(png.byteOffset,png.byteOffset+png.byteLength));
-        await db.run("UPDATE channel_jobs SET state='rendering',error=NULL WHERE story_id=? AND platform=?",job.story_id,job.platform);
+        const [saved]=await env.DB.batch([
+          env.DB.prepare("INSERT INTO channel_assets(story_id,platform,position,filename,png) SELECT ?,?,?,?,? WHERE EXISTS(SELECT 1 FROM channel_jobs WHERE story_id=? AND platform=? AND draft_message=? AND state IN ('queued','rendering') AND delivery='sent')").bind(job.story_id,job.platform,position,'WaCapital-'+job.story_id.slice(0,8)+'-'+job.platform+'-'+(position+1)+(jpeg?'.jpg':'.png'),png.buffer.slice(png.byteOffset,png.byteOffset+png.byteLength),job.story_id,job.platform,job.draft_message),
+          env.DB.prepare("UPDATE channel_jobs SET state='rendering',error=NULL WHERE story_id=? AND platform=? AND draft_message=? AND state IN ('queued','rendering') AND delivery='sent'").bind(job.story_id,job.platform,job.draft_message)
+        ]);if(!saved.meta?.changes)return{state:'cancelled'};
         return {state:'rendered',platform:job.platform,position};
       }
-      await db.run("UPDATE channel_jobs SET state='sending',delivery='sending' WHERE story_id=? AND platform=?",job.story_id,job.platform);
+      const sending=await db.run("UPDATE channel_jobs SET state='sending',delivery='sending' WHERE story_id=? AND platform=? AND draft_message=? AND state IN ('queued','rendering') AND delivery='sent'",job.story_id,job.platform,job.draft_message);if(!sending.meta?.changes)return{state:'cancelled'};
       const kind=pair?'Doble imagen · Sujeto y contexto':result.brief.art?.mediaKind==='market-chart'?'Gráfico con datos · Corte '+new Date(result.brief.marketSnapshot.at).toISOString().slice(11,16)+' UTC':result.brief.art?.mediaKind==='official-portraits'?'Montaje editorial · Retratos oficiales':result.brief.art?.mediaKind==='editorial-vector'?'Ilustración editorial':'Ilustración con IA';
       const x=job.platform==='x'?xForJob(story,job):null,caption=x?'🖼 Twitter/X · Borrador\n\n'+x.text+'\n\n'+x.weightedLength+'/280 · '+kind:
         platforms[codes[job.platform]]+' · '+count+' láminas · Borrador\n'+JSON.parse(story.editorial).headline+'\n'+kind+' · '+job.story_id.slice(0,8);

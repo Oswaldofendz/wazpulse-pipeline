@@ -6,6 +6,7 @@ import {marketGrowthHtml} from './growth-layout.js';
 import {withBrandLogo} from './branding.js';
 import {editorialArt} from './editorial-art.js';
 import {editorialFiller} from './social-content.js';
+import {newsSpanish} from './headline-language.js';
 
 const compact = value => String(value || '').replace(/[\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim();
 const sentences = new Intl.Segmenter('es', {granularity: 'sentence'});
@@ -71,7 +72,9 @@ const xTopics = [
 ];
 
 export function xDraftOptions(story) {
-  const editorial = typeof story.editorial === 'string' ? JSON.parse(story.editorial) : story.editorial;
+  const saved = typeof story.editorial === 'string' ? JSON.parse(story.editorial) : story.editorial;
+  const editorial = saved.marketSnapshot ? saved : {...saved, ...Object.fromEntries(['headline','tweet','instagram'].map(key => [key,newsSpanish(story.title,saved[key])]))};
+  story = {...story,editorial};
   const original = xPublication(story);
   if (!original.ready) return [];
   const title = withoutLinks(editorial.headline);
@@ -81,18 +84,25 @@ export function xDraftOptions(story) {
   let direct = original.text;
   const first=sentenceParts(original.text)[0]||'';
   const emptyOpening=/^(?:paren todo|nadie te cuenta|esto lo cambia todo|no (?:vas a|te lo) creer|[uú]ltima hora\s*[:!]|atenci[oó]n\s*[:!])/iu;
-  const useful=part=>!editorialFiller(part)&&!emptyOpening.test(part)&&!/^fuente\s*:/iu.test(part);
+  const genericQuestion=part=>/^¿/u.test(part)&&/(?:p[aá]nico temporal|cambio de tendencia|qu[eé] opinas|te parece|est[aá]s siguiendo|comprar o vender|alcista o bajista)/iu.test(part);
+  const useful=part=>!editorialFiller(part)&&!emptyOpening.test(part)&&!genericQuestion(part)&&!/^fuente\s*:/iu.test(part);
   const overlaps = similar(title, first);
   const figures=value=>(value.match(/\d+(?:[.,]\d+)*/g)||[]).map(n=>n.replace(',','.'));
   const approvedFigures=new Set(figures(original.text));
   const newFigure = figures(title).some(value => !approvedFigures.has(value));
-  if (!editorial.marketSnapshot && complete(title) && (!overlaps || newFigure || emptyOpening.test(first))) {
+  // Read complete units from the source copy, before xPublication's length
+  // fallback joins a headline to later sentences or omits attribution.
+  const parts=sentenceParts(editorial.tweet),hasFiller=parts.some(part=>genericQuestion(part)&&!similar(title,part));
+  if (!editorial.marketSnapshot && complete(title) && (!overlaps || newFigure || emptyOpening.test(first) || hasFiller)) {
     if(xPublication(story,lead).ready){
-      direct=lead;
-      for(const part of sentenceParts(original.text).filter(useful)){
-        if(similar(direct,part))continue;
-        const expanded=direct+'\n\n'+part;if(xPublication(story,expanded).ready)direct=expanded;
+      direct=lead;const kept=[lead];
+      for(const part of parts.filter(useful)){
+        const known=new Set(figures(direct));
+        if(kept.some(prior=>similar(prior,part))&&!figures(part).some(n=>!known.has(n)))continue;
+        const expanded=direct+'\n\n'+part;if(xPublication(story,expanded).ready){direct=expanded;kept.push(part);}
       }
+      const source=parts.find(part=>/^fuente\s*:/iu.test(part));
+      if(source&&xPublication(story,direct+'\n\n'+source).ready)direct+='\n\n'+source;
     }
   }
   const variants = [{code: 'x', label: 'Directo', text: direct}];
@@ -105,7 +115,8 @@ export function xDraftOptions(story) {
     if (xPublication(story, text).ready) variants.push({code: 'q', label: 'Pregunta específica', text});
   }
   if(!variants.some(v=>v.code==='q')){
-    const context=[...sentenceParts(editorial.tweet),...sentenceParts(editorial.instagram)].filter(useful).find(part=>!similar(direct,part)&&!direct.includes(part)&&xPublication(story,direct+'\n\n'+part).ready);
+    const units=sentenceParts(direct);
+    const context=[...sentenceParts(editorial.tweet),...sentenceParts(editorial.instagram)].filter(useful).find(part=>!units.some(unit=>similar(unit,part))&&!direct.includes(part)&&xPublication(story,direct+'\n\n'+part).ready);
     if(context)variants.push({code:'q',label:'Con contexto',text:direct+'\n\n'+context});
   }
   if (topic && !/(?:^|\s)#[\p{L}\d_]/u.test(direct)) {

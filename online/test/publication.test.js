@@ -63,3 +63,18 @@ test('a generic empty opening yields to the source-bearing headline without inve
  const s=story({headline:'Nvidia publica sus resultados trimestrales',tweet:'Esto lo cambia todo. Las ventas se concentran en los centros de datos.'});
  const options=xDraftOptions(s);assert.match(options[0].text,/^Nvidia publica/);assert.doesNotMatch(options[0].text,/Esto lo cambia|\d/);assert.match(options[0].text,/centros de datos/);
 });
+
+test('new X copy removes a generic question and repeated claim while keeping the additional amount and attribution',async()=>{
+ const{xDraftOptions}=await import('../src/publication.js');
+ const headline='ETF de Bitcoin rozan récord de salidas con pérdidas del 25%',s=story({headline,tweet:headline+'. 🚨 $4.18 mil millones evaporados. Los ETF de Bitcoin acaban de registrar una de sus mayores rachas de salidas de la historia mientras los inversores afrontan pérdidas del 25%. ¿Pánico temporal o cambio de tendencia? Fuente: CoinDesk.'});
+ const original=JSON.stringify(s),options=xDraftOptions(s),text=options[0].text;
+ assert.match(text,/4\.18 mil millones/);assert.match(text,/25%/);assert.match(text,/Fuente: CoinDesk/);assert.doesNotMatch(text,/Pánico temporal|acaban de registrar/);assert.equal(JSON.stringify(s),original);assert.ok(options.every(v=>!/Pánico temporal|acaban de registrar/.test(v.text)&&xPublication(s,v.text).ready));
+});
+
+test('fresh language repairs leave the saved edition untouched and factual headline questions remain valid',async()=>{
+ const{xDraftOptions}=await import('../src/publication.js');
+ const s={...story({headline:'El administrador mueve $28 millones del bolso del atacante',tweet:'El administrador mueve $28 millones del bolso del atacante. Fuente: CoinDesk.'}),title:'Administrator moves $28 million from attacker wallet'};
+ const frozen=s.editorial.tweet;assert.match(xDraftOptions(s)[0].text,/cartera digital/);assert.equal(s.editorial.tweet,frozen);
+ const q=story({headline:'¿Qué cambia en los retiros de Bitcoin de Binance?',tweet:'¿Qué cambia en los retiros de Bitcoin de Binance? La reapertura será por fases.'});
+ assert.equal(xDraftOptions(q)[0].text,q.editorial.tweet);
+});

@@ -1,5 +1,15 @@
 // Verified archive portraits. Image bytes are fetched once and cached in D1.
 export const newsPortraits={
+  "teng": {
+    "name": "Richard Teng",
+    "author": "Binance",
+    "license": "CC BY 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+    "source": "https://commons.wikimedia.org/wiki/File:RichardTeng_BBW2023_Istanbul1.jpg",
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5e/RichardTeng_BBW2023_Istanbul1.jpg/960px-RichardTeng_BBW2023_Istanbul1.jpg",
+    "fallbackUrl": "https://upload.wikimedia.org/wikipedia/commons/5/5e/RichardTeng_BBW2023_Istanbul1.jpg",
+    "focalX": 0.42
+  },
   "powell": {
     "name": "Jerome Powell",
     "author": "Federalreserve",

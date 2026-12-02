@@ -1,6 +1,28 @@
 {
-  "updatedAt": "2026-12-01",
+  "updatedAt": "2026-12-02",
   "scope": "Optimización editorial de WaCapital sin costes nuevos ni publicación automática",
+  "latestReview": {
+    "date": "2026-12-02",
+    "version": "0.27.0",
+    "status": "completed",
+    "steps": [
+      {"order": 1, "task": "Compactar el menú de noticias", "result": "Dos filas y 16 tarjetas actualizadas sin errores"},
+      {"order": 2, "task": "Mejorar protagonista y contexto de la doble imagen", "result": "Richard Teng identificado, foto de archivo con licencia y países explícitos antes de escenas genéricas"},
+      {"order": 3, "task": "Corregir descarte y nueva generación", "result": "Revisiones independientes, archivo de la edición anterior y controles antiguos invalidados"},
+      {"order": 4, "task": "Auditar redacción y resultados", "result": "Siete borradores y cinco posts revisados; mejoras solo en nuevas ediciones"}
+    ],
+    "validation": {
+      "testsPassed": 395,
+      "deployment": "38f81e25-52a0-45c8-823b-948317b24161",
+      "liveHealthVerified": true,
+      "protectedStoryAndAssetsPreserved": true,
+      "publicPostViewsObserved": [4, 4, 8, 14, 10],
+      "publicRepliesRepostsLikesObserved": 0,
+      "sameAgeComparison": false,
+      "privateAccountAnalyticsConnected": false,
+      "viralImprovementDemonstrated": false
+    }
+  },
   "steps": [
     {
       "id": 1,
