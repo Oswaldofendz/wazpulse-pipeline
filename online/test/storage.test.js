@@ -23,6 +23,10 @@ function job(s, options = {}) {
 }
 function value(s,key,data) {s.db.native.prepare('INSERT INTO runtime(key,value) VALUES(?,?)').run(key,JSON.stringify(data));}
 
+test('double-image retention releases a background only when both approved files are confirmed',async()=>{
+ for(const complete of[false,true]){const s=setup();job(s);s.db.native.prepare("INSERT INTO channel_jobs(story_id,platform,state,delivery,created_at) VALUES(?,'x','approved','sent',?)").run(id,NOW-40*DAY);s.db.native.prepare("INSERT INTO channel_images(story_id,state,manifest,image,created_at,updated_at) VALUES(?,'ready','{}','keep-or-release',?,?)").run(id,NOW-40*DAY,NOW);for(let i=0;i<2;i++)s.db.native.prepare("INSERT INTO channel_assets(story_id,platform,position,filename,file_id) VALUES(?,'x',?,?,?)").run(id,i,'pair-'+i+'.jpg',i===1&&!complete?null:'confirmed-'+i);value(s,'channel_x_format:'+id,{kind:'pair',version:1});value(s,'retention_channel:'+id,NOW-31*DAY);const r=await createStorage(s.env,{now:()=>NOW,fetcher:s.fetcher}).cleanup();assert.equal(r.releasedChannelBackgrounds,complete?1:0);assert.equal(s.db.native.prepare('SELECT image FROM channel_images WHERE story_id=?').get(id).image,complete?null:'keep-or-release');}
+});
+
 test('expired preview cache is removed at seven days while recent and unrelated records survive', async () => {
   const s=setup();
   value(s,'visual_preview:old',{image:'old'});

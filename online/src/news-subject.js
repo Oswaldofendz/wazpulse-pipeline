@@ -29,6 +29,6 @@ export function headlineMovement(value){
   if(/^(?:rally|rise|surge)\s+(?:fades|fizzles|stalls|falters|ends)\b|^sell[- ]?off\s+(?:fears|risk|warning)\b/.test(action))return null;
   if(/^drops?\s+(?:lawsuit|charges|case|plans|deal|acquisition|partnership|support|fees|difficulty)\b/.test(action))return null;
   if(/^(?:sell[- ]?off|rout|slump|crash(?:es|ing)?|slips?|fall(?:s|ing)?|drops?|tumbl(?:e|es|ing)|plung(?:e|es|ing)|sinks?|slid(?:e|es|ing)|retreats?|declin(?:e|es|ing)|dips?|loses?|cae|baja|retrocede|desploma|hunde|cede|pierde|caida|desplome)\b/.test(action))return {asset:subject[1],direction:'down'};
-  if(/^(?:ris(?:e|es|ing)|gains?|jumps?|surges?|rall(?:y|ies)|climbs?|rebounds?|recovers?|sube|avanza|rebota|repunta|recupera|gana|subida|alza)\b/.test(action))return {asset:subject[1],direction:'up'};
+  if(/^(?:ris(?:e|es|ing)|gains?|jumps?|surges?|rall(?:y|ies)|climbs?|rebounds?|bounces?|recovers?|sube|avanza|rebota|repunta|recupera|gana|subida|alza)\b/.test(action))return {asset:subject[1],direction:'up'};
   return null;
 }

@@ -12,13 +12,15 @@ import {draftTikTok} from './tiktok-content.js';
 import {NEWS_CAROUSEL} from './news-layout.js';
 import {createCarouselImages} from './carousel-images.js';
 import {SCENE_VERSION} from './scene-plan.js';
+import{createXPairImages,xPairHtml,xPairFormatKey,xPairControlKey,isXPair}from'./x-pair.js';
 
 const platforms={x:'Twitter/X',i:'Instagram',t:'TikTok'};
 const names={x:'x',i:'instagram',t:'tiktok'};
 const codes={x:'x',instagram:'i',tiktok:'t'};
 const xCopyKey = id => 'channel_x_copy:' + id;
 const tiktokControlKey = id => 'channel_review_control:'+id+':tiktok';
-const jobWithCopy = "SELECT j.*, (SELECT value FROM runtime WHERE key='channel_x_copy:'||j.story_id AND j.platform='x') AS x_copy, COALESCE((SELECT value FROM runtime WHERE key='channel_social_kit:'||j.story_id||':'||j.platform),(SELECT value FROM runtime WHERE key='channel_social_kit:'||j.story_id AND j.platform!='x')) AS social_kit FROM channel_jobs j";
+const jobWithCopy = "SELECT j.*, (SELECT value FROM runtime WHERE key='channel_x_copy:'||j.story_id AND j.platform='x') AS x_copy,(SELECT value FROM runtime WHERE key='channel_x_format:'||j.story_id AND j.platform='x') AS x_format, COALESCE((SELECT value FROM runtime WHERE key='channel_social_kit:'||j.story_id||':'||j.platform),(SELECT value FROM runtime WHERE key='channel_social_kit:'||j.story_id AND j.platform!='x')) AS social_kit FROM channel_jobs j";
+const xPrepareButtons=(id,choices)=>choices.map(option=>[{text:choices.length===1?'Preparar portada':'Portada · '+option.label,callback_data:'gen'+option.code+':'+id},{text:choices.length===1?'Doble imagen':'Doble · '+option.label,callback_data:'pair'+option.code+':'+id}]);
 const xForJob = (story, job) => xPublication(story, selectedXText(job.x_copy));
 const kitForJob = (story,job) => socialKit({...story,social_kit:job.social_kit});
 export function imageWaitNotice(result,platform){
@@ -52,7 +54,7 @@ function draftText(story,platform,xCopy=null,savedKit=null) {
     const x=xPublication(story,option.text);
     return option.label+'\n'+x.text+'\n'+x.weightedLength+'/280 caracteres ponderados';
   }).join('\n\n') : kit.x.text+'\n\n'+kit.x.weightedLength+'/280 caracteres ponderados';
-  const body=platform==='x' ? xText+'\n\n'+(choices.length>1?'Elige el enfoque para preparar una portada.':'Una portada.') :
+  const body=platform==='x' ? xText+'\n\nElige texto y formato: portada o dos imágenes complementarias para adjuntar juntas en X.' :
     kit[platform].caption+'\n\n'+(kit.quality?.ready===false?'El guion necesita más contexto o una redacción más breve. Pulsa «Completar guion» para prepararlo con el titular y el extracto guardados.':kit.slides.length+' láminas:\n'+kit.slides.map((s,i)=>(i+1)+'. '+s.title+'\n'+s.body).join('\n\n'));
   const text=['📝 Borrador · '+platforms[codes[platform]],body,
     ...(platform==='x'?['Fuente: '+story.source_url]:[]),
@@ -67,6 +69,7 @@ export function createChannels(env,{fetcher=fetch,now=Date.now,render,generate}=
   const db=store(env.DB),bot=telegram(env,network(fetcher));
   const images=createImages(env,{fetcher,now,generate}),storage=createStorage(env,{fetcher,now});
   const carouselImages=createCarouselImages(env,{fetcher,now,generate});
+  const pairImages=createXPairImages(env,{fetcher,now,generate});
   const getJob=(id,p)=>db.first(jobWithCopy+' WHERE j.story_id=? AND j.platform=?',id,p);
   const enabled=()=>env.MEDIA_ENABLED==='true'&&env.PIPELINE_ENABLED==='true';
   async function currentDraftKit(story,job){
@@ -91,13 +94,13 @@ export function createChannels(env,{fetcher=fetch,now=Date.now,render,generate}=
     catch { return false; }
   }
   async function tiktokControl(job,text,buttons,{create=true}={}) {
-    if(job.platform!=='tiktok'||!['review','approved'].includes(job.state)||job.delivery!=='sent')return null;
+    const pair=isXPair(job);if((job.platform!=='tiktok'&&!pair)||!['review','approved'].includes(job.state)||job.delivery!=='sent')return null;
     const story=await db.first("SELECT * FROM stories WHERE id=? AND state='approved'",job.story_id);
     if(!story)return null;
-    const assets=await db.all("SELECT position,file_id,message_id FROM channel_assets WHERE story_id=? AND platform='tiktok' ORDER BY position",job.story_id);
-    const count=kitForJob(story,job).slides.length;
+    const assets=await db.all("SELECT position,file_id,message_id FROM channel_assets WHERE story_id=? AND platform=? ORDER BY position",job.story_id,job.platform);
+    const count=pair?2:kitForJob(story,job).slides.length;
     if(assets.length!==count||assets.some((a,i)=>a.position!==i||!a.file_id||!Number.isSafeInteger(Number(a.message_id))||Number(a.message_id)<=0))return null;
-    const albumMessage=String(assets.at(-1).message_id),key=tiktokControlKey(job.story_id);
+    const albumMessage=String(assets.at(-1).message_id),key=pair?xPairControlKey(job.story_id):tiktokControlKey(job.story_id);
     const row=await db.first('SELECT value FROM runtime WHERE key=?',key);
     if(row){
       let saved;try{saved=JSON.parse(row.value);}catch{return {updated:false,uncertain:true};}
@@ -128,15 +131,16 @@ export function createChannels(env,{fetcher=fetch,now=Date.now,render,generate}=
     job=await getJob(job.story_id,job.platform);
     if(job?.state!=='review'||job.delivery!=='sent')return;
     const x=job.platform==='x'?xForJob(story,job):null;
+    const pair=isXPair(job);
     const kit=x?null:kitForJob(story,job);
     const approveLabel=x?'Aprobar y compartir en X':job.platform==='tiktok'?'Aprobar y compartir en TikTok':'Aprobar versión final';
     const approval={text:approveLabel,callback_data:'ok'+codes[job.platform]+':'+job.story_id};
     const success=await edit(job,'✅ '+platforms[codes[job.platform]]+' · Listo para revisar\n\n'+(job.platform==='x'?x.text+'\n\n'+x.weightedLength+'/280 caracteres ponderados.':kit[job.platform].caption)+
-      (x?'\n\nRevisa el texto y la portada. Pulsa «Aprobar y compartir en X» para habilitar los botones de compartir.':'\n\nRevisa el grupo de '+kit.slides.length+' láminas recibido. Aprobar confirma el material; no publica.'),
+      (x?'\n\nRevisa el texto y '+(pair?'las dos imágenes':'la portada')+'. Pulsa «Aprobar y compartir en X» para habilitar los botones de compartir.':'\n\nRevisa el grupo de '+kit.slides.length+' láminas recibido. Aprobar confirma el material; no publica.'),
       {inline_keyboard:[[approval],[{text:'Crear vídeo de esta noticia',callback_data:'vid:'+job.story_id}],[{text:'Descartar',callback_data:'cancel'+codes[job.platform]+':'+job.story_id}]]});
-    const cover=x?await db.first("SELECT message_id FROM channel_assets WHERE story_id=? AND platform='x' AND position=0 AND length(file_id)>0",job.story_id):null;
+    const cover=x&&!pair?await db.first("SELECT message_id FROM channel_assets WHERE story_id=? AND platform='x' AND position=0 AND length(file_id)>0",job.story_id):null;
     const imageSuccess=await editCoverButtons(cover,{inline_keyboard:[[approval]]});
-    const control=job.platform==='tiktok'?await tiktokControl(job,'✅ TikTok · '+kit.slides.length+' láminas listas\n\n'+kit.title+'\n\nRevisa el carrusel de arriba. Aprueba para abrir el envío a TikTok; no publica automáticamente.',{inline_keyboard:[[approval],[{text:'Crear vídeo de esta noticia',callback_data:'vid:'+job.story_id}],[{text:'Ver texto y fuente',callback_data:'infot:'+job.story_id},{text:'Descartar',callback_data:'cancelt:'+job.story_id}]]}):null;
+    const control=job.platform==='tiktok'?await tiktokControl(job,'✅ TikTok · '+kit.slides.length+' láminas listas\n\n'+kit.title+'\n\nRevisa el carrusel de arriba. Aprueba para abrir el envío a TikTok; no publica automáticamente.',{inline_keyboard:[[approval],[{text:'Crear vídeo de esta noticia',callback_data:'vid:'+job.story_id}],[{text:'Ver texto y fuente',callback_data:'infot:'+job.story_id},{text:'Descartar',callback_data:'cancelt:'+job.story_id}]]}):pair?await tiktokControl(job,'✅ Twitter/X · Doble imagen lista\n\n'+x.text+'\n\nRevisa las dos imágenes de arriba. Aprobar habilita compartir; no publica.',{inline_keyboard:[[approval],[{text:'Descartar',callback_data:'cancelx:'+job.story_id}]]}):null;
     const complete=control?control.updated:success&&imageSuccess;
     const saved=await db.run("UPDATE channel_jobs SET error=? WHERE story_id=? AND platform=? AND state='review'",
       control?.uncertain?'review-control-unconfirmed':complete?null:'review-edit-pending',job.story_id,job.platform);
@@ -150,12 +154,13 @@ export function createChannels(env,{fetcher=fetch,now=Date.now,render,generate}=
     const story=await db.first("SELECT * FROM stories WHERE id=? AND state='approved'",id);
     const cover=await db.first("SELECT file_id,filename,message_id FROM channel_assets WHERE story_id=? AND platform='x' AND position=0 AND length(file_id)>0",id);
     if(!story||!cover)return false;
-    const x=xForJob(story,job),shareUrl=await shareXUrl(env,story,cover,'c',now(),selectedXText(job.x_copy));
+    const pair=isXPair(job);if(pair){cover.files=await db.all("SELECT file_id,filename,message_id FROM channel_assets WHERE story_id=? AND platform='x' AND length(file_id)>0 ORDER BY position",id);if(cover.files.length!==2)return false;}
+    const x=xForJob(story,job),shareUrl=await shareXUrl(env,story,cover,pair?'p':'c',now(),selectedXText(job.x_copy));
     const buttons=xButtons(x,shareUrl);
     const textSuccess=await edit(job,'✅ Twitter/X · Material aprobado\n\n'+x.text+'\n\n'+x.weightedLength+'/280 · '+
-      (shareUrl?'Comparte texto y portada desde el móvil; revisa que X reciba ambos.':'Adjunta la portada recibida al abrir X.')+
+      (shareUrl?pair?'Comparte el texto y las dos imágenes desde el móvil; revisa que X reciba las tres cosas.':'Comparte texto y portada desde el móvil; revisa que X reciba ambos.':pair?'Adjunta las dos imágenes recibidas al abrir X.':'Adjunta la portada recibida al abrir X.')+
       '\n\nFuente: '+story.source_url+'\nNo se ha publicado en redes.',buttons);
-    const imageSuccess=await editCoverButtons(cover,buttons);
+    const imageSuccess=pair?Boolean((await tiktokControl(job,'✅ Twitter/X · Doble imagen aprobada\n\n'+x.text+'\n\nComparte las dos imágenes y el texto. Revisa el borrador en X antes de publicar.',buttons))?.updated):await editCoverButtons(cover,buttons);
     const complete=textSuccess&&imageSuccess;
     const attempt=Number(/^share-edit-pending:(\d+)$/.exec(job.error||'')?.[1]||0)+1;
     await db.run("UPDATE channel_jobs SET error=?,lease_until=? WHERE story_id=? AND platform='x' AND state='approved'",
@@ -185,7 +190,7 @@ export function createChannels(env,{fetcher=fetch,now=Date.now,render,generate}=
     const story=await db.review(id,messageId,true,now())||await db.first("SELECT * FROM stories WHERE id=? AND state='approved' AND message_id=?",id,String(messageId));
     if(!story)return false;
     const inserted=await db.run('INSERT OR IGNORE INTO channel_jobs(story_id,platform,created_at) VALUES(?,?,?)',id,platform,now());
-    if(!inserted.meta?.changes)return true;
+    if(!inserted.meta?.changes){if(platform==='x')await refreshDraft(id,'x');return true;}
     await db.run("UPDATE channel_jobs SET delivery='sending' WHERE story_id=? AND platform=?",id,platform);
     try {
       const choices=platform==='x'?xDraftOptions(story):[];
@@ -203,9 +208,7 @@ export function createChannels(env,{fetcher=fetch,now=Date.now,render,generate}=
         await db.run('INSERT OR IGNORE INTO runtime(key,value) VALUES(?,?)',key,JSON.stringify(kit));
       }
       const full=draftText(story,platform,xCopy,kit);
-      const prepare=platform==='x'?choices.map(option => [{
-        text: choices.length===1?'Preparar portada':'Portada · '+option.label, callback_data:'gen'+option.code+':'+id
-      }]):kit.quality?.ready===false?[[{text:'Completar guion',callback_data:'write'+code+':'+id}]]:[[ {text:'Preparar '+kit.slides.length+' láminas',callback_data:'gen'+code+':'+id}]];
+      const prepare=platform==='x'?xPrepareButtons(id,choices):kit.quality?.ready===false?[[{text:'Completar guion',callback_data:'write'+code+':'+id}]]:[[ {text:'Preparar '+kit.slides.length+' láminas',callback_data:'gen'+code+':'+id}]];
       const keyboard={inline_keyboard:[...(enabled()?prepare:[]),
         [{text:'Ver texto completo y fuente',callback_data:'info'+code+':'+id}],
         [{text:'Cancelar este formato',callback_data:'cancel'+code+':'+id}]]};
@@ -218,16 +221,16 @@ export function createChannels(env,{fetcher=fetch,now=Date.now,render,generate}=
     return true;
   }
   async function action(action,id,messageId) {
-    if(!/^(gen[qh]|(?:gen|ok|cancel|info|recover|write)[xit])$/.test(action))return false;
+    if(!/^(gen[qh]|pair[xqh]|(?:gen|ok|cancel|info|recover|write)[xit])$/.test(action))return false;
     const verb=action.slice(0,-1),code=action.at(-1),platform=names[code]||'x',job=await getJob(id,platform);
     if(!job)return false;
     if(job.draft_message!==String(messageId)) {
       if(!['review','approved'].includes(job.state)||job.delivery!=='sent')return false;
-      if(platform==='tiktok'&&['ok','info','cancel'].includes(verb)){
-        const row=await db.first('SELECT value FROM runtime WHERE key=?',tiktokControlKey(id));
+      if((platform==='tiktok'||isXPair(job))&&['ok','info','cancel'].includes(verb)){
+        const row=await db.first('SELECT value FROM runtime WHERE key=?',isXPair(job)?xPairControlKey(id):tiktokControlKey(id));
         let control;try{control=row&&JSON.parse(row.value);}catch{return false;}
         if(control?.state!=='sent'||control.messageId!==String(messageId))return false;
-        const last=await db.first("SELECT message_id FROM channel_assets WHERE story_id=? AND platform='tiktok' ORDER BY position DESC LIMIT 1",id);
+        const last=await db.first("SELECT message_id FROM channel_assets WHERE story_id=? AND platform=? ORDER BY position DESC LIMIT 1",id,platform);
         if(last?.message_id!==control.albumMessage)return false;
       }else{
         if(action!=='okx')return false;
@@ -248,9 +251,10 @@ export function createChannels(env,{fetcher=fetch,now=Date.now,render,generate}=
       await edit(job,draftText(story,platform,null,kit)||kit[platform].caption,{inline_keyboard:[[{text:'Preparar '+kit.slides.length+' láminas',callback_data:'gen'+code+':'+id}],[{text:'Ver texto completo y fuente',callback_data:'info'+code+':'+id}]]});
       return true;
     }
-    if(verb==='gen'&&job.state==='draft'&&enabled()) {
+    if(['gen','pair'].includes(verb)&&job.state==='draft'&&enabled()) {
       if(platform!=='x'&&(await currentDraftKit(story,job)).quality?.ready===false){await refreshDraft(id,platform);return false;}
       const queue=env.DB.prepare("UPDATE channel_jobs SET state='queued' WHERE story_id=? AND platform=? AND state='draft'").bind(id,platform);
+      const format=env.DB.prepare("INSERT INTO runtime(key,value) SELECT ?,? WHERE EXISTS(SELECT 1 FROM channel_jobs WHERE story_id=? AND platform='x' AND state='draft') ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(xPairFormatKey(id),JSON.stringify({kind:verb==='pair'?'pair':'single',version:1}),id);
       let queued;
       if(platform==='x'&&job.x_copy) {
         const draft=JSON.parse(job.x_copy);
@@ -258,13 +262,13 @@ export function createChannels(env,{fetcher=fetch,now=Date.now,render,generate}=
         if(!option||!xPublication(story,option.text).ready)return false;
         const selected=env.DB.prepare("UPDATE runtime SET value=? WHERE key=? AND EXISTS(SELECT 1 FROM channel_jobs WHERE story_id=? AND platform='x' AND state='draft')")
           .bind(JSON.stringify({...draft,selected:code}),xCopyKey(id),id);
-        [,queued]=await env.DB.batch([selected,queue]);
+        [,,queued]=await env.DB.batch([selected,format,queue]);
       } else {
         if(platform==='x'&&(code!=='x'||!xPublication(story).ready))return false;
-        queued=await queue.run();
+        queued=platform==='x'?(await env.DB.batch([format,queue]))[1]:await queue.run();
       }
       if(!queued.meta?.changes)return false;
-      await edit(job,'⏳ Preparando '+platforms[codes[platform]]+'\n\n'+JSON.parse(story.editorial).headline+'\n\nRecibirás '+(platform==='x'?'una portada.':'las '+kitForJob(story,job).slides.length+' láminas en un solo grupo.')+' No publica en redes.');
+      await edit(job,'⏳ Preparando '+platforms[codes[platform]]+'\n\n'+JSON.parse(story.editorial).headline+'\n\nRecibirás '+(platform==='x'?verb==='pair'?'dos imágenes complementarias.':'una portada.':'las '+kitForJob(story,job).slides.length+' láminas en un solo grupo.')+' No publica en redes.');
     } else if(verb==='ok'&&['review','approved'].includes(job.state)&&job.delivery==='sent') {
       await db.run("UPDATE channel_jobs SET state='approved',approved_at=?,error=? WHERE story_id=? AND platform=? AND state='review'",now(),platform==='x'?'share-edit-pending:0':null,id,platform);
       if(platform==='x')await refreshX(id);
@@ -275,8 +279,8 @@ export function createChannels(env,{fetcher=fetch,now=Date.now,render,generate}=
       await edit(job,'Formato descartado · '+platforms[code]+'.');
       if(platform==='tiktok')await tiktokControl(job,'TikTok · Carrusel descartado',{inline_keyboard:[]},{create:false});
       if(platform==='x') {
-        const cover=await db.first("SELECT message_id FROM channel_assets WHERE story_id=? AND platform='x' AND position=0",id);
-        await editCoverButtons(cover,{inline_keyboard:[]});
+        if(isXPair(job))await tiktokControl(job,'Twitter/X · Doble imagen descartada',{inline_keyboard:[]},{create:false});
+        else{const cover=await db.first("SELECT message_id FROM channel_assets WHERE story_id=? AND platform='x' AND position=0",id);await editCoverButtons(cover,{inline_keyboard:[]});}
       }
     } else if(verb==='info') {
       // This download is requested explicitly, never sent as part of approval.
@@ -308,11 +312,12 @@ export function createChannels(env,{fetcher=fetch,now=Date.now,render,generate}=
   }
   async function refreshDraft(id,platform) {
     const job=await getJob(id,platform);
-    if(!job||!['tiktok','instagram'].includes(platform)||job.state!=='draft'||job.delivery!=='sent')return {state:'not-editable'};
+    if(!job||!['x','tiktok','instagram'].includes(platform)||job.state!=='draft'||job.delivery!=='sent')return {state:'not-editable'};
     const assets=await db.first('SELECT COUNT(*) AS n FROM channel_assets WHERE story_id=? AND platform=?',id,platform);
     if(assets.n)return {state:'not-editable'};
     const story=await db.first("SELECT * FROM stories WHERE id=? AND state='approved'",id);
     if(!story)return {state:'approval-required'};
+    if(platform==='x'){let copy=job.x_copy?JSON.parse(job.x_copy):{options:xDraftOptions(story),selected:null};if(!job.x_copy)await db.set(xCopyKey(id),copy);await edit(job,draftText(story,'x',copy),{inline_keyboard:[...xPrepareButtons(id,copy.options),[{text:'Ver texto completo y fuente',callback_data:'infox:'+id}],[{text:'Cancelar este formato',callback_data:'cancelx:'+id}]]});return{state:'draft',ready:true,formats:['single','pair']};}
     const source=JSON.parse(story.editorial);
     const script=source.marketSnapshot?null:await draftTikTok(story,env,db,now(),{retry:true});
     const kit=socialKitV2(script?{...story,editorial:JSON.stringify(script)}:story,{platform});
@@ -351,7 +356,7 @@ export function createChannels(env,{fetcher=fetch,now=Date.now,render,generate}=
       return {state:'queued',resumed:jobs.length};
     }finally{await db.unlock('visual',owner);}
   }
-  async function renderPng(html,dimensions) {
+  async function renderPng(html,dimensions,format='png') {
     if(render)return new Uint8Array(await render(html,dimensions));
     const {launch}=await import('@cloudflare/playwright');
     const browser=await launch(env.BROWSER,{keep_alive:10_000});
@@ -361,8 +366,23 @@ export function createChannels(env,{fetcher=fetch,now=Date.now,render,generate}=
       await page.setContent(html,{waitUntil:'load',timeout:15_000});
       const fits=await page.evaluate(async()=>{await document.fonts.ready;await Promise.all([...document.images].map(i=>i.decode()));return document.documentElement.dataset.fits==='true';});
       if(!fits)throw new ServiceError('layout-overflow');
-      return new Uint8Array(await page.screenshot({type:'png'}));
+      return new Uint8Array(await page.screenshot(format==='jpeg'?{type:'jpeg',quality:92}:{type:'png'}));
     }finally{await browser.close();}
+  }
+  async function previewPair(id,position){
+    if(!enabled())return{state:'disabled'};if(![0,1].includes(position))return{state:'invalid-position'};
+    const owner=crypto.randomUUID();if(!await db.lock('visual',owner,now(),180000))return{state:'busy'};
+    try{
+      const story=await db.first("SELECT * FROM stories WHERE id=? AND state='approved'",id);if(!story)return{state:'approval-required'};
+      if(!await storage.allow(7200000))return{state:'storage-paused'};
+      const last=await db.first("SELECT value FROM runtime WHERE key='visual_last_browser'"),instant=now();
+      if(last&&instant-JSON.parse(last.value)<25000)return{state:'browser-cooldown',retryAt:JSON.parse(last.value)+25000};
+      const result=await pairImages.next(story);if(result.state!=='ready')return result;
+      await db.set('visual_last_browser',now());
+      const bytes=await renderPng(xPairHtml(story,result.frames[position],position),{width:1080,height:1350},'jpeg');
+      if(bytes.length>1900000||!(bytes[0]===255&&bytes[1]===216&&bytes[2]===255||[137,80,78,71,13,10,26,10].every((n,i)=>bytes[i]===n)))throw new ServiceError('png-size-or-format');
+      return{state:'preview',bytes};
+    }finally{await db.unlock('visual',owner);}
   }
   async function step() {
     if(!enabled())return {state:'disabled'};
@@ -400,10 +420,11 @@ export function createChannels(env,{fetcher=fetch,now=Date.now,render,generate}=
         await edit(job,'⏳ Edición en revisión visual. Los archivos se conservan; la corrección se preparará como una edición nueva.');
         return {state:'scene-edition-changed'};
       }
-      const complete=kit?.presentation===NEWS_CAROUSEL&&assets.length===kit.slides.length;
-      if(!await storage.allow(complete?0:kit?.presentation===NEWS_CAROUSEL?kit.slides.length*1700000:2400000))return {state:'storage-paused'};
+      const pair=isXPair(job),complete=pair?assets.length===2:kit?.presentation===NEWS_CAROUSEL&&assets.length===kit.slides.length;
+      if(!await storage.allow(complete?0:pair?7200000:kit?.presentation===NEWS_CAROUSEL?kit.slides.length*1700000:2400000))return {state:'storage-paused'};
       let result;
       if(complete)result={state:'ready',brief:{...visualBrief(story),art:{mediaKind:'carousel-ai'}},provider:'saved-files'};
+      else if(pair)result=await pairImages.next(story);
       else if(kit?.presentation===NEWS_CAROUSEL)result=await carouselImages.next(story,kit);
       else{
         const prior=await db.all("SELECT manifest FROM channel_images WHERE state='ready' ORDER BY created_at DESC LIMIT 2");
@@ -426,11 +447,11 @@ export function createChannels(env,{fetcher=fetch,now=Date.now,render,generate}=
         if(await edit(job,'🎨 '+platforms[codes[job.platform]]+' · Generando con otra IA\n\nHay una solicitud en curso en el respaldo de Hugging Face. El bot comprobará su resultado.'))await db.run("UPDATE channel_jobs SET error='hf-queue-notice' WHERE story_id=? AND platform=?",job.story_id,job.platform);
       }
       if(result.state!=='ready')return result;
-      if(result.plan&&JSON.stringify(kit.visualPlan)!==JSON.stringify(result.plan)){
+      if(kit&&result.plan&&JSON.stringify(kit.visualPlan)!==JSON.stringify(result.plan)){
         kit={...kit,visualPlan:result.plan};
         await db.set('channel_social_kit:'+job.story_id+':'+job.platform,kit);
       }
-      const count=job.platform==='x'?1:kit.slides.length;
+      const count=job.platform==='x'?(pair?2:1):kit.slides.length;
       if(assets.length<count) {
         const last=await db.first("SELECT value FROM runtime WHERE key='visual_last_browser'");
         if(last&&instant-JSON.parse(last.value)<25_000)return {state:'browser-cooldown'};
@@ -439,19 +460,19 @@ export function createChannels(env,{fetcher=fetch,now=Date.now,render,generate}=
         renderPosition=position;
         await db.set('visual_last_browser',instant);
         const renderedKit=result.brief.art?.mediaKind==='editorial-vector'?{...kit,editorialArt:result.brief.art}:kit;
-        const html=job.platform==='x'?visualHtml(result.brief,result.image):socialHtml(renderedKit,result.frames?.[position]||result.image,position,job.platform);
-        const dims=job.platform==='x'?visualDimensions(result.brief,0):socialDimensions(job.platform);
-        const png=await renderPng(html,dims);
-        if(png.length>1_900_000||![137,80,78,71,13,10,26,10].every((n,i)=>png[i]===n))throw new ServiceError('png-size-or-format');
-        await db.run('INSERT INTO channel_assets(story_id,platform,position,filename,png) VALUES(?,?,?,?,?)',job.story_id,job.platform,position,'WaCapital-'+job.story_id.slice(0,8)+'-'+job.platform+'-'+(position+1)+'.png',png.buffer.slice(png.byteOffset,png.byteOffset+png.byteLength));
+        const html=pair?xPairHtml(story,result.frames[position],position):job.platform==='x'?visualHtml(result.brief,result.image):socialHtml(renderedKit,result.frames?.[position]||result.image,position,job.platform);
+        const dims=pair?{width:1080,height:1350}:job.platform==='x'?visualDimensions(result.brief,0):socialDimensions(job.platform);
+        const png=await renderPng(html,dims,pair?'jpeg':'png'),jpeg=png[0]===255&&png[1]===216&&png[2]===255;
+        if(png.length>1_900_000||!(pair&&jpeg||[137,80,78,71,13,10,26,10].every((n,i)=>png[i]===n)))throw new ServiceError('png-size-or-format');
+        await db.run('INSERT INTO channel_assets(story_id,platform,position,filename,png) VALUES(?,?,?,?,?)',job.story_id,job.platform,position,'WaCapital-'+job.story_id.slice(0,8)+'-'+job.platform+'-'+(position+1)+(jpeg?'.jpg':'.png'),png.buffer.slice(png.byteOffset,png.byteOffset+png.byteLength));
         await db.run("UPDATE channel_jobs SET state='rendering',error=NULL WHERE story_id=? AND platform=?",job.story_id,job.platform);
         return {state:'rendered',platform:job.platform,position};
       }
       await db.run("UPDATE channel_jobs SET state='sending',delivery='sending' WHERE story_id=? AND platform=?",job.story_id,job.platform);
-      const kind=result.brief.art?.mediaKind==='market-chart'?'Gráfico con datos · Corte '+new Date(result.brief.marketSnapshot.at).toISOString().slice(11,16)+' UTC':result.brief.art?.mediaKind==='official-portraits'?'Montaje editorial · Retratos oficiales':result.brief.art?.mediaKind==='editorial-vector'?'Ilustración editorial':'Ilustración con IA';
+      const kind=pair?'Doble imagen · Sujeto y contexto':result.brief.art?.mediaKind==='market-chart'?'Gráfico con datos · Corte '+new Date(result.brief.marketSnapshot.at).toISOString().slice(11,16)+' UTC':result.brief.art?.mediaKind==='official-portraits'?'Montaje editorial · Retratos oficiales':result.brief.art?.mediaKind==='editorial-vector'?'Ilustración editorial':'Ilustración con IA';
       const x=job.platform==='x'?xForJob(story,job):null,caption=x?'🖼 Twitter/X · Borrador\n\n'+x.text+'\n\n'+x.weightedLength+'/280 · '+kind:
         platforms[codes[job.platform]]+' · '+count+' láminas · Borrador\n'+JSON.parse(story.editorial).headline+'\n'+kind+' · '+job.story_id.slice(0,8);
-      const sent=job.platform==='x'?[await bot.imageDocument(new Uint8Array(assets[0].png),assets[0].filename,caption)]:
+      const sent=job.platform==='x'&&!pair?[await bot.imageDocument(new Uint8Array(assets[0].png),assets[0].filename,caption)]:
         await bot.album(assets.map(a=>({...a,png:new Uint8Array(a.png)})),caption);
       if(!Array.isArray(sent)||sent.length!==count||sent.some(s=>!s.document?.file_id||!Number.isSafeInteger(s.message_id)))throw new ServiceError('delivery-uncertain');
       // Commit the entire confirmed group together. Never release uncertain buffers.
@@ -494,5 +515,5 @@ export function createChannels(env,{fetcher=fetch,now=Date.now,render,generate}=
       return {state:'blocked'};
     }finally{await db.unlock('visual',owner);}
   }
-  return {pick,action,step,refreshX,refreshTikTok,refreshReview,recover,recoveryNotice,refreshDraft,resumeImage};
+  return {pick,action,step,refreshX,refreshTikTok,refreshReview,recover,recoveryNotice,refreshDraft,resumeImage,previewPair};
 }

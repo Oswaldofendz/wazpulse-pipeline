@@ -115,7 +115,7 @@ export function telegram(env, net) {
       form.set('chat_id',env.TELEGRAM_CHAT_ID);
       form.set('disable_notification','true');
       form.set('media',JSON.stringify(assets.map((asset,i)=>({type:'document',media:'attach://image'+i,...(i===0?{caption}:{} )}))));
-      for(const [i,asset] of assets.entries())form.set('image'+i,new Blob([asset.png],{type:'image/png'}),asset.filename);
+      for(const [i,asset] of assets.entries())form.set('image'+i,new Blob([asset.png],{type:/\.jpe?g$/i.test(asset.filename)?'image/jpeg':'image/png'}),asset.filename);
       const result=await net.json(url('sendMediaGroup'),{method:'POST',body:form},45_000,10_000_000);
       if(!result.ok)throw new ServiceError('telegram-album',result.error_code||0,{rejected:true,retryAfter:result.parameters?.retry_after});
       return result.result;
@@ -125,7 +125,7 @@ export function telegram(env, net) {
       form.set('chat_id', env.TELEGRAM_CHAT_ID);
       form.set('caption', caption.slice(0, 950));
       if (typeof image === 'string') form.set('document', image);
-      else form.set('document', new Blob([image], {type: 'image/png'}), filename);
+      else form.set('document', new Blob([image], {type:/\.jpe?g$/i.test(filename)?'image/jpeg':'image/png'}), filename);
       const data = await net.json(url('sendDocument'), {method: 'POST', body: form}, 45_000);
       if (!data.ok) throw new ServiceError('telegram', data.error_code || 0,{rejected:true,retryAfter:data.parameters?.retry_after});
       return data.result;

@@ -1,5 +1,7 @@
 # WaCapital online
 
+**02/12/2026:** [doble imagen opcional para X](docs/growth-research-2026-11-18.md). Al preparar cada texto puedes elegir la portada habitual o dos imágenes complementarias: protagonista y contexto. La revisión de Telegram y el enlace móvil admiten ambos archivos, con créditos de los retratos y distinción entre datos de mercado e ilustraciones.
+
 **01/12/2026:** [corrección de solicitudes nuevas de vídeo](docs/bot-availability.md). El vídeo narrado utiliza la fuente original sin depender de que el carrusel cumpla su maquetación. Se corrigieron el margen de almacenamiento y el rechazo de aperturas breves; los rechazos dejan explicación visible y diagnóstico privado.
 
 **01/12/2026:** [investigación y mejoras editoriales](docs/growth-research-2026-11-18.md) y [lista de tareas verificable](docs/optimization-plan.json). Selección de noticias con actualidad y variedad, tuits con hechos concretos, guiones de ritmo variable y medición de retención en `/auditoria`. El orden editorial es una hipótesis propia; no representa una probabilidad de viralidad ni datos de tendencias. Se conservan el coste gratuito y la aprobación humana.

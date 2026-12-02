@@ -13,9 +13,10 @@ async function fixture(kind='c') {
   const story=s.db.native.prepare('SELECT * FROM stories').get();
   s.db.native.prepare("UPDATE stories SET state='approved',approved_at=? WHERE id=?").run(NOW,story.id);
   const cover={file_id:'approved-cover',filename:'WaCapital-test-X.png'};
-  if(kind==='c') {
+  if(kind==='c'||kind==='p') {
     s.db.native.prepare("INSERT INTO channel_jobs(story_id,platform,state,delivery,draft_message,created_at) VALUES(?,'x','approved','sent','101',?)").run(story.id,NOW);
     s.db.native.prepare("INSERT INTO channel_assets(story_id,platform,position,filename,file_id) VALUES(?,'x',0,?,?)").run(story.id,cover.filename,cover.file_id);
+    if(kind==='p'){cover.files=[cover,{file_id:'approved-second',filename:'WaCapital-test-X-2.jpg'}];s.db.native.prepare("INSERT INTO channel_assets(story_id,platform,position,filename,file_id) VALUES(?,'x',1,?,?)").run(story.id,cover.files[1].filename,cover.files[1].file_id);}
   }else {
     s.db.native.prepare("INSERT INTO visual_jobs(story_id,state,created_at) VALUES(?,'approved',?)").run(story.id,NOW);
     s.db.native.prepare("INSERT INTO visual_assets(story_id,position,filename,delivery,file_id) VALUES(?,0,?,'sent',?)").run(story.id,cover.filename,cover.file_id);
@@ -33,6 +34,17 @@ async function fixture(kind='c') {
   const serve=req=>shareXRequest(req,s.env,{fetcher,now:()=>NOW});
   return {...s,story,cover,url,credentials,request,serve,shareState:state};
 }
+
+test('a double-image capability serves both approved files in their selected order',async()=>{
+ const s=await fixture('p'),r=await s.serve(s.request()),data=await r.json();assert.equal(r.status,200);assert.deepEqual(data.images.map(f=>f.filename),s.cover.files.map(f=>f.filename));for(const position of[0,1])assert.equal((await s.serve(s.request('/share/x/image/'+position))).status,200);const requested=s.shareState.calls.filter(c=>c.url.endsWith('/getFile')).map(c=>JSON.parse(c.options.body).file_id);assert.deepEqual(requested,['approved-cover','approved-second']);assert.equal((await s.serve(s.request('/share/x/image/2'))).status,404);
+});
+test('the sharing page exposes both preview and download elements without third-party scripts',async()=>{const s=await fixture('p'),r=await s.serve(new Request(ORIGIN+'/share/x')),html=await r.text();for(const id of['previews','cover','cover2','save','save2'])assert.ok(html.includes('id="'+id+'"'));assert.match(r.headers.get('Content-Security-Policy'),/script-src 'self'/);assert.equal(r.headers.get('Referrer-Policy'),'no-referrer');});
+test('double-image authorization fails if the second file changes, disappears or loses approval',async()=>{
+ for(const change of["UPDATE channel_assets SET file_id='replacement' WHERE position=1","DELETE FROM channel_assets WHERE position=1","UPDATE channel_jobs SET state='review'"]){const s=await fixture('p');s.db.native.exec(change);assert.equal((await s.serve(s.request())).status,401);assert.equal(s.shareState.calls.length,0);}
+});
+test('photo files retain their JPEG media type when loaded for sharing',async()=>{
+ const s=await fixture('p'),jpeg=new Uint8Array([255,216,255,224,1,2,3]);const response=await shareXRequest(s.request('/share/x/image/1'),s.env,{now:()=>NOW,fetcher:async url=>url.endsWith('/getFile')?Response.json({ok:true,result:{file_path:'documents/photo.jpg'}}):new Response(jpeg)});assert.equal(response.status,200);assert.equal(response.headers.get('Content-Type'),'image/jpeg');assert.deepEqual(new Uint8Array(await response.arrayBuffer()),jpeg);
+});
 test('share capability is short-lived, holds no admin secret and does not enter request paths',async()=>{
   const s=await fixture(),u=new URL(s.url);
   assert.equal(u.pathname,'/share/x');assert.equal(u.search,'');
@@ -96,7 +108,7 @@ test('Telegram approval recovery updates the same message with the combined-shar
   assert.ok(buttons[0].url.startsWith(ORIGIN+'/share/x#'));
   assert.equal(buttons[1].text,'Abrir X solo con texto');
 });
-test('oversized or non-PNG Telegram responses do not become shareable images',async()=>{
+test('oversized or non-image Telegram responses do not become shareable images',async()=>{
   const s=await fixture();
   for(const data of [new Uint8Array(1_900_001),new TextEncoder().encode('<html>no image</html>')]) {
     const response=await shareXRequest(s.request('/share/x/image'),s.env,{now:()=>NOW,fetcher:async url=>url.endsWith('/getFile')?
