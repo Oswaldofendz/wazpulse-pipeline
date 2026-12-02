@@ -1,5 +1,13 @@
 [
   {
+    "name": "Elon Musk",
+    "author": "NASA/Kim Shiflett",
+    "license": "Public domain",
+    "licenseUrl": "https://creativecommons.org/publicdomain/mark/1.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Elon_Musk_at_the_SpaceX_CRS-8_post-launch_press_conference_(25711174644)_(cropped).jpg",
+    "changes": "Recorte de presentación mediante CSS; foto de archivo de 2016"
+  },
+  {
     "name": "Richard Teng",
     "author": "Binance",
     "license": "CC BY 4.0",

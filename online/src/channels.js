@@ -35,6 +35,7 @@ export function imageWaitNotice(result,platform){
 export function newsCard(story) {
   const e=JSON.parse(story.editorial);
   const date=new Date(story.published_at).toLocaleDateString('es-ES',{timeZone:'UTC',day:'2-digit',month:'short'});
+  if(e.provider==='owner-test-es')return['🧪 PRUEBA · '+story.source,e.headline,date+' · '+new Date(story.published_at).toISOString().slice(11,16)+' UTC'].join('\n\n');
   if (e.provider === FAST_EDITORIAL_PROVIDER) {
     const time = new Date(story.published_at).toISOString().slice(11, 16);
     return ['🚨 ÚLTIMA HORA · ' + story.source, e.headline, date + ' · ' + time + ' UTC'].join('\n\n');
@@ -54,7 +55,7 @@ function draftText(story,platform,xCopy=null,savedKit=null) {
     const x=xPublication(story,option.text);
     return option.label+'\n'+x.text+'\n'+x.weightedLength+'/280 caracteres ponderados';
   }).join('\n\n') : kit.x.text+'\n\n'+kit.x.weightedLength+'/280 caracteres ponderados';
-  const body=platform==='x' ? xText+'\n\nElige texto y formato: portada o dos imágenes complementarias para adjuntar juntas en X.' :
+  const body=platform==='x' ? xText+(xCopy?.visualSubjects?'\n\nDoble imagen: '+xCopy.visualSubjects.join(' + ')+'.':'')+'\n\nElige texto y formato: portada o dos imágenes complementarias para adjuntar juntas en X.' :
     kit[platform].caption+'\n\n'+(kit.quality?.ready===false?'El guion necesita más contexto o una redacción más breve. Pulsa «Completar guion» para prepararlo con el titular y el extracto guardados.':kit.slides.length+' láminas:\n'+kit.slides.map((s,i)=>(i+1)+'. '+s.title+'\n'+s.body).join('\n\n'));
   const text=['📝 Borrador · '+platforms[codes[platform]],body,
     ...(platform==='x'?['Fuente: '+story.source_url]:[]),
@@ -211,7 +212,8 @@ export function createChannels(env,{fetcher=fetch,now=Date.now,render,generate}=
     await db.run("UPDATE channel_jobs SET delivery='sending' WHERE story_id=? AND platform=?",id,platform);
     try {
       const choices=platform==='x'?xDraftOptions(story):[];
-      const xCopy=choices.length?{options:choices,selected:null}:null;
+      const currentX=platform==='x'?await getJob(id,'x'):null,description=platform==='x'?await pairImages.describe({...story,visualRevision:xRevision(currentX)}):null;
+      const xCopy=choices.length?{options:choices,selected:null,visualSubjects:description.plan.frames.map(f=>f.label)}:null;
       if(xCopy)await db.set(xCopyKey(id),xCopy);
       let kit=null;
       if(platform!=='x'){
@@ -334,7 +336,7 @@ export function createChannels(env,{fetcher=fetch,now=Date.now,render,generate}=
     if(assets.n)return {state:'not-editable'};
     const story=await db.first("SELECT * FROM stories WHERE id=? AND state='approved'",id);
     if(!story)return {state:'approval-required'};
-    if(platform==='x'){let copy=job.x_copy?JSON.parse(job.x_copy):{options:xDraftOptions(story),selected:null};if(!job.x_copy)await db.set(xCopyKey(id),copy);await edit(job,draftText(story,'x',copy),{inline_keyboard:[...xPrepareButtons(id,copy.options),[{text:'Ver texto completo y fuente',callback_data:'infox:'+id}],[{text:'Cancelar este formato',callback_data:'cancelx:'+id}]]});return{state:'draft',ready:true,formats:['single','pair']};}
+    if(platform==='x'){let copy=job.x_copy?JSON.parse(job.x_copy):{options:xDraftOptions(story),selected:null};if(!copy.visualSubjects){copy.visualSubjects=(await pairImages.describe({...story,visualRevision:xRevision(job)})).plan.frames.map(f=>f.label);await db.set(xCopyKey(id),copy);}await edit(job,draftText(story,'x',copy),{inline_keyboard:[...xPrepareButtons(id,copy.options),[{text:'Ver texto completo y fuente',callback_data:'infox:'+id}],[{text:'Cancelar este formato',callback_data:'cancelx:'+id}]]});return{state:'draft',ready:true,formats:['single','pair']};}
     const source=JSON.parse(story.editorial);
     const script=source.marketSnapshot?null:await draftTikTok(story,env,db,now(),{retry:true});
     const kit=socialKitV2(script?{...story,editorial:JSON.stringify(script)}:story,{platform});

@@ -1,4 +1,4 @@
-import {BACKEND, DAY, normalizeStory, validateEditorial, isOwner, makePack} from './domain.js';
+import {BACKEND, DAY, normalizeStory, validateEditorial, isOwner, makePack,clean,publicSourceUrl} from './domain.js';
 import {store} from './store.js';
 import {network, telegram, ServiceError} from './io.js';
 import {createMedia} from './media.js';
@@ -6,7 +6,7 @@ import {createChannels, newsCard, newsButtons} from './channels.js';
 import {createVideos} from './videos.js';
 import {createMotionVideos} from './motion-videos.js';
 import {createFast} from './fast.js';
-import {FAST_EDITORIAL_PROVIDER} from './fast-editorial.js';
+import {FAST_EDITORIAL_PROVIDER,fastEditorial} from './fast-editorial.js';
 import {shareOrigin} from './share-x.js';
 import {tiktokConnectUrl} from './tiktok-auth.js';
 import {videoRequestText} from './video-progress.js';
@@ -68,6 +68,27 @@ export function createPipeline(env, {fetcher = fetch, now = Date.now} = {}) {
     let updated=0,failed=0;
     for(const row of rows)try{await bot.buttons(row.message_id,newsButtons(row.id));updated++;}catch(error){failed++;if(error.status===429)break;}
     return{state:failed?'partial':'updated',selected:rows.length,updated,failed};
+  }
+
+  // Explicit owner test: a reviewed translation of an already collected source.
+  // No AI, quota reset, invented source or overwrite of a reviewed edition.
+  async function sendTestNews(id,headline) {
+    if(!active())return{state:'disabled'};
+    if(!/^[a-f0-9]{32}$/.test(id||'')||typeof headline!=='string'||headline!==clean(headline,500)||headline.length<8)return{state:'invalid'};
+    const story=await db.first('SELECT * FROM stories WHERE id=?',id),key='manual_news_test:'+id;
+    if(!story)return{state:'not-found'};
+    const previous=await db.first('SELECT value FROM runtime WHERE key=?',key);
+    if(previous)return{state:story.notification==='sent'?'already-sent':story.notification==='uncertain'?'unconfirmed':'in-progress',id};
+    if(story.state!=='new'||story.notification!=='new'||story.editorial||story.priority<minimum()||!publicSourceUrl(story.source_url)||story.published_at>now()||story.published_at<now()-DAY)return{state:'not-editable'};
+    const numbers=value=>(value.match(/\d+(?:[.,]\d+)*/g)||[]).map(n=>n.replace(',','.'));
+    const known=new Set(numbers(story.title+' '+story.snippet));if(numbers(headline).some(n=>!known.has(n)))return{state:'unsupported-number'};
+    const editorial={...fastEditorial(headline,story.source),provider:'owner-test-es',strength:null,reasoning:'Traducción manual de prueba del titular recogido; conserva la fuente original.'};
+    const reserved=await db.run('INSERT OR IGNORE INTO runtime(key,value) VALUES(?,?)',key,JSON.stringify({at:now()}));if(!reserved.meta?.changes)return{state:'in-progress',id};
+    const prepared=await db.first("UPDATE stories SET state='ready',editorial=?,lease_until=0 WHERE id=? AND state='new' AND notification='new' AND editorial IS NULL RETURNING id",JSON.stringify(editorial),id);
+    if(!prepared)return{state:'not-editable'};
+    await sendReview(id);
+    const delivered=await db.first('SELECT notification,message_id FROM stories WHERE id=?',id);
+    return{state:delivered.notification==='sent'?'sent':delivered.notification==='uncertain'?'unconfirmed':'pending',id,...(delivered.notification==='sent'?{messageId:delivered.message_id}:{})};
   }
 
   async function deliverPack(id, force = false) {
@@ -283,5 +304,5 @@ export function createPipeline(env, {fetcher = fetch, now = Date.now} = {}) {
     }
     return result;
   }
-  return {tick, status, drainInbox, handleUpdate, sendReview, deliverPack,refreshNewsControls};
+  return {tick, status, drainInbox, handleUpdate, sendReview, deliverPack,refreshNewsControls,sendTestNews};
 }

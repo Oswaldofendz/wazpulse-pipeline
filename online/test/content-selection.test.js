@@ -26,6 +26,10 @@ test('future and invalid dates cannot become current content',()=>{
  assert.equal(audienceFit(story('Fed announcement',{published_at:NOW+1}),{now:NOW}).eligible,false);
  assert.equal(audienceFit(story('Fed announcement',{published_at:NaN}),{now:NOW}).eligible,false);
 });
+test('named space and AI companies are relevant business topics without boosting unrelated celebrity headlines',()=>{
+ for(const name of['SpaceX','Starlink','Blue Origin','OpenAI','Anthropic'])assert.equal(audienceFit(story(name+' announces a new mission'),{now:NOW}).topic,'companies');
+ assert.equal(audienceFit(story('Elon Musk attends a birthday party'),{now:NOW}).topic,'general');
+});
 test('a single SQL read ranks fresh candidates with delivered history and respects active processing leases',async()=>{
  const s=setup(),db=store(s.env.DB);
  const insert=(id,title,state,published,notification='new',lease=0)=>s.db.native.prepare('INSERT INTO stories(id,event_key,title,source,source_url,published_at,priority,snippet,state,notification,created_at,lease_until) VALUES(?,?,?,\'Fixture\',?,?,70,\'Source\',?,?,?,?)').run(id,id,title,'https://example.test/'+id,published,state,notification,NOW,lease);

@@ -1,5 +1,14 @@
 // Verified archive portraits. Image bytes are fetched once and cached in D1.
 export const newsPortraits={
+  "musk": {
+  "name": "Elon Musk",
+  "author": "NASA/Kim Shiflett",
+  "license": "Public domain",
+  "licenseUrl": "https://creativecommons.org/publicdomain/mark/1.0/",
+  "source": "https://commons.wikimedia.org/wiki/File:Elon_Musk_at_the_SpaceX_CRS-8_post-launch_press_conference_(25711174644)_(cropped).jpg",
+  "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a6/Elon_Musk_at_the_SpaceX_CRS-8_post-launch_press_conference_%2825711174644%29_%28cropped%29.jpg/960px-Elon_Musk_at_the_SpaceX_CRS-8_post-launch_press_conference_%2825711174644%29_%28cropped%29.jpg",
+  "fallbackUrl": "https://upload.wikimedia.org/wikipedia/commons/a/a6/Elon_Musk_at_the_SpaceX_CRS-8_post-launch_press_conference_%2825711174644%29_%28cropped%29.jpg"
+},
   "teng": {
     "name": "Richard Teng",
     "author": "Binance",

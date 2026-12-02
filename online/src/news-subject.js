@@ -3,6 +3,7 @@ const subjects=[
   [/\bbitcoin\b|\bbtc\b/,'Bitcoin','BTC','coin'],[/\bethereum\b|\bether\b|\beth\b/,'Ethereum','ETH','coin'],
   [/\bsolana\b/,'Solana','SOL','coin'],[/\bxrp\b/,'XRP','XRP','coin'],[/\bnvidia\b|\bnvda\b/,'Nvidia','NVIDIA','chip'],
   [/\btesla\b|\btsla\b/,'Tesla','TESLA','car'],[/\banthropic\b/,'Anthropic','ANTHROPIC','chip'],[/\bopenai\b/,'OpenAI','OPENAI','chip'],
+  [/\bspacex\b|\bspace x\b/,'SpaceX','SPACEX','company'],[/\bstarlink\b/,'Starlink','STARLINK','company'],[/\bblue origin\b/,'Blue Origin','BLUE ORIGIN','company'],[/\busd1\b/,'USD1','USD1','coin'],
   [/\bs&p\s*500\b/,'S&P 500','S&P 500','market'],[/\bnasdaq\b/,'Nasdaq','NASDAQ','market'],[/\bdow jones\b/,'Dow Jones','DOW JONES','market'],
   [/\bfed\b|federal reserve|reserva federal/,'Reserva Federal','FED','bank'],[/\becb\b|\bbce\b|european central bank/,'Banco Central Europeo','BCE','bank'],
   [/\btrump\b/,'Donald Trump','TRUMP','politics'],[/\bvance\b/,'JD Vance','VANCE','politics'],
@@ -13,9 +14,9 @@ const subjects=[
   [/\bamazon\b/,'Amazon','AMAZON','company'],[/\bapple\b/,'Apple','APPLE','company'],[/\bmicrosoft\b/,'Microsoft','MICROSOFT','chip'],
   [/\bgold\b|\boro\b/,'Oro','ORO','gold'],[/\boil\b|\bpetroleo\b/,'Petróleo','PETRÓLEO','energy']
 ];
-export function newsSubjects(title){
+export function newsSubjects(title,max=4){
   const text=normal(title);
-  return subjects.map(([pattern,name,label,kind])=>({name,label,kind,index:text.search(pattern)})).filter(item=>item.index>=0).sort((a,b)=>a.index-b.index).slice(0,4);
+  return subjects.map(([pattern,name,label,kind])=>({name,label,kind,index:text.search(pattern)})).filter(item=>item.index>=0).sort((a,b)=>a.index-b.index).slice(0,max);
 }
 export function headlineMovement(value){
   const text=normal(value).replace(/^[^\p{L}\p{N}]+/u,'').replace(/\s+/g,' ');

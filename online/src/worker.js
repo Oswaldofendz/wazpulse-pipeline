@@ -25,6 +25,7 @@ import {quotaAwareEnv,mediaQuotaStatus} from './media-quota.js';
 import {operationsStatus} from './operations-status.js';
 import {videoReviewRequest,notifyVideoAccess,videoReviewUrl} from './video-review.js';
 import {newsCandidates,rankNews,audienceFit,CONTENT_POLICY_VERSION} from './content-selection.js';
+import{createXPairImages}from'./x-pair.js';
 
 const json = (data, status = 200) => Response.json(data, {status, headers: {'Cache-Control': 'no-store'}});
 const active = env => env.PIPELINE_ENABLED === 'true';
@@ -48,7 +49,7 @@ export default {
     if(['/tiktok/connect','/tiktok/connect.js','/tiktok/start','/tiktok/callback'].includes(path))return tiktokAuthRequest(request,env);
     if(path==='/auditoria'||path==='/auditoria/app.js')return auditRequest(request);
     if (path === '/health' && request.method === 'GET') {
-      return json({service: 'wacapital-online', version: '0.27.0', enabled: active(env), databaseBound: Boolean(env.DB), mediaEnabled: env.MEDIA_ENABLED === 'true',videoEnabled:env.VIDEO_ENABLED==='true',videoMode:'generative-motion',narration:env.VIDEO_NARRATION_ENABLED==='true',creatorEditing:env.VIDEO_CREATOR_ENABLED==='true',videoPresentation:env.VIDEO_NARRATION_ENABLED==='true'&&env.VIDEO_CREATOR_ENABLED==='true'?'layered-news-v1':'full-frame'});
+      return json({service: 'wacapital-online', version: '0.28.0', enabled: active(env), databaseBound: Boolean(env.DB), mediaEnabled: env.MEDIA_ENABLED === 'true',videoEnabled:env.VIDEO_ENABLED==='true',videoMode:'generative-motion',narration:env.VIDEO_NARRATION_ENABLED==='true',creatorEditing:env.VIDEO_CREATOR_ENABLED==='true',videoPresentation:env.VIDEO_NARRATION_ENABLED==='true'&&env.VIDEO_CREATOR_ENABLED==='true'?'layered-news-v1':'full-frame'});
     }
     if (path === '/telegram/webhook' && request.method === 'POST') {
       if (!await secretMatches(request.headers.get('X-Telegram-Bot-Api-Secret-Token'), env.TELEGRAM_WEBHOOK_SECRET)) return json({error: 'Unauthorized'}, 401);
@@ -71,6 +72,9 @@ export default {
       if (!env.DB) return json({error: 'Database not configured'}, 503);
       try {
         const pipeline = createPipeline(env);
+        if(path==='/admin/news-test'&&request.method==='POST'){const input=JSON.parse(await readBounded(request,2000));return json(await pipeline.sendTestNews(input.id,input.headline));}
+        const pairPlan=path.match(/^\/admin\/x-pair\/([a-f0-9]{32})\/plan$/);
+        if(pairPlan&&request.method==='GET'){const db=store(env.DB),story=await db.first('SELECT * FROM stories WHERE id=?',pairPlan[1]);if(!story)return json({error:'Not found'},404);const revision=await db.first('SELECT value FROM runtime WHERE key=?','channel_x_revision:'+story.id);return json(await createXPairImages(env).describe({...story,visualRevision:revision?JSON.parse(revision.value):0}));}
         if(path==='/admin/news-controls/refresh'&&request.method==='POST')return json(await pipeline.refreshNewsControls());
         if(path==='/admin/operations-status'&&request.method==='GET')return json(await operationsStatus(env));
         const xPairPreview=path.match(/^\/admin\/x-pair\/([a-f0-9]{32})\/preview\/([01])$/);

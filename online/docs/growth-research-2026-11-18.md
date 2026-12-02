@@ -1,5 +1,17 @@
 # WaCapital: investigación y aplicación editorial
 
+## Jerarquía de entidades y prueba manual: 2 de diciembre de 2026
+
+La versión **0.28.0** aplica una pirámide editorial a los datos originales: participantes del titular, entidades directamente relacionadas del párrafo y menciones de contexto. Conserva las frases que justifican la elección y explica los papeles de entidad afectada, contraparte y portavoz. No utiliza los nombres añadidos por un titular generado para sustituir los de la fuente. Las menciones incidentales y los familiares con el mismo apellido no se convierten en protagonistas.
+
+En el ejemplo de hackeo de Binance con Teng y Corea del Norte, selecciona **Binance + Corea del Norte**. En una noticia que vincula SpaceX con Musk, selecciona **SpaceX + Elon Musk**. El logotipo identificado de [Binance](https://commons.wikimedia.org/wiki/File:Binance_Logo.svg) y el de [SpaceX](https://commons.wikimedia.org/wiki/File:SpaceX_logo_black.svg) conservan su geometría; se incluyen fuentes y créditos en el repositorio. Musk utiliza una [foto de archivo de NASA/Kim Shiflett de 2016](https://commons.wikimedia.org/wiki/File:Elon_Musk_at_the_SpaceX_CRS-8_post-launch_press_conference_(25711174644)_(cropped).jpg), identificada como archivo y dominio público. Estas identidades no gastan generación de imágenes. Las demás imágenes específicas siguen utilizando los generadores disponibles. Una mención geográfica no se presenta como prueba de responsabilidad. Las cotizaciones válidas y el movimiento explícito de un activo mantienen su tratamiento de gráfico.
+
+Los borradores de X muestran los dos sujetos antes de escoger la doble imagen. La consulta privada `/admin/x-pair/ID/plan` describe la selección sin generar, modificar estados ni gastar IA; los planes guardados conservan su versión anterior. Se amplió la clasificación de temas empresariales a SpaceX, Starlink, Blue Origin, OpenAI y Anthropic. Una mención aislada de Musk en una noticia social no recibe esa prioridad empresarial.
+
+Se entregó una noticia real recogida de CoinTelegraph, «Los USD1 congelados tras el hackeo de Binance vuelven a la plataforma», mediante una traducción manual revisada del titular. El envío quedó confirmado como mensaje 3080, con controles de revisión funcionales y sin publicar en redes. La vía privada de pruebas no reinicia cupos, no reenvía entregas inciertas y no modifica noticias revisadas. El cupo automático de avisos ya consumido se detectó como una tarea distinta de continuidad y se aborda después de esta entrega visual.
+
+Validación: **405 pruebas aprobadas**, comprobación local de logotipos, recorte, contraste y créditos, y despliegue `31035a26-7bef-4fad-8d69-3d24f3c18102`. La consulta en línea confirmó el plan nuevo para la noticia de prueba, Binance + USD1, sin generar imágenes. El plan antiguo del caso de Teng permaneció congelado en `x-pair-v1`. La revisión pública de X sigue mostrando los mismos cinco posts con 4–14 vistas y sin interacciones visibles; no existe todavía una muestra nueva que permita atribuir una mejora de alcance a estos cambios. La claridad y la identificación inmediata de los sujetos son hipótesis editoriales coherentes con la [guía de X](https://business.x.com/en/basics/get-your-business-started-with-x), no una probabilidad de viralidad calculada.
+
 ## Menú compacto, contexto y regeneración: 2 de diciembre de 2026
 
 Tareas realizadas en orden y activadas en la versión **0.27.0**:

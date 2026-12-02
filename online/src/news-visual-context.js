@@ -18,6 +18,7 @@ export function newsVisualCountries(story){
  const find=text=>countries.map(([name,english,pattern,flag])=>({name,english,flag,index:text.search(pattern)})).filter(c=>c.index>=0).sort((a,b)=>a.index-b.index);
  const direct=find(headline);return(direct.length?direct:find(excerpt)).slice(0,2);
 }
+export function countryMentions(value){const text=norm(value);return countries.map(([name,english,pattern,flag])=>({name,english,flag,index:text.search(pattern)})).filter(c=>c.index>=0).sort((a,b)=>a.index-b.index);}
 export function countryContext(countries){
  if(!countries.length)return null;
  return{label:countries.map(c=>c.name).join(' · '),direction:'A photographic close-up of '+countries.map(c=>'the correctly identifiable national flag of '+c.english+(c.flag?' ('+c.flag+')':'')).join(' beside ')+' as the clear focal subject. Flags represent the countries mentioned in the news; do not depict an attack or assign guilt. No person, anonymous hacker, mask or generic office scene.'};
