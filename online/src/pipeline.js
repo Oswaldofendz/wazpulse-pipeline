@@ -62,6 +62,14 @@ export function createPipeline(env, {fetcher = fetch, now = Date.now} = {}) {
     }
   }
 
+  async function refreshNewsControls() {
+    if(!active())return{state:'disabled',updated:0};
+    const rows=await db.all("SELECT id,message_id FROM stories WHERE notification='sent' AND state IN ('pending','ready','approved') AND length(message_id)>0 AND published_at>=? ORDER BY published_at DESC LIMIT 24",now()-2*DAY);
+    let updated=0,failed=0;
+    for(const row of rows)try{await bot.buttons(row.message_id,newsButtons(row.id));updated++;}catch(error){failed++;if(error.status===429)break;}
+    return{state:failed?'partial':'updated',selected:rows.length,updated,failed};
+  }
+
   async function deliverPack(id, force = false) {
     const story = await db.claimPack(id, force);
     if (!story) return false;
@@ -275,5 +283,5 @@ export function createPipeline(env, {fetcher = fetch, now = Date.now} = {}) {
     }
     return result;
   }
-  return {tick, status, drainInbox, handleUpdate, sendReview, deliverPack};
+  return {tick, status, drainInbox, handleUpdate, sendReview, deliverPack,refreshNewsControls};
 }

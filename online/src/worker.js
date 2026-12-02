@@ -48,7 +48,7 @@ export default {
     if(['/tiktok/connect','/tiktok/connect.js','/tiktok/start','/tiktok/callback'].includes(path))return tiktokAuthRequest(request,env);
     if(path==='/auditoria'||path==='/auditoria/app.js')return auditRequest(request);
     if (path === '/health' && request.method === 'GET') {
-      return json({service: 'wacapital-online', version: '0.25.0', enabled: active(env), databaseBound: Boolean(env.DB), mediaEnabled: env.MEDIA_ENABLED === 'true',videoEnabled:env.VIDEO_ENABLED==='true',videoMode:'generative-motion',narration:env.VIDEO_NARRATION_ENABLED==='true',creatorEditing:env.VIDEO_CREATOR_ENABLED==='true'});
+      return json({service: 'wacapital-online', version: '0.25.1', enabled: active(env), databaseBound: Boolean(env.DB), mediaEnabled: env.MEDIA_ENABLED === 'true',videoEnabled:env.VIDEO_ENABLED==='true',videoMode:'generative-motion',narration:env.VIDEO_NARRATION_ENABLED==='true',creatorEditing:env.VIDEO_CREATOR_ENABLED==='true'});
     }
     if (path === '/telegram/webhook' && request.method === 'POST') {
       if (!await secretMatches(request.headers.get('X-Telegram-Bot-Api-Secret-Token'), env.TELEGRAM_WEBHOOK_SECRET)) return json({error: 'Unauthorized'}, 401);
@@ -71,6 +71,7 @@ export default {
       if (!env.DB) return json({error: 'Database not configured'}, 503);
       try {
         const pipeline = createPipeline(env);
+        if(path==='/admin/news-controls/refresh'&&request.method==='POST')return json(await pipeline.refreshNewsControls());
         if(path==='/admin/operations-status'&&request.method==='GET')return json(await operationsStatus(env));
         const xPairPreview=path.match(/^\/admin\/x-pair\/([a-f0-9]{32})\/preview\/([01])$/);
         if(xPairPreview&&request.method==='POST'){const result=await createChannels(env).previewPair(xPairPreview[1],Number(xPairPreview[2]));return result.state==='preview'?new Response(result.bytes,{headers:{'Content-Type':result.bytes[0]===255?'image/jpeg':'image/png','Cache-Control':'private, no-store'}}):json(result,409);}

@@ -261,7 +261,7 @@ test('the first RSS message is Spanish and its X button works with the editorial
   for (const action of ['pickx','picki','pickt','reject']) {
     assert.ok(buttons.some(button=>button.callback_data===action+':'+story.id),action);
   }
-  assert.ok(buttons.some(button=>button.url===story.source_url));
+  assert.ok(buttons.every(button=>!button.url));
   assert.equal(story.state,'pending');
   const p=createPipeline(s.env,{fetcher:s.fetcher,now:()=>s.fastState.clock});await p.tick({collect:false});
   assert.equal(s.db.native.prepare('SELECT used FROM daily_budget WHERE day=?').get('2026-11-05').used,6);

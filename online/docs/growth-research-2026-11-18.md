@@ -1,5 +1,12 @@
 # WaCapital: investigación y aplicación editorial
 
+## Menú del bot y referencia de vídeo: 2 de diciembre de 2026
+
+1. **Completado: explicar la doble imagen.** Es un flujo mixto: catálogo de fotos de archivo identificadas cuando existe el retrato, generación de IA contextual para las imágenes que faltan y gráficos a partir de cotizaciones guardadas cuando están disponibles. Los resultados se almacenan en caché por noticia y posición. El catálogo no es un conjunto de láminas terminadas para repetir en noticias distintas.
+2. **Completado: simplificar y activar el menú.** La versión 0.25.1 muestra Twitter, TikTok, Instagram, Video y Descartar en las tarjetas iniciales. Se retiró Ver fuente, incluido el acceso de la revisión de vídeo, y los accesos a crear vídeo se llaman Video. Se mantienen los identificadores de acción, la fuente guardada y la aprobación final de los borradores. La actualización privada de controles modifica únicamente los teclados de hasta 24 noticias recientes enviadas y elegibles; no reenvía mensajes ni cambia estados. Se actualizaron 19 tarjetas con confirmación y sin errores. Pasaron 384 pruebas.
+3. **Pendiente de acceso: revisar la referencia.** El usuario aportó [este TikTok de Fheren Ferry](https://www.tiktok.com/@fherenferry/video/7714709238974614806). La página exige acceso y fecha de nacimiento; se cedió el control al usuario. Todavía no hay una revisión completa de montaje, voz o audio. No se atribuyen al vídeo características deducidas de sus miniaturas.
+4. **Pendiente: convertir la revisión en mejoras verificables.** Después de acceder al vídeo, registrar duración, apertura, longitud y tipo de planos, relación de cada plano con la narración, subtítulos, pausas, énfasis y cierre. Compararlo con el guion, voz y montaje actuales antes de cambiar parámetros o generar una muestra. Se conserva el límite de coste de 0 € y la aprobación humana.
+
 ## Doble imagen para X: 2 de diciembre de 2026
 
 Las referencias aportadas muestran dos imágenes adyacentes con funciones distintas: persona o activo, y contexto de la noticia o gráfico. El texto principal vive en el tuit; las imágenes tienen poco texto, recortes claros y una relación inmediata entre ambas. Este análisis describe el estilo visual de las referencias, no demuestra una mejora de alcance.

@@ -40,11 +40,10 @@ export function newsCard(story) {
   if(e.provider===SOURCE_BRIEF_PROVIDER)return['📰 NOTICIA RECIENTE · '+story.source,e.headline,date+' · '+new Date(story.published_at).toISOString().slice(11,16)+' UTC'].join('\n\n');
   return ['📰 '+e.headline,story.source+' · '+date+(e.marketSnapshot?' · '+new Date(e.marketSnapshot.at).toISOString().slice(11,16)+' UTC':'')].join('\n\n');
 }
-export function newsButtons(id, sourceUrl) {
-  return {inline_keyboard:[[{text:'Aprobar para Twitter/X',callback_data:'pickx:'+id}],
-    [{text:'Aprobar para TikTok',callback_data:'pickt:'+id},{text:'Aprobar para Instagram',callback_data:'picki:'+id}],
-    [{text:'Crear vídeo de esta noticia',callback_data:'vid:'+id}],
-    ...(sourceUrl ? [[{text:'Ver fuente',url:sourceUrl}]] : []),
+export function newsButtons(id) {
+  return {inline_keyboard:[[{text:'Twitter',callback_data:'pickx:'+id}],
+    [{text:'TikTok',callback_data:'pickt:'+id},{text:'Instagram',callback_data:'picki:'+id}],
+    [{text:'Video',callback_data:'vid:'+id}],
     [{text:'Descartar',callback_data:'reject:'+id}]]};
 }
 function draftText(story,platform,xCopy=null,savedKit=null) {
@@ -137,10 +136,10 @@ export function createChannels(env,{fetcher=fetch,now=Date.now,render,generate}=
     const approval={text:approveLabel,callback_data:'ok'+codes[job.platform]+':'+job.story_id};
     const success=await edit(job,'✅ '+platforms[codes[job.platform]]+' · Listo para revisar\n\n'+(job.platform==='x'?x.text+'\n\n'+x.weightedLength+'/280 caracteres ponderados.':kit[job.platform].caption)+
       (x?'\n\nRevisa el texto y '+(pair?'las dos imágenes':'la portada')+'. Pulsa «Aprobar y compartir en X» para habilitar los botones de compartir.':'\n\nRevisa el grupo de '+kit.slides.length+' láminas recibido. Aprobar confirma el material; no publica.'),
-      {inline_keyboard:[[approval],[{text:'Crear vídeo de esta noticia',callback_data:'vid:'+job.story_id}],[{text:'Descartar',callback_data:'cancel'+codes[job.platform]+':'+job.story_id}]]});
+      {inline_keyboard:[[approval],[{text:'Video',callback_data:'vid:'+job.story_id}],[{text:'Descartar',callback_data:'cancel'+codes[job.platform]+':'+job.story_id}]]});
     const cover=x&&!pair?await db.first("SELECT message_id FROM channel_assets WHERE story_id=? AND platform='x' AND position=0 AND length(file_id)>0",job.story_id):null;
     const imageSuccess=await editCoverButtons(cover,{inline_keyboard:[[approval]]});
-    const control=job.platform==='tiktok'?await tiktokControl(job,'✅ TikTok · '+kit.slides.length+' láminas listas\n\n'+kit.title+'\n\nRevisa el carrusel de arriba. Aprueba para abrir el envío a TikTok; no publica automáticamente.',{inline_keyboard:[[approval],[{text:'Crear vídeo de esta noticia',callback_data:'vid:'+job.story_id}],[{text:'Ver texto y fuente',callback_data:'infot:'+job.story_id},{text:'Descartar',callback_data:'cancelt:'+job.story_id}]]}):pair?await tiktokControl(job,'✅ Twitter/X · Doble imagen lista\n\n'+x.text+'\n\nRevisa las dos imágenes de arriba. Aprobar habilita compartir; no publica.',{inline_keyboard:[[approval],[{text:'Descartar',callback_data:'cancelx:'+job.story_id}]]}):null;
+    const control=job.platform==='tiktok'?await tiktokControl(job,'✅ TikTok · '+kit.slides.length+' láminas listas\n\n'+kit.title+'\n\nRevisa el carrusel de arriba. Aprueba para abrir el envío a TikTok; no publica automáticamente.',{inline_keyboard:[[approval],[{text:'Video',callback_data:'vid:'+job.story_id}],[{text:'Ver texto y fuente',callback_data:'infot:'+job.story_id},{text:'Descartar',callback_data:'cancelt:'+job.story_id}]]}):pair?await tiktokControl(job,'✅ Twitter/X · Doble imagen lista\n\n'+x.text+'\n\nRevisa las dos imágenes de arriba. Aprobar habilita compartir; no publica.',{inline_keyboard:[[approval],[{text:'Descartar',callback_data:'cancelx:'+job.story_id}]]}):null;
     const complete=control?control.updated:success&&imageSuccess;
     const saved=await db.run("UPDATE channel_jobs SET error=? WHERE story_id=? AND platform=? AND state='review'",
       control?.uncertain?'review-control-unconfirmed':complete?null:'review-edit-pending',job.story_id,job.platform);
@@ -174,7 +173,7 @@ export function createChannels(env,{fetcher=fetch,now=Date.now,render,generate}=
     if (!story) return false;
     const url = await shareTikTokUrl(env, id, now());
     const kit=kitForJob(story,job),caption=kit.tiktok.caption;
-    const buttons={inline_keyboard: url ? [[{text: 'Compartir en TikTok', url}], [{text: 'Renovar enlace', callback_data: 'okt:' + id}],[{text:'Crear vídeo de esta noticia',callback_data:'vid:'+id}]] : [[{text:'Crear vídeo de esta noticia',callback_data:'vid:'+id}]]};
+    const buttons={inline_keyboard: url ? [[{text: 'Compartir en TikTok', url}], [{text: 'Renovar enlace', callback_data: 'okt:' + id}],[{text:'Video',callback_data:'vid:'+id}]] : [[{text:'Video',callback_data:'vid:'+id}]]};
     const originalSuccess = await edit(job, '✅ TikTok · Carrusel aprobado\n\n' + caption +
       '\n\n' + (url ? 'Comparte las '+kit.slides.length+' láminas y la descripción desde el botón. Con la cuenta conectada, podrás enviarlas como borrador a TikTok y terminar allí.' : 'Puedes cargar las láminas del grupo anterior en TikTok.'),buttons);
     const control=await tiktokControl(job,'✅ TikTok · Carrusel aprobado\n\n'+kit.title+'\n\n'+(url?'Lleva las '+kit.slides.length+' láminas y el texto a TikTok desde el botón.':'El enlace no está disponible; conserva las láminas del grupo.'),buttons);
