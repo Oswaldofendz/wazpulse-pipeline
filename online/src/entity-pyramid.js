@@ -1,6 +1,6 @@
 import{newsSubjects}from'./news-subject.js';
 import{countryMentions}from'./news-visual-context.js';
-export const ENTITY_PYRAMID_VERSION='event-entities-v1';
+export const ENTITY_PYRAMID_VERSION='event-entities-v2';
 const clean=s=>String(s||'').replace(/<[^>]*>/g,' ').replace(/[\u0000-\u001f]/g,' ').replace(/\s+/g,' ').trim();
 const norm=s=>clean(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 const people=[
@@ -15,6 +15,13 @@ const background=/\b(?:previously|last year|in comparison|unlike|meanwhile|anter
 const stop=new Set('the this that with from into after before about while company new says said announces announced report reports el los las una unos unas sobre para desde tras ante como mientras empresa nuevo nueva anuncia dice dijo'.split(' '));
 const tokens=value=>new Set((norm(value).match(/[a-z0-9]+/g)||[]).filter(t=>t.length>=4&&!stop.has(t)));
 const affiliations={musk:['SpaceX','Tesla'],teng:['Binance'],huang:['Nvidia'],powell:['Reserva Federal']};
+// A cause can be the second subject even when it is not a proper name. Keep
+// these concrete and evidenced; never infer a cause from a price direction.
+const contexts=[
+ ['quantum-security','Computación cuántica',/\bquantum\b|\bcuantic[ao]s?\b/,'A close documentary photograph of the physical interior of a quantum-computing dilution refrigerator in a laboratory: suspended gold-colored cooling plates, fine coaxial wiring and cryogenic hardware. This represents the technology behind the reported concern, not proof of a successful attack. No cryptocurrency coin, market display, stock chart, person, humanoid robot or padlock.'],
+ ['trade-tariffs','Comercio y aranceles',/\btariffs?\b|\barancel\w*\b/,'A documentary photograph of a commercial container terminal with cargo cranes and stacked shipping containers. No politician, trading chart or readable invented tariff figure.'],
+ ['cyber-investigation','Investigación de seguridad',/\bforensic\b|\bforense\w*\b|\bcyberattack\b|\bciberataque\b/,'A close documentary photograph of physical digital-forensics equipment and storage drives in a security laboratory. No masked criminal, invented face, bank card or assertion of a new attack.']
+];
 
 // Editorial importance, never a social-network weight or a viral probability.
 // The original title outranks background text; event roles break ties between
@@ -30,6 +37,7 @@ export function entityPyramid(story){
   for(const s of newsSubjects(source.text,32))if(s.kind!=='politics')add({...s,type:s.kind==='coin'?'asset':s.kind==='market'?'market':'organization'},source,s.index);
   for(const c of countryMentions(source.text))add({...c,type:'country'},source,c.index);
   for(const[id,name,pattern,context]of people){const index=text.search(pattern);if(index>=0&&(!context||new RegExp(context).test(norm(title+' '+excerpt))||text.includes(norm(name))))add({id,name,type:'person',portrait:id},source,index);}
+  for(const[id,name,pattern,direction]of contexts){const index=text.search(pattern);if(index>=0)add({id,name,type:'context',direction},source,index);}
  }
  const values=[...nodes.values()],cyberStory=cyber.test(norm(title));
  const titleTokens=tokens(title),titleNames=new Set(values.filter(n=>n.mentions.some(m=>m.field==='title')).map(n=>n.name));
@@ -44,6 +52,7 @@ export function entityPyramid(story){
   const headline=node.mentions.find(m=>m.field==='title'),direct=node.mentions.find(m=>!m.background),first=node.mentions[0];
   node.reasons=[headline?'named-in-title':direct?'named-in-paragraph':'background-mention'];
   node.level=headline?1:direct?2:3;node.score=(headline?100:direct?38:10)+Math.min(8,(node.mentions.length-1)*4);
+  if(node.type==='context'){node.score-=25;node.reasons.push('explicit-physical-context');}
   if(headline&&headline.index===Math.min(...values.flatMap(n=>n.mentions.filter(m=>m.field==='title').map(m=>m.index)))){node.score+=12;node.reasons.push('headline-subject');}
   if(victims.includes(node)){node.score+=45;node.role='affected-entity';node.reasons.push('entity-affected-by-event');}
   else if(cyberStory&&node.type==='country'&&headline){node.score+=20;node.role='named-counterpart';node.reasons.push('country-linked-in-title');}

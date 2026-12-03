@@ -389,7 +389,7 @@ export function createChannels(env,{fetcher=fetch,now=Date.now,render,generate}=
       return new Uint8Array(await page.screenshot(format==='jpeg'?{type:'jpeg',quality:92}:{type:'png'}));
     }finally{await browser.close();}
   }
-  async function previewPair(id,position){
+  async function previewPair(id,position,{proposal=false}={}){
     if(!enabled())return{state:'disabled'};if(![0,1].includes(position))return{state:'invalid-position'};
     const owner=crypto.randomUUID();if(!await db.lock('visual',owner,now(),180000))return{state:'busy'};
     try{
@@ -397,7 +397,7 @@ export function createChannels(env,{fetcher=fetch,now=Date.now,render,generate}=
       if(!await storage.allow(7200000))return{state:'storage-paused'};
       const last=await db.first("SELECT value FROM runtime WHERE key='visual_last_browser'"),instant=now();
       if(last&&instant-JSON.parse(last.value)<25000)return{state:'browser-cooldown',retryAt:JSON.parse(last.value)+25000};
-      const previewJob=await getJob(id,'x'),result=await pairImages.next({...story,visualRevision:xRevision(previewJob)});if(result.state!=='ready')return result;
+      const previewJob=await getJob(id,'x'),result=await pairImages.next({...story,visualRevision:xRevision(previewJob)},{proposal});if(result.state!=='ready')return result;
       await db.set('visual_last_browser',now());
       const bytes=await renderPng(xPairHtml(story,result.frames[position],position),{width:1080,height:1350},'jpeg');
       if(bytes.length>1900000||!(bytes[0]===255&&bytes[1]===216&&bytes[2]===255||[137,80,78,71,13,10,26,10].every((n,i)=>bytes[i]===n)))throw new ServiceError('png-size-or-format');

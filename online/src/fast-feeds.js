@@ -19,7 +19,7 @@ export function parseFeed(xml,feed,now) {
     const host=new URL(url).hostname,expected=new URL(feed.url).hostname;
     const same=feed.id.startsWith('bbc')?['www.bbc.com','www.bbc.co.uk'].includes(host):host===expected;
     if(!same)return [];
-    return [{title,url,published,source:feed.name,snippet:clean(tag(item,'description'),700)}];
+    return [{title,url,published,source:feed.name,snippet:clean(tag(item,'description')||tag(item,'content:encoded')||tag(item,'summary'),700)}];
   });
 }
 export function fastTopic(article,feed) {

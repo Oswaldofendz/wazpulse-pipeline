@@ -1,4 +1,5 @@
 import{editorialFiller}from'./social-content.js';
+import{createArticleContext}from'./article-context.js';
 const clean=value=>String(value||'').replace(/<[^>]*>/g,' ').replace(/[\u0000-\u001f]/g,' ').replace(/\s+/g,' ').trim();
 const norm=value=>clean(value).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 
@@ -16,4 +17,21 @@ export function creatorSourceKit(story,kit){
   // These are reference inputs. Short Spanish on-screen labels come from the
   // validated narration; the source itself remains available in full.
   slides:[{title,body:title},{title,body:detail}]};
+}
+
+export function videoSourceSnapshot(parent,kit){
+ const source=kit.videoSource;if(!source||source.version!=='public-article-v1'||source.url!==parent.source_url)return parent;
+ // Never change a reviewed social post to reflect an updated article. A video
+ // owns its evidence snapshot, used throughout scripting, images and motion.
+ return{...parent,title:source.title,snippet:source.snippet,editorial:{headline:source.title}};
+}
+export function createVideoSource(env,options={}){
+ const articles=createArticleContext(env,options);
+ return{async prepare(story,kit){
+  try{return{state:'ready',story,kit:creatorSourceKit(story,kit)};}catch(e){if(e.message!=='video-source-insufficient')throw e;}
+  const result=await articles.load(story);if(result.state!=='ready')return result;
+  const context=result.context,base={title:context.title,quality:{ready:false,issues:['source-enriched']},slides:[],tiktok:{caption:context.title+'\n\nFuente: '+story.source_url},source:{name:story.source,url:story.source_url,publishedAt:new Date(story.published_at).toISOString(),basis:context.basis,checkedAt:context.fetchedAt},videoSource:{...context,url:story.source_url}};
+  const enriched=videoSourceSnapshot(story,base);
+  try{const sourceKit=creatorSourceKit(enriched,base);sourceKit.videoEvidence.basis=context.basis;return{state:'ready',story:enriched,kit:sourceKit};}catch{return{state:'waiting',reason:'article-source-insufficient',until:(options.now||Date.now)()+900000};}
+ }};
 }

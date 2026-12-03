@@ -2,6 +2,7 @@ import {digest} from './domain.js';
 import {store} from './store.js';
 
 export function videoRequestText(result){
+ if(result.state==='source-fetch-pending')return'El RSS no incluye el texto completo. La solicitud está guardada: estoy recuperando el artículo original y volveré a intentarlo automáticamente.';
  if(result.delivery==='uncertain')return result.error==='video-delivery-unconfirmed'?'El vídeo está terminado. No se confirmó su entrega en Telegram; el archivo guardado se puede recuperar sin volver a generarlo.':'No se confirmó el aviso inicial de preparación. La solicitud está guardada para revisión; todavía no hay un vídeo terminado confirmado.';
  if(result.resumed)return'Vídeo reanudado. Se conservan la narración y las imágenes terminadas.';
  const special={disabled:'La creación de vídeo está desactivada temporalmente.','approval-required':'Abre la tarjeta original de esta noticia y pulsa su botón de vídeo.','source-detail-required':'Esta noticia necesita más datos para preparar el vídeo.','storage-paused':'El vídeo espera a que se libere espacio. El borrador se conserva.',blocked:'La preparación está detenida. El material terminado se conserva.',review:'Este vídeo ya está preparado y enviado en este chat.',approved:'Este vídeo ya está preparado y revisado en este chat.',rejected:'La edición anterior fue descartada. No se ha reemplazado.',existing:'La solicitud ya está guardada. El bot la está comprobando.'};

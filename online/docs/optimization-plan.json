@@ -3,31 +3,42 @@
   "scope": "Optimización editorial de WaCapital sin costes nuevos ni publicación automática",
   "latestReview": {
     "date": "2026-12-03",
-    "version": "0.29.0",
+    "version": "0.30.0",
     "status": "completed",
     "steps": [
-      {"order": 1, "task": "Enviar una noticia de prueba", "result": "Noticia de CoinTelegraph entregada con botones funcionales, sin IA ni publicación en redes"},
-      {"order": 2, "task": "Crear una jerarquía visual de entidades", "result": "Titular, relación directa y contexto; Binance + Corea del Norte y SpaceX + Musk; planes anteriores conservados"},
-      {"order": 3, "task": "Revisar el contenido y el alcance", "result": "Identidades claras y temas empresariales ampliados; cinco posts públicos revisados sin atribuirles mejoras no medidas"},
-      {"order": 4, "task": "Evitar paradas de noticias por cupos internos", "result": "Sin tope diario de avisos; seis RSS, reserva independiente, titular original de respaldo y recuperación de traducciones"}
+      {
+        "order": 1,
+        "task": "Diagnosticar la repetición de Bitcoin en el segundo panel",
+        "result": "El movimiento de precio ocultaba la causa cuántica y el titular completo contaminaba ambos encargos"
+      },
+      {
+        "order": 2,
+        "task": "Separar sujeto y contexto visual",
+        "result": "Jerarquía v2, contexto físico explícito y encargos aislados por panel; plan visual v5; propuesta privada revisada sin cambiar el par aprobado"
+      },
+      {
+        "order": 3,
+        "task": "Recuperar noticias sin extracto para vídeo",
+        "result": "Artículo público verificado, lectura acotada, caché y reintentos; versión de la fuente congelada para todas las etapas del vídeo"
+      },
+      {
+        "order": 4,
+        "task": "Comprobar el caso real y los límites",
+        "result": "Solicitud aceptada con cinco escenas; artículo actualizado al 11%; guion revisado guardado sin otra llamada de redacción; voz solicitada. Sin reiniciar contadores ni afirmar que el MP4 esté terminado"
+      }
     ],
     "validation": {
-      "testsPassed": 413,
-      "deployment": "b1942916-7dfa-407a-8688-efa36f7d5c9a",
+      "testsPassed": 427,
+      "deployment": "356affe0-d671-4f57-8f4f-cd803ec6120a",
       "liveHealthVerified": true,
-      "frozenPlansPreservedInTests": true,
-      "dailyNewsCeiling": null,
-      "newsCadenceMinutes": {"routine": 15, "urgent": 5},
-      "sourceFeeds": 6,
-      "dedicatedSourceHttpReserve": 4800,
-      "liveRssStoriesCollected": 4,
-      "liveDeliveryConfirmed": true,
-      "webhookPendingUpdates": 0,
-      "publicPostViewsObserved": [4, 4, 8, 14, 10],
-      "publicRepliesRepostsLikesObserved": 0,
-      "sameAgeComparison": false,
-      "privateAccountAnalyticsConnected": false,
-      "viralImprovementDemonstrated": false
+      "reviewedPairPreserved": true,
+      "privateProposalVisuallyInspected": true,
+      "sourceFetchVerified": true,
+      "scriptRequestsUsed": 6,
+      "cloudflareQuotaObservedBlocked": false,
+      "providerRemainingMeasured": false,
+      "paidServicesEnabled": false,
+      "mp4CompletionVerified": false
     }
   },
   "steps": [
@@ -129,5 +140,61 @@
       "No hay un aumento de alcance o retención demostrado todavía",
       "Los servicios externos conservan sus límites; recibir un titular original no equivale a disponer de generación ilimitada de imágenes o vídeo"
     ]
-  }
+  },
+  "previousReviews": [
+    {
+      "date": "2026-12-03",
+      "version": "0.29.0",
+      "status": "completed",
+      "steps": [
+        {
+          "order": 1,
+          "task": "Enviar una noticia de prueba",
+          "result": "Noticia de CoinTelegraph entregada con botones funcionales, sin IA ni publicación en redes"
+        },
+        {
+          "order": 2,
+          "task": "Crear una jerarquía visual de entidades",
+          "result": "Titular, relación directa y contexto; Binance + Corea del Norte y SpaceX + Musk; planes anteriores conservados"
+        },
+        {
+          "order": 3,
+          "task": "Revisar el contenido y el alcance",
+          "result": "Identidades claras y temas empresariales ampliados; cinco posts públicos revisados sin atribuirles mejoras no medidas"
+        },
+        {
+          "order": 4,
+          "task": "Evitar paradas de noticias por cupos internos",
+          "result": "Sin tope diario de avisos; seis RSS, reserva independiente, titular original de respaldo y recuperación de traducciones"
+        }
+      ],
+      "validation": {
+        "testsPassed": 413,
+        "deployment": "b1942916-7dfa-407a-8688-efa36f7d5c9a",
+        "liveHealthVerified": true,
+        "frozenPlansPreservedInTests": true,
+        "dailyNewsCeiling": null,
+        "newsCadenceMinutes": {
+          "routine": 15,
+          "urgent": 5
+        },
+        "sourceFeeds": 6,
+        "dedicatedSourceHttpReserve": 4800,
+        "liveRssStoriesCollected": 4,
+        "liveDeliveryConfirmed": true,
+        "webhookPendingUpdates": 0,
+        "publicPostViewsObserved": [
+          4,
+          4,
+          8,
+          14,
+          10
+        ],
+        "publicRepliesRepostsLikesObserved": 0,
+        "sameAgeComparison": false,
+        "privateAccountAnalyticsConnected": false,
+        "viralImprovementDemonstrated": false
+      }
+    }
+  ]
 }
