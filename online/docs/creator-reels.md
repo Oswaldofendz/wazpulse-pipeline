@@ -37,3 +37,28 @@ Fuentes primarias:
 - [Implementación oficial del servicio gratuito](https://huggingface.co/spaces/Qwen/Qwen3-TTS/blob/main/app.py).
 - [Cuotas compartidas de ZeroGPU](https://huggingface.co/docs/hub/en/spaces-zerogpu).
 - [Aura 2 en español](https://developers.cloudflare.com/workers-ai/models/aura-2-es/).
+
+
+## Revisión 5 · 03/12/2026
+
+La edición news-motion-v5 conserva las versiones entregadas y cambia la planificación: primero se valida el guion con sus citas congeladas y después se elige un plano distinto para cada idea hablada. Una frase breve no hereda todas las entidades del artículo. La cobertura se ajusta a tres, cuatro o cinco ideas útiles; no se repiten dos imágenes para simular cinco escenas. Los prompts de generación describen una acción física y evitan monedas flotantes, transformaciones de objetos y textos dibujados dentro de la fotografía.
+
+La presentación full-frame-news-v2 utiliza vídeo a pantalla completa, subtítulos dentro de la zona segura y un titular inicial breve. Los cortes siguen los cambios de idea detectados en el audio, con una velocidad cercana a la toma original. Se recorta el material sobrante; no se fuerza al plano corto a cubrir una frase larga. El cierre completa el último dato y no añade una pregunta genérica. La voz se mezcla limpia, sin la antigua capa tonal. Una edición opcional solo retira silencios medidos entre palabras alineadas, conserva el audio hablado y actualiza las marcas de subtítulos.
+
+### Metraje real y fallos de fuentes
+
+Se incorpora una ruta de metraje con licencia gratuita, sin modelos instalados en el PC. El catálogo inicial tiene siete fuentes revisadas de mercados, redes, servidores y hardware, incluido un archivo histórico de IBM. Las elecciones rotan de forma estable por URL de noticia y no repiten la misma fuente dentro del vídeo. Se trata de material ilustrativo: no se presenta a un operador anónimo como la persona citada, ni un plano de hardware clásico como un ordenador cuántico. Los planos incorporan autor y procedencia; el archivo histórico requiere además fecha, enlace y CC BY 3.0.
+
+Cloudflare extrae solo el fragmento necesario. Las lecturas de red tienen un máximo total de 32 MB y comprueban el tamaño recibido incluso si la CDN omite Content-Length. Se admite una respuesta completa acotada si la fuente no sirve rangos. El máster no se almacena en la base de datos. El extracto se codifica sin audio original y se reutiliza en el montaje.
+
+La prueba real encontró un 429 de Wikimedia desde Cloudflare, aunque el mismo archivo era accesible durante la revisión local. El flujo identifica ese fallo, suspende esa fuente durante 24 horas y utiliza otro plano autorizado de hardware, señalado como ilustración. Un fallo transitorio permite un reintento; después cambia de fuente o genera únicamente el plano que falta mediante la cascada de IA. Los planos terminados, la narración y los contadores se conservan. El diagnóstico de recursos es privado y solo admite claves del catálogo, sin URLs arbitrarias.
+
+La cobertura del catálogo es inicial y temática; las noticias de otros asuntos siguen usando la generación de escenas. Esta ruta no consume GPU para los planos cubiertos, pero la redacción, voz, alineación y navegador conservan sus propios límites. DAILY_VIDEO_LIMIT pasa de uno a dos dentro del intervalo ya admitido y no se reinicia ningún contador. No se activan servicios de pago.
+
+Referencias de los recursos: [licencia Pexels](https://www.pexels.com/license/), [archivo IBM Research](https://commons.wikimedia.org/wiki/File:The_World%E2%80%99s_First_Integrated_Quantum_Computing_System.webm), [fuente original con licencia Creative Commons](https://www.youtube.com/watch?v=LAA0-vjTaNY). Las páginas concretas de autor, descarga y licencia quedan en assets/resource-footage.js.
+
+### Comprobación de la muestra desplegada
+
+La edición de prueba se terminó en Cloudflare y llegó al bot para revisión (mensaje 3111). El primer intento de exportación devolvió un 503; la cola conservó los cinco planos y completó automáticamente el segundo intento. El MP4 final dura 22,976 segundos, mide 1080 × 1920 a 30 fps, usa H.264/AAC y ocupa 5.326.007 bytes. Se revisaron cinco fotogramas repartidos por el vídeo y se verificó audio no silencioso desde 0,136 segundos. No se afirma una evaluación auditiva humana ni viralidad demostrada.
+
+El guion revisado tiene 62 palabras y cuenta la fuente actualizada al 11%; la publicación de X previamente aprobada al 10% se conserva. Esta muestra usa la voz de respaldo kokoro-alex-es, no Qwen. La edición de silencios está disponible, pero no retiró audio en este caso. Los cinco planos son metraje con licencia gratuita, sin monedas generativas deformadas; el recurso cuántico no disponible se sustituyó por hardware informático identificado expresamente como ilustración. Las 442 pruebas pasaron y el acceso al diagnóstico de recursos sin autorización devolvió 401.

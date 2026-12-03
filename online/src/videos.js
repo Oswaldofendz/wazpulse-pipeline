@@ -7,6 +7,7 @@ import {createCarouselImages} from './carousel-images.js';
 import {createStorage} from './storage.js';
 import {renderNewsVideo} from './video-render.js';
 import {notifyVideoAccess} from './video-review.js';
+import{resourceAttribution}from'../assets/resource-footage.js';
 const DAY=86400000,MAX_BYTES=8500000,CHUNK=1400000;
 const schemas=[
   `CREATE TABLE IF NOT EXISTS video_jobs(story_id TEXT PRIMARY KEY REFERENCES stories(id),state TEXT NOT NULL DEFAULT 'queued',delivery TEXT NOT NULL DEFAULT 'new',kit TEXT NOT NULL,plan TEXT NOT NULL,image_plan TEXT,audio_day TEXT,draft_message TEXT,message_id TEXT,file_id TEXT,duration REAL,approved_at INTEGER,error TEXT,attempts INTEGER NOT NULL DEFAULT 0,send_attempts INTEGER NOT NULL DEFAULT 0,lease_until INTEGER NOT NULL DEFAULT 0,created_at INTEGER NOT NULL,updated_at INTEGER NOT NULL)`,
@@ -141,7 +142,7 @@ export function createVideos(env,{fetcher=fetch,now=Date.now,generateVoice,rende
       if(!validMp4(bytes))throw new ServiceError('video-file');
       await db.run("UPDATE video_jobs SET state='sending',delivery='sending',send_attempts=send_attempts+1 WHERE story_id=?",job.story_id);
       const motion=plan.mode==='generative-motion';
-      const message=await bot.video(bytes,'WaCapital-'+job.story_id.slice(0,8)+'.mp4','🎬 Vídeo · Listo para revisar\n\n'+plan.title+'\n\n'+(motion?(plan.voice?'Escenas en movimiento, guion breve, voz y subtítulos sincronizados. Generado con IA.':'Escenas en movimiento generadas con IA, sin narración. Puedes añadir música al subirlo.'):'Voz e imágenes generadas con IA.')+' Fuente: '+plan.source.name+' · '+plan.source.publishedAt.slice(0,10)+'\nNo se ha publicado en redes.',{duration:job.duration,keyboard:{inline_keyboard:[[{text:'Aprobar vídeo',callback_data:'vidok:'+job.story_id},{text:'Descartar',callback_data:'vidno:'+job.story_id}]]}});
+      const message=await bot.video(bytes,'WaCapital-'+job.story_id.slice(0,8)+'.mp4','🎬 Vídeo · Listo para revisar\n\n'+plan.title+'\n\n'+(plan.resourceCredits?.length?'Metraje de recurso, guion, voz con IA y subtítulos.':motion?(plan.voice?'Escenas en movimiento, guion breve, voz y subtítulos sincronizados. Generado con IA.':'Escenas en movimiento generadas con IA, sin narración. Puedes añadir música al subirlo.'):'Voz e imágenes generadas con IA.')+' Fuente: '+plan.source.name+' · '+plan.source.publishedAt.slice(0,10)+'\nNo se ha publicado en redes.'+resourceAttribution(plan),{duration:job.duration,keyboard:{inline_keyboard:[[{text:'Aprobar vídeo',callback_data:'vidok:'+job.story_id},{text:'Descartar',callback_data:'vidno:'+job.story_id}]]}});
       if(!message?.video?.file_id||!Number.isSafeInteger(message.message_id))throw new ServiceError('video-delivery-unconfirmed');
       await env.DB.batch([
         env.DB.prepare("UPDATE video_jobs SET state='review',delivery='sent',message_id=?,file_id=?,error=NULL,updated_at=? WHERE story_id=?").bind(String(message.message_id),message.video.file_id,instant,job.story_id),
@@ -171,7 +172,7 @@ export function createVideos(env,{fetcher=fetch,now=Date.now,generateVoice,rende
     if(!row)return false;
     await db.run('UPDATE video_jobs SET state=?,approved_at=? WHERE story_id=?',approve?'approved':'rejected',approve?now():null,id);
     const plan=JSON.parse(row.plan);
-    await bot.caption(messageId,(approve?'✅ Vídeo aprobado':'Vídeo descartado')+'\n\n'+plan.title+(approve?'\n\nGuarda el MP4 y cárgalo en TikTok, Reels o Shorts. Marca el contenido como generado con IA. No se ha publicado automáticamente.':''),approve?{inline_keyboard:[[{text:'Abrir TikTok',url:'https://www.tiktok.com/tiktokstudio/upload'}]]}:{inline_keyboard:[]}).catch(()=>{});
+    await bot.caption(messageId,(approve?'✅ Vídeo aprobado':'Vídeo descartado')+'\n\n'+plan.title+(approve?'\n\nGuarda el MP4 y cárgalo en TikTok, Reels o Shorts. Marca el contenido como generado con IA. No se ha publicado automáticamente.':'')+resourceAttribution(plan),approve?{inline_keyboard:[[{text:'Abrir TikTok',url:'https://www.tiktok.com/tiktokstudio/upload'}]]}:{inline_keyboard:[]}).catch(()=>{});
     return true;
   }
   async function status(id){await ensureVideoSchema(env.DB);const row=await db.first('SELECT story_id,state,delivery,plan,draft_message,message_id,duration,approved_at,error,attempts,lease_until FROM video_jobs WHERE story_id=?',id);if(row&&JSON.parse(row.plan).mode==='generative-motion')row.clips=await db.all("SELECT position,state,error,updated_at,json_extract(request,'$.eventId') AS event_id,json_extract(request,'$.replica') AS replica FROM motion_clips WHERE story_id=? ORDER BY position",id);return row;}

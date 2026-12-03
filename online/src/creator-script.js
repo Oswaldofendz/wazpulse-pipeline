@@ -1,6 +1,6 @@
 import{SCRIPT_MODEL}from'./editorial-models.js';
 import{newsSubjects}from'./news-subject.js';
-export const CREATOR_WRITING_VERSION='conversational-news-v3';
+export const CREATOR_WRITING_VERSION='conversational-news-v4';
 const clean=s=>String(s||'').replace(/<[^>]*>/g,' ').replace(/[\u0000-\u001f]/g,' ').replace(/\s+/g,' ').trim();
 const norm=s=>clean(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 const words=s=>clean(s).split(/\s+/).filter(Boolean);
@@ -16,12 +16,13 @@ export function creatorPlan(story,kit){
  if(kit.quality?.ready===false||!kit.slides||kit.slides.length<2)throw Error('creator-source-detail');
  // Initialisms such as U.S. are not extra facts. Counting their periods
  // forced sparse stories into five shots and repeatedly rejected short scripts.
- const facts=clean(story.title+' '+story.snippet).replace(/\b(?:[a-z]\.){2,}/gi,'initialism').replace(/\bEE\.\s?UU\./gi,'initialism'),count=(facts.match(/[.!?](?:\s|$)/g)||[]).length>=2?5:kit.slides.length>=3?4:3;
+ const facts=value=>clean(value).replace(/\b(?:[a-z]\.){2,}/gi,'initialism').replace(/\bEE\.\s?UU\./gi,'initialism').split(/(?<=[.!?])\s+/).filter(s=>s.length>=12),count=Math.min(5,Math.max(3,facts(story.title).length+facts(story.snippet).length+1));
  const indices=[0,0,kit.slides.length-1,Math.min(1,kit.slides.length-1),kit.slides.length-1].slice(0,count),shots=['establishing','detail','over-shoulder','work-detail','closing'];
- return{version:'news-motion-v4',edit:'creator-v1',presentation:'layered-news-v1',mode:'generative-motion',title:kit.slides[0].title,source:kit.source,voice:'qwen-natural-es',width:1080,height:1920,fps:30,minSeconds:count===5?20:count===4?17:13,maxSeconds:38,targetSeconds:count*5.6,caption:kit.tiktok?.caption||kit.title,
-  scenes:indices.map((index,i)=>({index,title:kit.slides[index].title,detail:kit.slides[index].body,promptDetail:kit.slides[index].body,duration:5,shotType:shots[i],take:i,focalX:[.56,.5,.62,.55,.5][i]}))};
+ const paragraphs=[...new Intl.Segmenter('en',{granularity:'sentence'}).segment(clean(story.snippet))].map(s=>s.segment.trim()).filter(s=>s.length>=25&&s.length<=500),seeds=[story.title,...paragraphs];
+ const scenes=indices.map((sourceIndex,i)=>({index:i,sourceIndex,title:kit.slides[sourceIndex].title,detail:seeds[i]||kit.slides[sourceIndex].body,promptDetail:seeds[i]||kit.slides[sourceIndex].body,duration:5,shotType:shots[i],take:i,focalX:.5}));
+ return{version:'news-motion-v5',edit:'creator-v1',presentation:'full-frame-news-v2',mode:'generative-motion',title:kit.slides[0].title,source:kit.source,voice:'qwen-natural-es',width:1080,height:1920,fps:30,minSeconds:count===5?20:count===4?17:13,maxSeconds:38,targetSeconds:count*5.2,caption:kit.tiktok?.caption||kit.title,evidenceScenes:scenes.map(s=>({...s})),scenes};
 }
-export function creatorEvidence(story,plan){return[...clean(story.title).split(/(?<=[.!?])\s+/).map((text,i)=>({id:'source.t'+i,text})),...clean(story.snippet).split(/(?<=[.!?])\s+/).map((text,i)=>({id:'source.e'+i,text})),...plan.scenes.flatMap((s,i)=>[{id:'s'+i+'.title',text:clean(s.title)},{id:'s'+i+'.detail',text:clean(s.promptDetail||s.detail)}])].filter(e=>e.text.length>=12&&e.text.length<=500);}
+export function creatorEvidence(story,plan){return[...clean(story.title).split(/(?<=[.!?])\s+/).map((text,i)=>({id:'source.t'+i,text})),...clean(story.snippet).split(/(?<=[.!?])\s+/).map((text,i)=>({id:'source.e'+i,text})),...(plan.evidenceScenes||plan.scenes).flatMap((s,i)=>[{id:'s'+i+'.title',text:clean(s.title)},{id:'s'+i+'.detail',text:clean(s.promptDetail||s.detail)}])].filter(e=>e.text.length>=12&&e.text.length<=500);}
 function knownQuotes(evidence,units,source){
  const text=norm(evidence);if(source.includes(text))return true;
  const parts=[...new Set(units.map(e=>norm(e.text)))],seen=new Set();
@@ -76,7 +77,8 @@ export async function generateCreatorScript(env,story,plan,{feedback}={}){
  const previous=feedback?.draft||feedback?.untrustedDraft,previousBeats=Array.isArray(previous?.beats)?previous.beats:[];
  const measurements=previousBeats.map((b,index)=>({index,voiceWords:words(b?.voice).length,voiceCharacters:clean(b?.voice).length,headlineWords:words(b?.headline).length,headlineCharacters:clean(b?.headline).length}));
  const correction=previous&&JSON.stringify(previous).length<8500?{reason:feedback.reason,words:measurements.reduce((n,b)=>n+b.voiceWords,0),sceneCount:previousBeats.length,measurements,draft:previous,requiredWords:{minimum,maximum}}:undefined;
- const r=await env.AI.run(SCRIPT_MODEL,{messages:[{role:'system',content:system},{role:'user',content:JSON.stringify({source:plan.source.name,newsContext:{headline:clean(story.title).slice(0,350),excerpt:clean(story.snippet).slice(0,650)},limits,evidence,...(correction?{previousRejected:correction}:{})})}],response_format:{type:'json_schema',json_schema:schema},temperature:.3,max_tokens:900});
+ const delivery=plan.version==='news-motion-v5'?' Escribe para hablar, no para un artículo: abre con el hecho concreto en una frase corta, después explica la relación con palabras cotidianas. Los beats son cortes de montaje, no cinco mini titulares. Conecta las frases con referencias claras como ese temor, la razón o por eso solo si la relación está en la fuente. Evita en el centro de las preocupaciones, en medio de, pone el foco, se apoya en, en el marco de, genera incertidumbre y otras fórmulas de teletipo. No añadas un saludo, un eslogan ni una pregunta sin resolver. La última frase aporta la respuesta o el límite documentado, no repite la apertura.':'';
+ const r=await env.AI.run(SCRIPT_MODEL,{messages:[{role:'system',content:system+delivery},{role:'user',content:JSON.stringify({source:plan.source.name,newsContext:{headline:clean(story.title).slice(0,350),excerpt:clean(story.snippet).slice(0,650)},limits,evidence,...(correction?{previousRejected:correction}:{})})}],response_format:{type:'json_schema',json_schema:schema},temperature:.3,max_tokens:900});
  if(!r?.response||JSON.stringify(r.response).length>8500)throw Error('script-response');
  let candidate;try{candidate=normalizeCreatorNumbers(story,r.response);return {...validateCreatorScript(story,plan,candidate,{fresh:true}),writingPolicy:CREATOR_WRITING_VERSION};}catch(e){if(e instanceof SyntaxError)throw Error('script-json');if(candidate)e.draft=candidate;throw e;}
 }

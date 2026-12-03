@@ -25,5 +25,5 @@ test('a saved valid response is revalidated after an upgrade without another AI 
  for(const[key,value]of[['narration_script_feedback:'+id,{reason:'script-length',draft:returned()}],['narration_retry:'+id,NOW+86400000]])s.db.native.prepare('INSERT INTO runtime(key,value) VALUES(?,?)').run(key,JSON.stringify(value));
  let calls=0;const voice=createNarration(s.env,{now:()=>NOW,script:async()=>{calls++;throw Error('must not regenerate');}});
  assert.equal((await voice.material(id)).validationFeedback.reason,'script-length');assert.deepEqual(await voice.next(id,story,plan),{state:'script-ready',reused:true,source:'revalidated-response'});assert.equal(calls,0);assert.equal(s.db.native.prepare('SELECT scripts FROM narration_budget').get().scripts,6);
- const row=await voice.material(id);assert.equal(row.state,'voice');assert.equal(row.error,null);assert.equal(row.script.writingPolicy,'conversational-news-v3');assert.equal(row.validationFeedback,undefined);assert.equal(row.mp3,null);
+ const row=await voice.material(id);assert.equal(row.state,'voice');assert.equal(row.error,null);assert.equal(row.script.writingPolicy,'conversational-news-v4');assert.equal(row.validationFeedback,undefined);assert.equal(row.mp3,null);
 });

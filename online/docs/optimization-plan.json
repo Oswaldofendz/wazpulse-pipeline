@@ -3,55 +3,76 @@
   "scope": "Optimización editorial de WaCapital sin costes nuevos ni publicación automática",
   "latestReview": {
     "date": "2026-12-03",
-    "version": "0.30.0",
+    "version": "0.31.0",
     "status": "completed",
     "steps": [
       {
         "order": 1,
-        "task": "Diagnosticar la repetición de Bitcoin en el segundo panel",
-        "result": "El movimiento de precio ocultaba la causa cuántica y el titular completo contaminaba ambos encargos"
+        "task": "Diagnosticar la calidad visual y narrativa",
+        "result": "Cinco escenas reutilizaban dos referencias y prompts que forzaban movimientos artificiales; marcos decorativos reducían el área de vídeo."
       },
       {
         "order": 2,
-        "task": "Separar sujeto y contexto visual",
-        "result": "Jerarquía v2, contexto físico explícito y encargos aislados por panel; plan visual v5; propuesta privada revisada sin cambiar el par aprobado"
+        "task": "Planificar cada plano desde su frase y evidencia",
+        "result": "Storyboard v2, referencias por escena, actos físicos plausibles, guion conversacional y evidencia congelada conservada."
       },
       {
         "order": 3,
-        "task": "Recuperar noticias sin extracto para vídeo",
-        "result": "Artículo público verificado, lectura acotada, caché y reintentos; versión de la fuente congelada para todas las etapas del vídeo"
+        "task": "Cambiar el montaje y la ruta de metraje",
+        "result": "Pantalla completa, cortes a cambios de idea, subtítulos seguros, mezcla de voz limpia y catálogo inicial de siete fuentes con licencia; los temas sin cobertura conservan la generación de IA."
       },
       {
         "order": 4,
-        "task": "Comprobar el caso real y los límites",
-        "result": "Solicitud aceptada con cinco escenas y fuente actualizada al 11%; guion revisado sin otra llamada de redacción, voz, subtítulos y MP4 terminado y entregado en Telegram para revisión. Contadores conservados."
+        "task": "Probar fallos reales de fuentes",
+        "result": "Un 429 de Wikimedia en Cloudflare activa un plano ilustrativo de hardware de otra fuente, sin repetir clips, consumir GPU ni reiniciar contadores. Lecturas acotadas con validación del cuerpo recibido."
+      },
+      {
+        "order": 5,
+        "task": "Entregar y comprobar una edición nueva",
+        "result": "Muestra terminada en Cloudflare, recuperada automáticamente tras un primer fallo de exportación, entregada en Telegram para revisión y comprobada en sus cinco planos. Narración de 62 palabras, unos 23 segundos, sin publicación automática."
       }
     ],
     "validation": {
-      "testsPassed": 427,
-      "deployment": "356affe0-d671-4f57-8f4f-cd803ec6120a",
-      "liveHealthVerified": true,
-      "reviewedPairPreserved": true,
-      "privateProposalVisuallyInspected": true,
-      "sourceFetchVerified": true,
-      "scriptRequestsUsed": 6,
-      "cloudflareQuotaObservedBlocked": false,
-      "providerRemainingMeasured": false,
+      "testsPassed": 442,
+      "deployment": "5a4a7bcf-0483-4b01-ae86-72b97da627b0",
+      "scriptEvidenceValidated": true,
+      "resourceRangeAndFullResponseTests": true,
+      "sourceRateLimitFallbackTest": true,
+      "priorDeliveredVideoPreserved": true,
       "paidServicesEnabled": false,
+      "modelsInstalledOnPC": false,
+      "productionInCloud": true,
+      "licensedCatalogueSources": 7,
+      "coveredTopics": [
+        "mercados",
+        "infraestructura informática",
+        "riesgo cuántico con material ilustrativo etiquetado"
+      ],
+      "voiceUsed": "kokoro-alex-es",
+      "sampleRemovedSilenceSeconds": 0,
       "mp4CompletionVerified": true,
       "telegramDeliveryConfirmed": true,
-      "durationSeconds": 29.653333333333332,
+      "intendedVoicePolicy": "conversational-es-v2",
+      "actualVoiceUsesCpuFallback": true,
+      "liveHealthVerified": true,
+      "privateResourceProbeRejectsUnauthenticated": true,
+      "telegramMessageId": "3111",
+      "cloudRenderingAttempts": 2,
+      "durationSeconds": 22.976,
       "videoWidth": 1080,
       "videoHeight": 1920,
       "fps": 30,
-      "videoBytes": 6979688,
-      "audioRms": 0.09847184135781986,
+      "videoBytes": 5326007,
+      "audioRms": 0.07443023959247254,
+      "firstSoundSeconds": 0.13616666666666666,
       "clipsCompleted": 5,
-      "visualQualityRequiresFurtherWork": true
+      "licensedClipsUsed": 5,
+      "finalFramesInspected": 5,
+      "viralityProven": false
     },
     "followUp": [
-      "Mejorar el realismo de las escenas generativas y la correspondencia visual de cada beat; la prueba técnica entregada no demuestra calidad editorial final ni viralidad",
-      "Revisar los rechazos de guiones que consumen el cupo interno sin reiniciar contadores ni activar servicios de pago"
+      "Ampliar la cobertura de metraje con recursos variados por tema; el catálogo inicial no cubre todas las noticias.",
+      "Evaluar la voz y el ritmo con revisión humana y después medir retención y compartidos de publicaciones reales; todavía no hay un resultado viral demostrado."
     ]
   },
   "steps": [
@@ -155,6 +176,59 @@
     ]
   },
   "previousReviews": [
+    {
+      "date": "2026-12-03",
+      "version": "0.30.0",
+      "status": "completed",
+      "steps": [
+        {
+          "order": 1,
+          "task": "Diagnosticar la repetición de Bitcoin en el segundo panel",
+          "result": "El movimiento de precio ocultaba la causa cuántica y el titular completo contaminaba ambos encargos"
+        },
+        {
+          "order": 2,
+          "task": "Separar sujeto y contexto visual",
+          "result": "Jerarquía v2, contexto físico explícito y encargos aislados por panel; plan visual v5; propuesta privada revisada sin cambiar el par aprobado"
+        },
+        {
+          "order": 3,
+          "task": "Recuperar noticias sin extracto para vídeo",
+          "result": "Artículo público verificado, lectura acotada, caché y reintentos; versión de la fuente congelada para todas las etapas del vídeo"
+        },
+        {
+          "order": 4,
+          "task": "Comprobar el caso real y los límites",
+          "result": "Solicitud aceptada con cinco escenas y fuente actualizada al 11%; guion revisado sin otra llamada de redacción, voz, subtítulos y MP4 terminado y entregado en Telegram para revisión. Contadores conservados."
+        }
+      ],
+      "validation": {
+        "testsPassed": 427,
+        "deployment": "356affe0-d671-4f57-8f4f-cd803ec6120a",
+        "liveHealthVerified": true,
+        "reviewedPairPreserved": true,
+        "privateProposalVisuallyInspected": true,
+        "sourceFetchVerified": true,
+        "scriptRequestsUsed": 6,
+        "cloudflareQuotaObservedBlocked": false,
+        "providerRemainingMeasured": false,
+        "paidServicesEnabled": false,
+        "mp4CompletionVerified": true,
+        "telegramDeliveryConfirmed": true,
+        "durationSeconds": 29.653333333333332,
+        "videoWidth": 1080,
+        "videoHeight": 1920,
+        "fps": 30,
+        "videoBytes": 6979688,
+        "audioRms": 0.09847184135781986,
+        "clipsCompleted": 5,
+        "visualQualityRequiresFurtherWork": true
+      },
+      "followUp": [
+        "Mejorar el realismo de las escenas generativas y la correspondencia visual de cada beat; la prueba técnica entregada no demuestra calidad editorial final ni viralidad",
+        "Revisar los rechazos de guiones que consumen el cupo interno sin reiniciar contadores ni activar servicios de pago"
+      ]
+    },
     {
       "date": "2026-12-03",
       "version": "0.29.0",

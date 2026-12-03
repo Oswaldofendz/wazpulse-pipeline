@@ -26,6 +26,7 @@ import {operationsStatus} from './operations-status.js';
 import {videoReviewRequest,notifyVideoAccess,videoReviewUrl} from './video-review.js';
 import {newsCandidates,rankNews,audienceFit,CONTENT_POLICY_VERSION} from './content-selection.js';
 import{createXPairImages}from'./x-pair.js';
+import{renderResourceClip}from'./resource-clips.js';
 
 const json = (data, status = 200) => Response.json(data, {status, headers: {'Cache-Control': 'no-store'}});
 const active = env => env.PIPELINE_ENABLED === 'true';
@@ -49,7 +50,7 @@ export default {
     if(['/tiktok/connect','/tiktok/connect.js','/tiktok/start','/tiktok/callback'].includes(path))return tiktokAuthRequest(request,env);
     if(path==='/auditoria'||path==='/auditoria/app.js')return auditRequest(request);
     if (path === '/health' && request.method === 'GET') {
-      return json({service: 'wacapital-online', version: '0.30.0', enabled: active(env), databaseBound: Boolean(env.DB), mediaEnabled: env.MEDIA_ENABLED === 'true',videoEnabled:env.VIDEO_ENABLED==='true',videoMode:'generative-motion',narration:env.VIDEO_NARRATION_ENABLED==='true',creatorEditing:env.VIDEO_CREATOR_ENABLED==='true',videoPresentation:env.VIDEO_NARRATION_ENABLED==='true'&&env.VIDEO_CREATOR_ENABLED==='true'?'layered-news-v1':'full-frame'});
+      return json({service: 'wacapital-online', version: '0.31.0', enabled: active(env), databaseBound: Boolean(env.DB), mediaEnabled: env.MEDIA_ENABLED === 'true',videoEnabled:env.VIDEO_ENABLED==='true',videoMode:'generative-motion',narration:env.VIDEO_NARRATION_ENABLED==='true',creatorEditing:env.VIDEO_CREATOR_ENABLED==='true',videoPresentation:env.VIDEO_NARRATION_ENABLED==='true'&&env.VIDEO_CREATOR_ENABLED==='true'?'full-frame-news-v2':'full-frame'});
     }
     if (path === '/telegram/webhook' && request.method === 'POST') {
       if (!await secretMatches(request.headers.get('X-Telegram-Bot-Api-Secret-Token'), env.TELEGRAM_WEBHOOK_SECRET)) return json({error: 'Unauthorized'}, 401);
@@ -92,6 +93,8 @@ export default {
           const account=await hfAccount(env),input=await request.json().catch(()=>({}));const token=account.usable?env.HF_SPACES_TOKEN:undefined;
           return json(await (input.connection==='browser'?withHfConnection(env,fetcher=>uploadMotionReference(frame.image,{fetcher,token})):uploadMotionReference(frame.image,{token})));
         }
+        const resourceProbe=path.match(/^\/admin\/video-resource\/([a-z0-9-]+)$/);
+        if(resourceProbe&&request.method==='POST'){const db=store(env.DB),owner=crypto.randomUUID();if(!await db.lock('visual',owner,Date.now(),180000))return json({state:'busy'},409);try{const {bytes,...info}=await renderResourceClip(env,resourceProbe[1]);return json({state:'ready',bytes:bytes.length,...info});}catch(e){return json({state:'failed',detail:String(e?.message||e).split('\n')[0].replace(/https?:\/\/\S+/g,'[source]').slice(0,240)},502);}finally{await db.unlock('visual',owner);}}
         if(path==='/admin/video-status'&&request.method==='GET')return json(await createMotionVideos(env).status());
         if(path==='/admin/video-step'&&request.method==='POST'){const motion=await createMotionVideos(env).step();return json(['idle','disabled'].includes(motion.state)?await createVideos(env).step():motion);}
         const narrationFile=path.match(/^\/admin\/video\/([a-f0-9]{32})\/(narration|voice)$/);
