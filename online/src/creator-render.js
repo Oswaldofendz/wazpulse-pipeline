@@ -91,6 +91,7 @@ export async function encodeCreatorVideo(payload){
  }finally{await ac.close();}
 }
 export async function renderCreatorVideo(env,plan,clips,spoken){
+ if(plan.presentation==='editorial-story-reel-v1')return(await import('./story-reel-render.js')).renderStoryReel(env,plan,clips,spoken);
  const{launch}=await import('@cloudflare/playwright'),browser=await launch(env.BROWSER,{keep_alive:120000});
  try{const page=await browser.newPage({viewport:{width:1080,height:1920},deviceScaleFactor:1}),origin='https://wacapital-render.invalid/';
   await page.route('**/*',route=>{const u=route.request().url();if(u===origin)return route.fulfill({contentType:'text/html',body:'<!doctype html><html><head><meta charset="utf-8"></head><body></body></html>'});return VIDEO_LIBRARIES.includes(u)||u==='about:blank'||u.startsWith('data:')||u.startsWith('blob:')?route.continue():route.abort();});

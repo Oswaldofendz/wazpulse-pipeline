@@ -50,7 +50,7 @@ const speechToken=s=>token(s).replace(/^un$/,'uno').replace(/^(?:punto|coma)$/,'
 export function alignNarrative(script,result){
  const raw=result?.results?.channels?.[0]?.alternatives?.[0]?.words;
  if(!Array.isArray(raw)||raw.length<3||raw.length>150)throw Error('alignment-empty');
- let prior=0;const measured=[];for(let r=0;r<raw.length;r++){const w=raw[r];if(!Number.isFinite(w.start)||!Number.isFinite(w.end)||w.start<0||w.end<=w.start||w.end>45)throw Error('alignment-time');
+ let prior=0;const measured=[];for(let r=0;r<raw.length;r++){const w=raw[r];if(!Number.isFinite(w.start)||!Number.isFinite(w.end)||w.start<0||w.end<=w.start||w.end>55)throw Error('alignment-time');
   if(w.start<prior-.03){let duplicate=0;for(let k=1;k<=Math.min(4,measured.length,raw.length-r);k++)if(raw.slice(r,r+k).every((v,j)=>speechToken(v.word)===speechToken(measured[measured.length-k+j].text)&&Math.abs(v.start-measured[measured.length-k+j].start)<=.25&&Math.abs(v.end-measured[measured.length-k+j].end)<=.25))duplicate=k;
    if(duplicate){r+=duplicate-1;continue;}throw Error('alignment-time');}
   prior=w.start;measured.push({text:String(w.word),start:w.start,end:w.end});

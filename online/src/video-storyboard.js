@@ -33,7 +33,7 @@ function candidates(story,beat,index){
  return['analyst','servers','upgrade','chip','market'];
 }
 export function videoStoryboard(story,plan,script){
- if(plan.version!=='news-motion-v5')return plan;
+ if(!['news-motion-v5','news-motion-v6'].includes(plan.version))return plan;
  if(!Array.isArray(script?.beats)||script.beats.length!==plan.scenes.length)throw Error('storyboard-beats');
  const used=new Set(),entities=entityPyramid(story).ranked.filter(n=>n.level<3).map(n=>n.name);
  const scenes=script.beats.map((beat,index)=>{

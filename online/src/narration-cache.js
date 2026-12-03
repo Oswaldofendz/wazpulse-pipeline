@@ -25,7 +25,7 @@ export function narrationCache(env,{now=Date.now}={}){
    catch{await db.run('DELETE FROM narration_cache WHERE cache_key=?',key);return null;}
   },
   async put(script,requestedSpeaker,actualSpeaker,bytes,timing){
-   if(!validSpeech(bytes)||!validTiming(timing,script))return false;
+   if(bytes.length>1800000||!validSpeech(bytes)||!validTiming(timing,script))return false;
    const probe=await env.DB.prepare('SELECT 1 AS storage_probe').bind().all(),size=probe.meta?.size_after;
    if(!Number.isSafeInteger(size)||size+bytes.length+2000000>=STORAGE_LIMIT_BYTES)return false;
    await ensureNarrationCache(env.DB);const key=await keyFor(script,requestedSpeaker),instant=now(),ttl=requestedSpeaker===actualSpeaker?86400000:1800000;

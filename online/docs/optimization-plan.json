@@ -3,45 +3,62 @@
   "scope": "Optimización editorial de WaCapital sin costes nuevos ni publicación automática",
   "latestReview": {
     "date": "2026-12-03",
-    "version": "0.34.0",
+    "version": "0.35.0",
     "status": "completed",
     "steps": [
       {
         "order": 1,
-        "task": "Aplicar colores y logos originales al par de Twitter",
+        "task": "Estudiar las portadas y el montaje de Trading Empire",
         "status": "completed",
-        "result": "Ocho marcas con fondos planos y variantes contrastadas: Bitcoin, NVIDIA, Apple, Binance, SpaceX, Strategy, BlackRock y Solana. Se mantienen retratos, banderas y redes propias."
+        "result": "Revisión visual del perfil y de dos vídeos: sujeto grande, fondo oscuro, titular inferior de gran peso, tarjetas de datos y subtítulos breves arriba. No se afirma una comparación auditiva de su voz."
       },
       {
         "order": 2,
-        "task": "Añadir dirección de precio y mapas con datos",
+        "task": "Rehacer los gráficos de dirección",
         "status": "completed",
-        "result": "Flecha roja o verde solo para un movimiento afirmado. Los anuncios tecnológicos y pronósticos no implican alzas. Los mapas muestran únicamente las cotizaciones comprobadas; no se inventan empresas ni pesos."
+        "result": "La línea ocupa la imagen, con recorrido irregular, núcleo luminoso, rejilla en perspectiva, partículas, velas y flechas decorativas. Sigue identificada como ilustración sin cotizaciones."
       },
       {
         "order": 3,
-        "task": "Reducir consultas y conservar ediciones",
+        "task": "Cambiar el montaje y las portadas",
         "status": "completed",
-        "result": "Logos y esquemas no consumen generación de imágenes. Las noticias de mercado recientes pueden reutilizar observaciones del monitor sin nuevas consultas HTTP. Se congela el corte para cada par y se conserva la edición aprobada."
+        "result": "news-motion-v6 usa portada propia, Montserrat de licencia libre, sujeto verificado, resumen de fuente, metraje y diagramas animados. La portada está en el primer fotograma y se adjunta a Telegram en dos tamaños."
       },
       {
         "order": 4,
+        "task": "Ajustar guion, duración y límites",
+        "status": "completed",
+        "result": "Hasta 110 palabras y 52 segundos cuando haya evidencia. No se ralentiza, repite ni congela el metraje para cubrir la voz; el tiempo restante utiliza gráficos en movimiento. Audio PCM acotado a 2,8 MB y MP3 a 1 MB; la caché sigue limitada a dos audios de 1,8 MB."
+      },
+      {
+        "order": 5,
         "task": "Comprobar y activar",
         "status": "completed",
-        "result": "460 pruebas completas, 13 imágenes revisadas y muestra privada generada por el bot desplegado. Selección original y archivos aprobados comprobados sin cambios."
+        "result": "466 pruebas completas, 34 comprobaciones específicas y muestra MP4 validada. Gráfico rojo generado por el bot desplegado sin cambiar archivos ni selección aprobados."
       }
     ],
     "validation": {
-      "testsPassed": 460,
-      "renderedImages": 13,
-      "footerClippingFound": false,
-      "logoDeformationFound": false,
-      "marketMapCoverage": "Solo activos observados, hasta 24; áreas iguales. No representa 500 empresas ni pesos por capitalización.",
+      "testsPassed": 466,
+      "targetedTestsPassed": 34,
+      "preview": {
+        "duration": 23.27466666666667,
+        "bytes": 3718539,
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "audio": "AAC",
+        "thumbnail": "180x320 JPEG",
+        "voiceReused": true,
+        "sourceFrames": 302,
+        "graphicSeconds": 13.199999999999964,
+        "footageSeconds": 10.066666666666642,
+        "firstSound": 0.18616666666666667
+      },
       "paidServicesEnabled": false,
       "approvedMediaPreserved": true,
-      "deployment": "568c8137-40a1-414c-97ff-03586c318925",
-      "liveLogoPreviewVerified": true,
-      "livePreviewBytes": 52565,
+      "deployment": "7885eccf-f662-4306-a021-ac93599af349",
+      "liveGraphVerified": true,
+      "liveGraphBytes": 131903,
       "originalSelectionPreserved": true
     },
     "followUp": []
@@ -147,6 +164,51 @@
     ]
   },
   "previousReviews": [
+    {
+      "date": "2026-12-03",
+      "version": "0.34.0",
+      "status": "completed",
+      "steps": [
+        {
+          "order": 1,
+          "task": "Aplicar colores y logos originales al par de Twitter",
+          "status": "completed",
+          "result": "Ocho marcas con fondos planos y variantes contrastadas: Bitcoin, NVIDIA, Apple, Binance, SpaceX, Strategy, BlackRock y Solana. Se mantienen retratos, banderas y redes propias."
+        },
+        {
+          "order": 2,
+          "task": "Añadir dirección de precio y mapas con datos",
+          "status": "completed",
+          "result": "Flecha roja o verde solo para un movimiento afirmado. Los anuncios tecnológicos y pronósticos no implican alzas. Los mapas muestran únicamente las cotizaciones comprobadas; no se inventan empresas ni pesos."
+        },
+        {
+          "order": 3,
+          "task": "Reducir consultas y conservar ediciones",
+          "status": "completed",
+          "result": "Logos y esquemas no consumen generación de imágenes. Las noticias de mercado recientes pueden reutilizar observaciones del monitor sin nuevas consultas HTTP. Se congela el corte para cada par y se conserva la edición aprobada."
+        },
+        {
+          "order": 4,
+          "task": "Comprobar y activar",
+          "status": "completed",
+          "result": "460 pruebas completas, 13 imágenes revisadas y muestra privada generada por el bot desplegado. Selección original y archivos aprobados comprobados sin cambios."
+        }
+      ],
+      "validation": {
+        "testsPassed": 460,
+        "renderedImages": 13,
+        "footerClippingFound": false,
+        "logoDeformationFound": false,
+        "marketMapCoverage": "Solo activos observados, hasta 24; áreas iguales. No representa 500 empresas ni pesos por capitalización.",
+        "paidServicesEnabled": false,
+        "approvedMediaPreserved": true,
+        "deployment": "568c8137-40a1-414c-97ff-03586c318925",
+        "liveLogoPreviewVerified": true,
+        "livePreviewBytes": 52565,
+        "originalSelectionPreserved": true
+      },
+      "followUp": []
+    },
     {
       "date": "2026-12-03",
       "version": "0.33.0",

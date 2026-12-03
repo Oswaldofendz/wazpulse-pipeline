@@ -103,10 +103,12 @@ export function telegram(env, net) {
       chat_id: env.TELEGRAM_CHAT_ID, message_id: Number(messageId), reply_markup: keyboard
     }),
     caption:(messageId,caption,keyboard)=>call('editMessageCaption',{chat_id:env.TELEGRAM_CHAT_ID,message_id:Number(messageId),caption,reply_markup:keyboard||{inline_keyboard:[]}}),
-    async video(bytes,filename,caption,{duration,keyboard}={}){
+    async video(bytes,filename,caption,{duration,keyboard,thumbnail,cover}={}){
       const form=new FormData();form.set('chat_id',env.TELEGRAM_CHAT_ID);form.set('disable_notification','true');form.set('supports_streaming','true');
       form.set('width','1080');form.set('height','1920');form.set('duration',String(Math.ceil(duration)));form.set('caption',caption.slice(0,950));
       if(keyboard)form.set('reply_markup',JSON.stringify(keyboard));form.set('video',new Blob([bytes],{type:'video/mp4'}),filename);
+      if(thumbnail instanceof Uint8Array&&thumbnail.length>=100&&thumbnail.length<=200000&&thumbnail[0]===255&&thumbnail[1]===216)form.set('thumbnail',new Blob([thumbnail],{type:'image/jpeg'}),'cover.jpg');
+      if(cover instanceof Uint8Array&&cover.length>=100&&cover.length<=400000&&cover[0]===255&&cover[1]===216)form.set('cover',new Blob([cover],{type:'image/jpeg'}),'cover-large.jpg');
       const data=await net.json(url('sendVideo'),{method:'POST',body:form},45000,10000000);
       if(!data.ok)throw new ServiceError('telegram-video',data.error_code||0,{rejected:true,retryAfter:data.parameters?.retry_after});return data.result;
     },

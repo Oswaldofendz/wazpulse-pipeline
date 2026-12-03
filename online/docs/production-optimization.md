@@ -79,3 +79,12 @@ Fuentes de los nuevos archivos: [Bitcoin](https://commons.wikimedia.org/wiki/Fil
 Validación: 460 pruebas completas, ocho paneles de marca, esquemas en ambas direcciones, mapas de 6 y 24 activos y retrato de Saylor con crédito CC. No se midió un aumento de viralidad ni se activaron servicios de pago.
 
 Activación verificada: despliegue 568c8137-40a1-414c-97ff-03586c318925. La muestra privada de NVIDIA producida en Cloudflare tiene 52565 bytes. El estado, los archivos y el plan original aprobados permanecieron idénticos antes y después de la comprobación.
+
+
+## Gráfico de dirección y portadas de vídeo · 03/12/2026
+
+La versión 0.35.0 sustituye el esquema de siete segmentos por una composición de dirección a toda imagen: recorrido irregular, varios niveles de brillo, rejilla inclinada, partículas, velas y flechas decorativas. Su geometría es arte ilustrativo y no una serie de precios; el pie lo indica una sola vez. No hay cifras o ejes inventados. El color y sentido siguen dependiendo del movimiento afirmado en la fuente. Los pares guardados y aprobados no se sustituyen. Se añade x-pair-v8 para las propuestas privadas.
+
+Los vídeos nuevos utilizan news-motion-v6, portadas propias, titulares de mayor peso, tarjetas de fuente y gráficos en movimiento inspirados en la referencia visual solicitada. El detalle, los límites y la validación quedan en [creator-reels.md](creator-reels.md). La tipografía y su licencia OFL se distribuyen en public/fonts. No se clona la voz de otra cuenta y no se publican vídeos automáticamente.
+
+Activación verificada: 7885eccf-f662-4306-a021-ac93599af349. La propuesta privada del gráfico rojo se generó en Cloudflare (131903 bytes), con el estado, los archivos y el plan original aprobados idénticos antes y después. Los dos archivos de tipografía/licencia se cargaron como recursos estáticos. El Worker comprimido ocupa 2737,61 KiB.

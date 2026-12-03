@@ -36,7 +36,7 @@ export async function synthesizeNarration(env,text,speaker='aquila',{request,onS
  if(!['aquila','estrella','selena','javier','diana','sirio','nestor','alvaro','carina','celeste'].includes(speaker))throw Error('voice-input');
  await onProvider?.(speaker);const result=await env.AI.run('@cf/deepgram/aura-2-es',{text,speaker,encoding:'mp3'});let response;
  if(result?.getReader)response=new Response(result);else if(result instanceof Uint8Array||result instanceof ArrayBuffer)response=new Response(result);else if(typeof result?.audio==='string')response=new Response(Buffer.from(result.audio,'base64'));else throw Error('voice-response');
- const reader=response.body.getReader(),parts=[];let size=0;try{while(true){const x=await reader.read();if(x.done)break;size+=x.value.length;if(size>500000){await reader.cancel();throw Error('voice-size');}parts.push(x.value);}}finally{reader.releaseLock();}
+ const reader=response.body.getReader(),parts=[];let size=0;try{while(true){const x=await reader.read();if(x.done)break;size+=x.value.length;if(size>1000000){await reader.cancel();throw Error('voice-size');}parts.push(x.value);}}finally{reader.releaseLock();}
  const bytes=new Uint8Array(Buffer.concat(parts,size));if(bytes.length<100||!(Buffer.from(bytes.subarray(0,3)).toString()==='ID3'||bytes[0]===255&&(bytes[1]&224)===224))throw Error('voice-format');return bytes;
 }
 export function createNarration(env,{now=Date.now,script=generateNarrative,speak=synthesizeNarration,transcribe}={}){

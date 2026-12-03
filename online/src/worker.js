@@ -21,7 +21,7 @@ import {uploadMotionReference} from './hf-motion.js';
 import {withHfConnection} from './hf-connection.js';
 import {hfAccount} from './hf-images.js';
 import {createNarration} from './news-narration.js';
-import {audioMime} from './hf-speech.js';
+import {audioMime,MAX_SPEECH_BYTES} from './hf-speech.js';
 import {quotaAwareEnv,mediaQuotaStatus} from './media-quota.js';
 import {operationsStatus} from './operations-status.js';
 import {videoReviewRequest,notifyVideoAccess,videoReviewUrl} from './video-review.js';
@@ -52,7 +52,7 @@ export default {
     if(['/tiktok/connect','/tiktok/connect.js','/tiktok/start','/tiktok/callback'].includes(path))return tiktokAuthRequest(request,env);
     if(path==='/auditoria'||path==='/auditoria/app.js')return auditRequest(request);
     if (path === '/health' && request.method === 'GET') {
-      return json({service: 'wacapital-online', version: '0.34.0', enabled: active(env), databaseBound: Boolean(env.DB), mediaEnabled: env.MEDIA_ENABLED === 'true',videoEnabled:env.VIDEO_ENABLED==='true',videoMode:'generative-motion',narration:env.VIDEO_NARRATION_ENABLED==='true',creatorEditing:env.VIDEO_CREATOR_ENABLED==='true',videoPresentation:env.VIDEO_NARRATION_ENABLED==='true'&&env.VIDEO_CREATOR_ENABLED==='true'?'full-frame-news-v2':'full-frame'});
+      return json({service: 'wacapital-online', version: '0.35.0', enabled: active(env), databaseBound: Boolean(env.DB), mediaEnabled: env.MEDIA_ENABLED === 'true',videoEnabled:env.VIDEO_ENABLED==='true',videoMode:'generative-motion',narration:env.VIDEO_NARRATION_ENABLED==='true',creatorEditing:env.VIDEO_CREATOR_ENABLED==='true',videoPresentation:env.VIDEO_NARRATION_ENABLED==='true'&&env.VIDEO_CREATOR_ENABLED==='true'?'editorial-story-reel-v1':'full-frame'});
     }
     if (path === '/telegram/webhook' && request.method === 'POST') {
       if (!await secretMatches(request.headers.get('X-Telegram-Bot-Api-Secret-Token'), env.TELEGRAM_WEBHOOK_SECRET)) return json({error: 'Unauthorized'}, 401);
@@ -102,7 +102,7 @@ export default {
         const narrationFile=path.match(/^\/admin\/video\/([a-f0-9]{32})\/(narration|voice)$/);
         if(narrationFile&&narrationFile[2]==='narration'&&request.method==='POST')return json(await createNarration(env).editScript(narrationFile[1],JSON.parse(await readBounded(request,6000))));
         if(narrationFile&&narrationFile[2]==='voice'&&request.method==='PUT'){
-          const reader=request.body?.getReader();if(!reader)return json({error:'Audio required'},400);let size=0;const parts=[];try{while(true){const r=await reader.read();if(r.done)break;size+=r.value.length;if(size>1800000){await reader.cancel();return json({error:'Audio too large'},413);}parts.push(r.value);}}finally{reader.releaseLock();}return json(await createNarration(env).importVoice(narrationFile[1],new Uint8Array(Buffer.concat(parts))));
+          const reader=request.body?.getReader();if(!reader)return json({error:'Audio required'},400);let size=0;const parts=[];try{while(true){const r=await reader.read();if(r.done)break;size+=r.value.length;if(size>MAX_SPEECH_BYTES){await reader.cancel();return json({error:'Audio too large'},413);}parts.push(r.value);}}finally{reader.releaseLock();}return json(await createNarration(env).importVoice(narrationFile[1],new Uint8Array(Buffer.concat(parts))));
         }
         if(narrationFile&&request.method==='GET'){
           const row=await createNarration(env).material(narrationFile[1]);if(!row)return json({error:'Not ready'},404);
