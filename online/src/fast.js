@@ -1,3 +1,4 @@
+import{needsNewsContext}from'./news-context.js';
 import {store} from './store.js';
 import {digest,normalizeStory} from './domain.js';
 import {readBounded,network,telegram,ServiceError} from './io.js';
@@ -204,6 +205,8 @@ export function createFast(env,{fetcher=fetch,now=Date.now}={}) {
           source: article.source, priority: 100, snippet: article.snippet, explicitAssets: []
         }, now());
         if (!story) continue;
+        // Roundups need article/excerpt recovery in the regular editorial queue.
+        if(needsNewsContext(story)){await db.insert(story,now());continue;}
         const capacity = await db.first(
           'SELECT COUNT(*) AS n, EXISTS(SELECT 1 FROM stories WHERE source_url=?) AS existing, (SELECT alerts_used FROM fast_budget WHERE day=?) AS used FROM stories',
           story.url, day()

@@ -1,4 +1,5 @@
 import {BACKEND, DAY, normalizeStory, validateEditorial, isOwner, makePack,clean,publicSourceUrl} from './domain.js';
+import{createNewsContext}from'./news-context.js';
 import {store} from './store.js';
 import {network, telegram, ServiceError} from './io.js';
 import {createMedia} from './media.js';
@@ -39,6 +40,8 @@ export function createPipeline(env, {fetcher = fetch, now = Date.now} = {}) {
   }
 
   async function sendReview(id, force = false) {
+    const candidate=await db.first("SELECT * FROM stories WHERE id=? AND state IN ('ready','pending')",id);
+    if(candidate){const prepared=await createNewsContext(env,{fetcher,now}).prepare(candidate);if(prepared.state!=='ready')return false;if(prepared.editorial&&prepared.story.editorial!==candidate.editorial)await db.run('UPDATE stories SET editorial=?,snippet=? WHERE id=?',JSON.stringify(prepared.editorial),prepared.story.snippet,id);}
     if(!force) {
       const fast=await db.first("SELECT s.* FROM stories s JOIN fast_events f ON f.story_id=s.id WHERE s.id=? AND s.state='ready' AND s.notification='sent' AND length(s.message_id)>0 AND f.kind='news'",id);
       if(fast) {
@@ -267,7 +270,7 @@ export function createPipeline(env, {fetcher = fetch, now = Date.now} = {}) {
         const cap=boundedInt(env.DAILY_LLM_LIMIT,6,16);
         const allowed=env.FAST_ENABLED==='true'&&pending?.priority<95?Math.max(0,cap-2):cap;
         const reserved=pending&&await db.reserve(day,allowed);
-        if(pending&&!reserved&&cap>0)result.sourceBrief=await sourceBriefs(env,{now}).prepare();
+        if(pending&&!reserved&&cap>0)result.sourceBrief=await sourceBriefs(env,{now,fetcher}).prepare();
         if (reserved) {
           const story = await db.claim(pending.id, instant);
           if (story) {
@@ -289,13 +292,13 @@ export function createPipeline(env, {fetcher = fetch, now = Date.now} = {}) {
           }
         }
       }
-      if(!result.editorial&&!result.sourceBrief)result.sourceBrief=await sourceBriefs(env,{now}).prepare();
+      if(!result.editorial&&!result.sourceBrief)result.sourceBrief=await sourceBriefs(env,{now,fetcher}).prepare();
       stage = 'review';
-      const review = await db.first("SELECT id FROM stories WHERE state='ready' AND (notification='new' OR (notification='sent' AND EXISTS(SELECT 1 FROM fast_events f WHERE f.story_id=stories.id AND f.kind='news'))) AND published_at>=? ORDER BY priority DESC,published_at DESC LIMIT 1", instant - DAY);
+      const review = await db.first("SELECT id FROM stories WHERE state='ready' AND (notification='new' OR (notification='sent' AND EXISTS(SELECT 1 FROM fast_events f WHERE f.story_id=stories.id AND f.kind='news'))) AND published_at>=? AND NOT EXISTS(SELECT 1 FROM runtime c WHERE c.key='news_context:complete-news-v1:'||stories.id AND json_extract(c.value,'$.state')='waiting' AND json_extract(c.value,'$.until')>?) ORDER BY priority DESC,published_at DESC LIMIT 1", instant - DAY,instant);
       if (review && env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID) {
         result.notifications = Number(await sendReview(review.id));
       }
-      if(!result.notifications){const repair=await sourceBriefs(env,{now}).repair();if(repair.story){try{await bot.edit(repair.story.message_id,newsCard(repair.story),newsButtons(repair.story.id));await db.run("UPDATE stories SET editorial=json_remove(editorial,'$.translationNoticePending') WHERE id=? AND state='pending' AND editorial=?",repair.story.id,repair.story.editorial);result.translation='updated';}catch{result.translation='edit-pending';}}}
+      if(!result.notifications){const repair=await sourceBriefs(env,{now,fetcher}).repair();if(repair.story){try{await bot.edit(repair.story.message_id,newsCard(repair.story),newsButtons(repair.story.id));await db.run("UPDATE stories SET editorial=json_remove(editorial,'$.translationNoticePending') WHERE id=? AND state='pending' AND editorial=?",repair.story.id,repair.story.editorial);result.translation='updated';}catch{result.translation='edit-pending';}}}
     } catch (error) {
       result.state = 'source-or-storage-unavailable';
       result.failedStage = stage;

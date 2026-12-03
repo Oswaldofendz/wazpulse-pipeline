@@ -1,3 +1,4 @@
+import{createNewsContext,needsNewsContext}from'./news-context.js';
 import {store} from './store.js';
 import {network, telegram, ServiceError} from './io.js';
 import {visualBrief, visualHtml, visualDimensions, selectedXText, xDraftOptions, xPublication} from './publication.js';
@@ -186,10 +187,14 @@ export function createChannels(env,{fetcher=fetch,now=Date.now,render,generate}=
       success?null:attempt<3?'share-edit-pending:'+attempt:'share-edit-failed',success?0:now()+60_000,id);
     return success;
   }
+  async function pickNotice(job,messageId){
+    const text=job.error==='context-pending'?'Estoy recuperando hechos de la fuente para completar esta noticia.':job.state==='blocked'?'La preparación se ha interrumpido. El material guardado se conserva; revisa el aviso de recuperación.':'La solicitud está en cola. '+(job.error?.match(/(\d+\/\d+)$/)?.[1]?'Imágenes listas: '+job.error.match(/(\d+\/\d+)$/)[1]+'. ':'')+'Los archivos terminados se conservan.';
+    const key='channel_pick_notice:'+job.story_id+':'+job.platform,prior=await db.first('SELECT value FROM runtime WHERE key=?',key),old=prior&&JSON.parse(prior.value);if(old&&old.text===text&&now()-old.at<90000)return;await db.set(key,{text,at:now()});await bot.send(platforms[codes[job.platform]]+' · '+text,undefined,{replyTo:Number(messageId),silent:true}).catch(()=>{});
+  }
   async function pick(id,code,messageId) {
     const platform=names[code];
     if(!platform)return false;
-    const story=await db.review(id,messageId,true,now())||await db.first("SELECT * FROM stories WHERE id=? AND state='approved' AND message_id=?",id,String(messageId));
+    let story=await db.review(id,messageId,true,now())||await db.first("SELECT * FROM stories WHERE id=? AND state='approved' AND message_id=?",id,String(messageId));
     if(!story)return false;
     const inserted=await db.run('INSERT OR IGNORE INTO channel_jobs(story_id,platform,created_at) VALUES(?,?,?)',id,platform,now());
     if(!inserted.meta?.changes){
@@ -208,11 +213,16 @@ export function createChannels(env,{fetcher=fetch,now=Date.now,render,generate}=
             env.DB.prepare("UPDATE channel_jobs SET state='draft',draft_message=NULL,delivery='new',error=NULL,lease_until=0,created_at=? WHERE story_id=? AND platform='x' AND state='rejected' AND approved_at IS NULL").bind(now(),id)
           ]);
         }finally{await db.unlock('visual',owner);}
-      }else{if(platform==='x'){if(current?.state==='approved')await refreshX(id);else if(current?.state==='review')await showReview(current,story);else await refreshDraft(id,'x');}return true;}
+      }else if(current?.state==='draft'&&current.delivery==='new'&&!current.draft_message){
+      }else if(current?.state==='blocked'&&current.delivery==='new'&&current.error==='preparation-failed'){await db.run("UPDATE channel_jobs SET state='draft',error=NULL WHERE story_id=? AND platform=?",id,platform);
+      }else{if(['queued','rendering','blocked'].includes(current?.state)||current?.error==='context-pending')await pickNotice(current,messageId);if(platform==='x'){if(current?.state==='approved')await refreshX(id);else if(current?.state==='review')await showReview(current,story);else await refreshDraft(id,'x');}return true;}
     }
-    await db.run("UPDATE channel_jobs SET delivery='sending' WHERE story_id=? AND platform=?",id,platform);
+    const preparationLease=now()+60000,preparation=await db.run("UPDATE channel_jobs SET error='draft-preparing',lease_until=? WHERE story_id=? AND platform=? AND delivery='new' AND draft_message IS NULL AND (COALESCE(error,'')!='draft-preparing' OR lease_until<=?)",preparationLease,id,platform,now());if(!preparation.meta?.changes)return true;
+    let sendStarted=false;
     try {
+      const context=await createNewsContext(env,{fetcher,now}).prepare(story);if(context.state!=='ready'){await db.run("UPDATE channel_jobs SET state='draft',delivery='new',error='context-pending',lease_until=? WHERE story_id=? AND platform=?",context.until||now()+900000,id,platform);await pickNotice({story_id:id,platform,error:'context-pending'},messageId);return true;}if(context.editorial){story=context.story;await db.run('UPDATE stories SET editorial=?,snippet=? WHERE id=?',JSON.stringify(context.editorial),story.snippet,id);await bot.edit(story.message_id,newsCard(story),newsButtons(id)).catch(()=>{});}
       const choices=platform==='x'?xDraftOptions(story):[];
+      if(platform==='x'&&!choices.length)throw Error('channel-copy-incomplete');
       const currentX=platform==='x'?await getJob(id,'x'):null,description=platform==='x'?await pairImages.describe({...story,visualRevision:xRevision(currentX)}):null;
       const xCopy=choices.length?{options:choices,selected:null,visualSubjects:description.plan.frames.map(f=>f.label)}:null;
       if(xCopy)await db.set(xCopyKey(id),xCopy);
@@ -232,11 +242,12 @@ export function createChannels(env,{fetcher=fetch,now=Date.now,render,generate}=
       const keyboard={inline_keyboard:[...(enabled()?prepare:[]),
         [{text:'Ver texto completo y fuente',callback_data:'info'+code+':'+id}],
         [{text:'Cancelar este formato',callback_data:'cancel'+code+':'+id}]]};
+      const sending=await db.run("UPDATE channel_jobs SET delivery='sending' WHERE story_id=? AND platform=? AND error='draft-preparing' AND lease_until=? AND delivery='new'",id,platform,preparationLease);if(!sending.meta?.changes)return true;sendStarted=true;
       const sent=await bot.send(full||('📝 Borrador · '+platforms[code]+'\n\n'+JSON.parse(story.editorial).headline+'\n\nEl texto completo está disponible en el botón inferior; supera el tamaño de un mensaje.'),keyboard);
       if(!Number.isSafeInteger(sent?.message_id))throw new ServiceError('telegram-draft');
-      await db.run("UPDATE channel_jobs SET draft_message=?,delivery='sent' WHERE story_id=? AND platform=?",String(sent.message_id),id,platform);
+      await db.run("UPDATE channel_jobs SET draft_message=?,delivery='sent',error=NULL,lease_until=0 WHERE story_id=? AND platform=?",String(sent.message_id),id,platform);
     }catch {
-      await db.run("UPDATE channel_jobs SET state='blocked',delivery='uncertain',error='draft-uncertain' WHERE story_id=? AND platform=?",id,platform);
+      await db.run("UPDATE channel_jobs SET state='blocked',delivery=?,error=? WHERE story_id=? AND platform=?",sendStarted?'uncertain':'new',sendStarted?'draft-uncertain':'preparation-failed',id,platform);if(!sendStarted)await pickNotice({story_id:id,platform,state:'blocked'},messageId);
     }
     return true;
   }
@@ -273,7 +284,7 @@ export function createChannels(env,{fetcher=fetch,now=Date.now,render,generate}=
     }
     if(['gen','pair'].includes(verb)&&job.state==='draft'&&enabled()) {
       if(platform!=='x'&&(await currentDraftKit(story,job)).quality?.ready===false){await refreshDraft(id,platform);return false;}
-      const queue=env.DB.prepare("UPDATE channel_jobs SET state='queued' WHERE story_id=? AND platform=? AND state='draft'").bind(id,platform);
+      const queue=env.DB.prepare("UPDATE channel_jobs SET state='queued',lease_until=0,error=NULL WHERE story_id=? AND platform=? AND state='draft'").bind(id,platform);
       const format=env.DB.prepare("INSERT INTO runtime(key,value) SELECT ?,? WHERE EXISTS(SELECT 1 FROM channel_jobs WHERE story_id=? AND platform='x' AND state='draft') ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(xPairFormatKey(id),JSON.stringify({kind:verb==='pair'?'pair':'single',version:1}),id);
       let queued;
       if(platform==='x'&&job.x_copy) {
@@ -404,6 +415,20 @@ export function createChannels(env,{fetcher=fetch,now=Date.now,render,generate}=
       return{state:'preview',bytes};
     }finally{await db.unlock('visual',owner);}
   }
+  async function repairX(id,{format='pair'}={}){
+    const story=await db.first("SELECT * FROM stories WHERE id=? AND state='approved'",id),job=await getJob(id,'x');if(!story||!job||job.state==='approved'||job.approved_at||job.delivery!=='sent'||job.state==='sending')return{state:'not-repairable'};
+    const context=await createNewsContext(env,{fetcher,now}).prepare(story);if(context.state!=='ready')return context;const owner=crypto.randomUUID();if(!await db.lock('visual',owner,now(),180000))return{state:'busy'};
+    try{const current=await getJob(id,'x');if(current.approved_at||current.state==='approved'||current.delivery!=='sent')return{state:'not-repairable'};const assets=await db.all('SELECT position,filename,file_id,message_id FROM channel_assets WHERE story_id=? AND platform=\'x\' ORDER BY position',id),revision=xRevision(current);const stamp=now()+60000,guard="EXISTS(SELECT 1 FROM channel_jobs WHERE story_id=? AND platform='x' AND delivery='new' AND error='repair-reserved' AND lease_until=? AND approved_at IS NULL)",result=await env.DB.batch([
+      env.DB.prepare("UPDATE channel_jobs SET state='draft',delivery='new',error='repair-reserved',lease_until=? WHERE story_id=? AND platform='x' AND state=? AND draft_message IS ? AND approved_at IS NULL AND delivery='sent'").bind(stamp,id,current.state,current.draft_message),
+      env.DB.prepare('INSERT OR IGNORE INTO runtime(key,value) SELECT ?,? WHERE '+guard).bind('channel_x_archive:'+id+':'+revision,JSON.stringify({at:now(),draftMessage:current.draft_message,copy:current.x_copy,format:current.x_format,assets}),id,stamp),
+      env.DB.prepare("DELETE FROM channel_assets WHERE story_id=? AND platform='x' AND "+guard).bind(id,id,stamp),
+      env.DB.prepare('DELETE FROM runtime WHERE key IN (?,?,?) AND '+guard).bind(xCopyKey(id),xPairFormatKey(id),xPairControlKey(id),id,stamp),
+      env.DB.prepare('INSERT INTO runtime(key,value) SELECT ?,? WHERE '+guard+' ON CONFLICT(key) DO UPDATE SET value=excluded.value').bind('channel_x_revision:'+id,JSON.stringify(revision+1),id,stamp),
+      env.DB.prepare("UPDATE channel_jobs SET state='draft',draft_message=NULL,delivery='new',error=NULL,lease_until=0 WHERE story_id=? AND platform='x' AND error='repair-reserved' AND lease_until=? AND approved_at IS NULL").bind(id,stamp)
+    ]);if(!result[0].meta?.changes)return{state:'not-repairable'};
+    }finally{await db.unlock('visual',owner);}
+    if(!await pick(id,'x',Number(story.message_id)))return{state:'preparation-pending'};const next=await getJob(id,'x');if(!next?.draft_message||next.delivery!=='sent')return{state:next?.error||'preparation-pending'};const copy=JSON.parse(next.x_copy),code=copy.options[0]?.code;if(!code)return{state:'copy-needs-context'};return{state:await action((format==='single'?'gen':'pair')+code,id,next.draft_message)?'queued':'not-queued'};
+  }
   async function step() {
     if(!enabled())return {state:'disabled'};
     const owner=crypto.randomUUID(),instant=now();
@@ -413,7 +438,7 @@ export function createChannels(env,{fetcher=fetch,now=Date.now,render,generate}=
       // One-time reconciliation for old generic quota notices, without
       // disturbing a confirmed or uncertain Telegram delivery.
       await db.run("UPDATE channel_jobs SET lease_until=0,error='image-wait:recheck' WHERE state='queued' AND delivery='sent' AND approved_at IS NULL AND error='quota-notice' AND lease_until>? AND NOT EXISTS(SELECT 1 FROM channel_assets a WHERE a.story_id=channel_jobs.story_id AND a.platform=channel_jobs.platform)",instant);
-      job=await db.first(jobWithCopy+" WHERE j.lease_until<=? AND (j.state IN ('queued','rendering','sending') OR (j.state='review' AND j.error='review-edit-pending') OR (j.platform IN ('x','tiktok') AND j.state='approved' AND j.error GLOB 'share-edit-pending:*')) ORDER BY j.lease_until,j.created_at LIMIT 1",instant);
+      job=await db.first(jobWithCopy+" WHERE j.lease_until<=? AND (j.state IN ('queued','rendering','sending') OR (j.state='draft' AND j.delivery='new' AND j.error='context-pending') OR (j.state='review' AND j.error='review-edit-pending') OR (j.platform IN ('x','tiktok') AND j.state='approved' AND j.error GLOB 'share-edit-pending:*')) ORDER BY j.lease_until,j.created_at LIMIT 1",instant);
       if(!job)return {state:'idle'};
       if(job.error==='image-wait:recheck'){
         await edit(job,'🎨 '+platforms[codes[job.platform]]+' · Recuperando imágenes\n\nEstoy comprobando el trabajo que quedó pendiente. Las imágenes terminadas se conservan; este aviso no confirma que todas las IA hayan agotado su cuota.');
@@ -421,6 +446,7 @@ export function createChannels(env,{fetcher=fetch,now=Date.now,render,generate}=
       }
       const story=await db.first("SELECT * FROM stories WHERE id=? AND state='approved'",job.story_id);
       if(!story)throw new ServiceError('approval-required');
+      if(job.error==='context-pending'&&job.delivery==='new'){await pick(job.story_id,codes[job.platform],Number(story.message_id));return{state:'context-recovery'};}
       if(job.state==='approved')return {state:await (job.platform==='x'?refreshX(job.story_id):refreshTikTok(job.story_id))?'approved':'share-edit-pending'};
       if(job.state==='review'){await showReview(job,story);return {state:'review'};}
       if(job.state==='sending')throw new ServiceError('delivery-uncertain');
@@ -540,5 +566,5 @@ export function createChannels(env,{fetcher=fetch,now=Date.now,render,generate}=
       return {state:'blocked'};
     }finally{await db.unlock('visual',owner);}
   }
-  return {pick,action,step,refreshX,refreshTikTok,refreshReview,recover,recoveryNotice,refreshDraft,resumeImage,previewPair};
+  return {pick,action,step,repairX,refreshX,refreshTikTok,refreshReview,recover,recoveryNotice,refreshDraft,resumeImage,previewPair};
 }

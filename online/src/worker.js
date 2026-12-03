@@ -1,3 +1,4 @@
+import{contextEditorial,NEWS_CONTEXT_VERSION}from'./news-context.js';
 import {isOwner, minimalUpdate, digest} from './domain.js';
 import {readBounded, network, telegram} from './io.js';
 import {store} from './store.js';
@@ -43,6 +44,7 @@ export default {
   async fetch(request, env, ctx) {
     env=quotaAwareEnv(env);
     const path = new URL(request.url).pathname;
+    if((/^\/portraits\/(?:saylor|buffett)\.jpg$/.test(path)||path==='/media-credits.json')&&env.ASSETS)return env.ASSETS.fetch(request);
     if(path==='/review/video'||path.startsWith('/review/video/'))return videoReviewRequest(request,env);
     if(path==='/share/x'||path.startsWith('/share/x/'))return shareXRequest(request,env);
     if(path==='/share/tiktok'||path.startsWith('/share/tiktok/'))return shareTikTokRequest(request,env);
@@ -50,7 +52,7 @@ export default {
     if(['/tiktok/connect','/tiktok/connect.js','/tiktok/start','/tiktok/callback'].includes(path))return tiktokAuthRequest(request,env);
     if(path==='/auditoria'||path==='/auditoria/app.js')return auditRequest(request);
     if (path === '/health' && request.method === 'GET') {
-      return json({service: 'wacapital-online', version: '0.31.0', enabled: active(env), databaseBound: Boolean(env.DB), mediaEnabled: env.MEDIA_ENABLED === 'true',videoEnabled:env.VIDEO_ENABLED==='true',videoMode:'generative-motion',narration:env.VIDEO_NARRATION_ENABLED==='true',creatorEditing:env.VIDEO_CREATOR_ENABLED==='true',videoPresentation:env.VIDEO_NARRATION_ENABLED==='true'&&env.VIDEO_CREATOR_ENABLED==='true'?'full-frame-news-v2':'full-frame'});
+      return json({service: 'wacapital-online', version: '0.32.0', enabled: active(env), databaseBound: Boolean(env.DB), mediaEnabled: env.MEDIA_ENABLED === 'true',videoEnabled:env.VIDEO_ENABLED==='true',videoMode:'generative-motion',narration:env.VIDEO_NARRATION_ENABLED==='true',creatorEditing:env.VIDEO_CREATOR_ENABLED==='true',videoPresentation:env.VIDEO_NARRATION_ENABLED==='true'&&env.VIDEO_CREATOR_ENABLED==='true'?'full-frame-news-v2':'full-frame'});
     }
     if (path === '/telegram/webhook' && request.method === 'POST') {
       if (!await secretMatches(request.headers.get('X-Telegram-Bot-Api-Secret-Token'), env.TELEGRAM_WEBHOOK_SECRET)) return json({error: 'Unauthorized'}, 401);
@@ -152,6 +154,8 @@ export default {
         if(path==='/admin/image-providers'&&request.method==='GET')return json({costPolicy:env.IMAGE_COST_POLICY==='allow-paid'?'allow-paid':'free-only',providers:await imageCascadeStatus(env),budget:await store(env.DB).all('SELECT * FROM image_provider_budget ORDER BY day DESC LIMIT 20')});
         const imageRecovery=path.match(/^\/admin\/image-recovery\/([a-f0-9]{32})$/);
         if(imageRecovery&&request.method==='POST')return json(await createChannels(env).resumeImage(imageRecovery[1]));
+        const contextEdit=path.match(/^\/admin\/news-context\/([a-f0-9]{32})$/);if(contextEdit&&request.method==='POST'){const input=JSON.parse(await readBounded(request,2000)),db=store(env.DB),story=await db.first('SELECT * FROM stories WHERE id=?',contextEdit[1]);if(!story)return json({error:'Not found'},404);const editorial=contextEditorial(story,input.translated,story.snippet),resolved={state:'ready',editorial,story:{...story,editorial:JSON.stringify(editorial)},basis:'owner-reviewed-source-excerpt'};await db.set('news_context:'+NEWS_CONTEXT_VERSION+':'+story.id,resolved);return json({state:'ready',headline:editorial.headline});}
+        const channelRepair=path.match(/^\/admin\/channel\/([a-f0-9]{32})\/x\/repair$/);if(channelRepair&&request.method==='POST'){const input=JSON.parse(await readBounded(request,1000));return json(await createChannels(env).repairX(channelRepair[1],{format:input.format==='single'?'single':'pair'}));}
         const channelPath=path.match(/^\/admin\/channel\/([a-f0-9]{32})\/(x|tiktok|instagram)(?:\/(notice|draft|review|cancel))?$/);
         if(channelPath) {
           const [,id,platform,action]=channelPath;
@@ -164,7 +168,7 @@ export default {
             const story=await db.first('SELECT id,title,snippet,source,source_url,published_at,editorial FROM stories WHERE id=?',id);
             const job=await db.first('SELECT state,delivery,error,draft_message,approved_at FROM channel_jobs WHERE story_id=? AND platform=?',id,platform);
             const kit=await db.first('SELECT value FROM runtime WHERE key IN (?,?) ORDER BY CASE WHEN key=? THEN 0 ELSE 1 END LIMIT 1','channel_social_kit:'+id+':'+platform,'channel_social_kit:'+id,'channel_social_kit:'+id+':'+platform);
-            const assets=await db.all('SELECT position,length(png) AS bytes,message_id FROM channel_assets WHERE story_id=? AND platform=? ORDER BY position',id,platform);
+            const assets=await db.all('SELECT position,length(png) AS bytes,message_id,file_id FROM channel_assets WHERE story_id=? AND platform=? ORDER BY position',id,platform);
             const script=await db.first('SELECT value FROM runtime WHERE key=?','channel_script_status:'+id);
             return json({story,job,kit:kit?JSON.parse(kit.value):null,assets,script:script?JSON.parse(script.value):null});
           }

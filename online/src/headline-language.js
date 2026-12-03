@@ -9,5 +9,6 @@ export function newsSpanish(source, value) {
   if (/\bweighs?\b.{0,65}\b(?:lawsuit|suit|suing|litigation|legal action)\b/i.test(source)) text = text.replace(/\bpesa (?:una )?demanda\b/giu, 'estudia presentar una demanda');
   if (/\bchip names\b/i.test(source)) text = text.replace(/\blos nombres de los chips\b/giu, phrase=>casing(phrase,'las empresas de semiconductores'));
   if (/^live updates?\s*[:|—–-]/i.test(source)) text = text.replace(/^(?:actualizaciones en (?:tiempo real|directo)|en directo|[uú]ltimas actualizaciones)\s*[:|—–-]\s*/iu, '');
+  if (/\b(?:Michael Saylor|MicroStrategy)\b/i.test(source)&&/\bStrategy\b/.test(source))text=text.replace(/\b(?:la )?estrategia de Michael Saylor se (?:derrumba|desploma|hunde)\b/giu,'Las acciones de Strategy, la empresa de Michael Saylor, caen').replace(/\b(?:la )?estrategia de Michael Saylor\b/giu,'Strategy, la empresa de Michael Saylor,').replace(/\bMicroestrategia\b/giu,'Strategy');
   return text.trim();
 }

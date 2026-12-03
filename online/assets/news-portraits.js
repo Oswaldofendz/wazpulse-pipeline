@@ -56,3 +56,6 @@ export const newsPortraits={
     "fallbackUrl": "https://upload.wikimedia.org/wikipedia/commons/d/de/Bernie_Sanders.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
   }
 };
+
+Object.assign(newsPortraits,{saylor:{"name":"Michael Saylor","author":"Gage Skidmore","license":"CC BY-SA 2.0","licenseUrl":"https://creativecommons.org/licenses/by-sa/2.0/","source":"https://commons.wikimedia.org/wiki/File:Michael_Saylor_(54559554574).jpg","localPath":"/portraits/saylor.jpg","focalX":0.5}});
+newsPortraits.buffett.localPath="/portraits/buffett.jpg";

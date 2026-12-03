@@ -1,0 +1,14 @@
+{
+  "saylor": {
+    "author": "Gage Skidmore",
+    "source": "https://commons.wikimedia.org/wiki/File:Michael_Saylor_(54559554574).jpg",
+    "license": "CC BY-SA 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0/",
+    "changes": "Original thumbnail; layout may crop and overlay labels. Adapted image shares the same license."
+  },
+  "buffett": {
+    "author": "USA International Trade Administration",
+    "source": "https://commons.wikimedia.org/wiki/File:Warren_Buffett_at_the_2015_SelectUSA_Investment_Summit_(cropped).jpg",
+    "license": "Public domain"
+  }
+}

@@ -134,6 +134,7 @@ export function selectedXText(record) {
 
 export function visualBrief(story, {recent = []} = {}) {
   const e = typeof story.editorial === 'string' ? JSON.parse(story.editorial) : story.editorial;
+  if(e.contextPolicy&&e.contextEvidence)story={...story,title:e.headline,snippet:e.contextEvidence};
   const title = compact(story.title).slice(0, 340);
   const extract = compact(story.snippet).slice(0, 500);
   const art = artDirection(story, recent);
@@ -152,7 +153,7 @@ export function visualBrief(story, {recent = []} = {}) {
     'Composition guide: ' + art.scene + '. ' + art.subject+' The primary subject is '+(art.subjects[0]?.name||'the event explicitly named in the headline')+'. It must dominate the image; secondary mentions must not replace it.',
     art.framing + ' Lighting: ' + art.lighting + '. Keep the focal subject inside the central square.',
     'Use a concrete object, setting or action connected to this event. Exclude blank notebooks, calendars, padlocks, generic desks and unrelated currency or decoration.',
-    'This is a labelled editorial illustration, not a documentary photograph. No invented disasters, transactions or reactions attributed to real people. No text, numbers, signage or watermarks.',
+    'This is a labelled editorial illustration, not a documentary photograph. No invented disasters, transactions or reactions attributed to real people. No text, numbers, signage or watermarks. No logos or brand marks. All hardware and objects must be unbranded; brand identity is added from a verified original asset by the publisher.',
     art.priceMove ? 'The market motif is illustrative. No real quotes, scale, figures or invented price data.' : 'No charts or trading screens unless the subject explicitly requires one.'
   ].join(' ');
   const paragraphs = compact(e.reasoning).match(/[^.!?]+[.!?]+|[^.!?]+$/g) || [compact(e.reasoning)];

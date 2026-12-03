@@ -1,9 +1,10 @@
 import{newsSubjects}from'./news-subject.js';
 import{countryMentions}from'./news-visual-context.js';
-export const ENTITY_PYRAMID_VERSION='event-entities-v2';
+export const ENTITY_PYRAMID_VERSION='event-entities-v3';
 const clean=s=>String(s||'').replace(/<[^>]*>/g,' ').replace(/[\u0000-\u001f]/g,' ').replace(/\s+/g,' ').trim();
 const norm=s=>clean(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 const people=[
+ ['saylor','Michael Saylor',/\bmichael(?: j\.?)? saylor\b|\bsaylor\b/,'strategy|microstrategy|bitcoin'],
  ['musk','Elon Musk',/\belon musk\b|(?<!maye |kimbal |tosca |errol )\bmusk\b/,'spacex|tesla|elon'],
  ['teng','Richard Teng',/\brichard teng\b|\bteng\b/,'binance'],
  ['huang','Jensen Huang',/\b(?:jensen|jen-hsun) huang\b/],['buffett','Warren Buffett',/\bwarren buffett\b/],
@@ -14,7 +15,7 @@ const cyber=/\bhack\w*\b|\bbreach\b|\bciberataque\b|\brobo\b/;
 const background=/\b(?:previously|last year|in comparison|unlike|meanwhile|anteriormente|el ano pasado|a diferencia de|por su parte|mientras tanto)\b/;
 const stop=new Set('the this that with from into after before about while company new says said announces announced report reports el los las una unos unas sobre para desde tras ante como mientras empresa nuevo nueva anuncia dice dijo'.split(' '));
 const tokens=value=>new Set((norm(value).match(/[a-z0-9]+/g)||[]).filter(t=>t.length>=4&&!stop.has(t)));
-const affiliations={musk:['SpaceX','Tesla'],teng:['Binance'],huang:['Nvidia'],powell:['Reserva Federal']};
+const affiliations={saylor:['Strategy','Bitcoin'],musk:['SpaceX','Tesla'],teng:['Binance'],huang:['Nvidia'],powell:['Reserva Federal']};
 // A cause can be the second subject even when it is not a proper name. Keep
 // these concrete and evidenced; never infer a cause from a price direction.
 const contexts=[
@@ -52,6 +53,8 @@ export function entityPyramid(story){
   const headline=node.mentions.find(m=>m.field==='title'),direct=node.mentions.find(m=>!m.background),first=node.mentions[0];
   node.reasons=[headline?'named-in-title':direct?'named-in-paragraph':'background-mention'];
   node.level=headline?1:direct?2:3;node.score=(headline?100:direct?38:10)+Math.min(8,(node.mentions.length-1)*4);
+  if(node.id==='strategy'&&headline&&/\bsaylor\b/i.test(title)){node.score+=15;node.reasons.push('named-person-company');}
+  if(node.id==='saylor'&&headline){node.score+=25;node.reasons.push('named-person-central-to-story');}
   if(node.type==='context'){node.score-=25;node.reasons.push('explicit-physical-context');}
   if(headline&&headline.index===Math.min(...values.flatMap(n=>n.mentions.filter(m=>m.field==='title').map(m=>m.index)))){node.score+=12;node.reasons.push('headline-subject');}
   if(victims.includes(node)){node.score+=45;node.role='affected-entity';node.reasons.push('entity-affected-by-event');}

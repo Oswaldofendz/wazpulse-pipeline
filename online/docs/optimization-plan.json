@@ -3,77 +3,60 @@
   "scope": "Optimización editorial de WaCapital sin costes nuevos ni publicación automática",
   "latestReview": {
     "date": "2026-12-03",
-    "version": "0.31.0",
+    "version": "0.32.0",
     "status": "completed",
     "steps": [
       {
         "order": 1,
-        "task": "Diagnosticar la calidad visual y narrativa",
-        "result": "Cinco escenas reutilizaban dos referencias y prompts que forzaban movimientos artificiales; marcos decorativos reducían el área de vídeo."
+        "task": "Recuperar contexto y eliminar promesas incompletas",
+        "status": "completed",
+        "result": "Se usan hechos explícitos del artículo público o del extracto. El resumen no promete diez puntos inexistentes; conserva las evidencias y no bloquea otros temas durante la recuperación."
       },
       {
         "order": 2,
-        "task": "Planificar cada plano desde su frase y evidencia",
-        "result": "Storyboard v2, referencias por escena, actos físicos plausibles, guion conversacional y evidencia congelada conservada."
+        "task": "Evitar logos deformados",
+        "status": "completed",
+        "result": "NVIDIA, Apple y Strategy usan archivos originales; China tiene bandera verificada. Las escenas de IA piden objetos sin marca."
       },
       {
         "order": 3,
-        "task": "Cambiar el montaje y la ruta de metraje",
-        "result": "Pantalla completa, cortes a cambios de idea, subtítulos seguros, mezcla de voz limpia y catálogo inicial de siete fuentes con licencia; los temas sin cobertura conservan la generación de IA."
+        "task": "Reconocer a Michael Saylor y preservar Strategy",
+        "status": "completed",
+        "result": "Piramide v3 y par v6: persona identificada y empresa; retratos de Saylor y Buffett servidos desde el propio despliegue, con autor y licencia."
       },
       {
         "order": 4,
-        "task": "Probar fallos reales de fuentes",
-        "result": "Un 429 de Wikimedia en Cloudflare activa un plano ilustrativo de hardware de otra fuente, sin repetir clips, consumir GPU ni reiniciar contadores. Lecturas acotadas con validación del cuerpo recibido."
+        "task": "Recuperar el botón Twitter y hacer visible el progreso",
+        "status": "completed",
+        "result": "Preparación y envío incierto se distinguen. Una nueva edición conserva el historial, limpia la espera y muestra el estado sin enviar avisos idénticos repetidos."
       },
       {
         "order": 5,
-        "task": "Entregar y comprobar una edición nueva",
-        "result": "Muestra terminada en Cloudflare, recuperada automáticamente tras un primer fallo de exportación, entregada en Telegram para revisión y comprobada en sus cinco planos. Narración de 62 palabras, unos 23 segundos, sin publicación automática."
+        "task": "Comprobar y entregar las correcciones reales",
+        "status": "completed",
+        "result": "Cuatro revisiones entregadas en Telegram, siete imágenes, sin errores activos; tres pares aprobados por el usuario y el resumen concreto pendiente de revisión. Los seis archivos aprobados se descargaron mediante la ruta existente para comprobar las composiciones, sin crear otra vía de acceso privado."
       }
     ],
     "validation": {
-      "testsPassed": 442,
-      "deployment": "5a4a7bcf-0483-4b01-ae86-72b97da627b0",
-      "scriptEvidenceValidated": true,
-      "resourceRangeAndFullResponseTests": true,
-      "sourceRateLimitFallbackTest": true,
-      "priorDeliveredVideoPreserved": true,
       "paidServicesEnabled": false,
-      "modelsInstalledOnPC": false,
-      "productionInCloud": true,
-      "licensedCatalogueSources": 7,
-      "coveredTopics": [
-        "mercados",
-        "infraestructura informática",
-        "riesgo cuántico con material ilustrativo etiquetado"
-      ],
-      "voiceUsed": "kokoro-alex-es",
-      "sampleRemovedSilenceSeconds": 0,
-      "mp4CompletionVerified": true,
-      "telegramDeliveryConfirmed": true,
-      "intendedVoicePolicy": "conversational-es-v2",
-      "actualVoiceUsesCpuFallback": true,
-      "liveHealthVerified": true,
-      "privateResourceProbeRejectsUnauthenticated": true,
-      "telegramMessageId": "3111",
-      "cloudRenderingAttempts": 2,
-      "durationSeconds": 22.976,
-      "videoWidth": 1080,
-      "videoHeight": 1920,
-      "fps": 30,
-      "videoBytes": 5326007,
-      "audioRms": 0.07443023959247254,
-      "firstSoundSeconds": 0.13616666666666666,
-      "clipsCompleted": 5,
-      "licensedClipsUsed": 5,
-      "finalFramesInspected": 5,
-      "viralityProven": false
+      "approvedEditsPreserved": true,
+      "testsPassed": 450,
+      "additionalTargetedTestsPassed": 25,
+      "liveHealthVersion": "0.32.0",
+      "sourceBasedSummariesVerified": 2,
+      "reviewedTranslationsBasis": "source-excerpts",
+      "correctedCases": 4,
+      "deliveredImages": 7,
+      "allDeliveriesConfirmed": true,
+      "approvedImagesRetrievedThroughExistingShareRoute": 6,
+      "portraitAndBrandPairsRequireNoImageGeneration": true,
+      "simultaneousClickDoesNotDuplicateDraft": true,
+      "approvalRacingCorrectionPreservesAssets": true,
+      "publicPortraitAssetBinding": true,
+      "viralityProven": false,
+      "deployment": "1a98b2cf-08f9-40d9-8b86-ff80f6ea5cf1"
     },
-    "followUp": [
-      "Ampliar la cobertura de metraje con recursos variados por tema; el catálogo inicial no cubre todas las noticias.",
-      "Evaluar la voz y el ritmo con revisión humana y después medir retención y compartidos de publicaciones reales; todavía no hay un resultado viral demostrado."
-    ]
+    "followUp": []
   },
   "steps": [
     {
@@ -176,6 +159,80 @@
     ]
   },
   "previousReviews": [
+    {
+      "date": "2026-12-03",
+      "version": "0.31.0",
+      "status": "completed",
+      "steps": [
+        {
+          "order": 1,
+          "task": "Diagnosticar la calidad visual y narrativa",
+          "result": "Cinco escenas reutilizaban dos referencias y prompts que forzaban movimientos artificiales; marcos decorativos reducían el área de vídeo."
+        },
+        {
+          "order": 2,
+          "task": "Planificar cada plano desde su frase y evidencia",
+          "result": "Storyboard v2, referencias por escena, actos físicos plausibles, guion conversacional y evidencia congelada conservada."
+        },
+        {
+          "order": 3,
+          "task": "Cambiar el montaje y la ruta de metraje",
+          "result": "Pantalla completa, cortes a cambios de idea, subtítulos seguros, mezcla de voz limpia y catálogo inicial de siete fuentes con licencia; los temas sin cobertura conservan la generación de IA."
+        },
+        {
+          "order": 4,
+          "task": "Probar fallos reales de fuentes",
+          "result": "Un 429 de Wikimedia en Cloudflare activa un plano ilustrativo de hardware de otra fuente, sin repetir clips, consumir GPU ni reiniciar contadores. Lecturas acotadas con validación del cuerpo recibido."
+        },
+        {
+          "order": 5,
+          "task": "Entregar y comprobar una edición nueva",
+          "result": "Muestra terminada en Cloudflare, recuperada automáticamente tras un primer fallo de exportación, entregada en Telegram para revisión y comprobada en sus cinco planos. Narración de 62 palabras, unos 23 segundos, sin publicación automática."
+        }
+      ],
+      "validation": {
+        "testsPassed": 442,
+        "deployment": "5a4a7bcf-0483-4b01-ae86-72b97da627b0",
+        "scriptEvidenceValidated": true,
+        "resourceRangeAndFullResponseTests": true,
+        "sourceRateLimitFallbackTest": true,
+        "priorDeliveredVideoPreserved": true,
+        "paidServicesEnabled": false,
+        "modelsInstalledOnPC": false,
+        "productionInCloud": true,
+        "licensedCatalogueSources": 7,
+        "coveredTopics": [
+          "mercados",
+          "infraestructura informática",
+          "riesgo cuántico con material ilustrativo etiquetado"
+        ],
+        "voiceUsed": "kokoro-alex-es",
+        "sampleRemovedSilenceSeconds": 0,
+        "mp4CompletionVerified": true,
+        "telegramDeliveryConfirmed": true,
+        "intendedVoicePolicy": "conversational-es-v2",
+        "actualVoiceUsesCpuFallback": true,
+        "liveHealthVerified": true,
+        "privateResourceProbeRejectsUnauthenticated": true,
+        "telegramMessageId": "3111",
+        "cloudRenderingAttempts": 2,
+        "durationSeconds": 22.976,
+        "videoWidth": 1080,
+        "videoHeight": 1920,
+        "fps": 30,
+        "videoBytes": 5326007,
+        "audioRms": 0.07443023959247254,
+        "firstSoundSeconds": 0.13616666666666666,
+        "clipsCompleted": 5,
+        "licensedClipsUsed": 5,
+        "finalFramesInspected": 5,
+        "viralityProven": false
+      },
+      "followUp": [
+        "Ampliar la cobertura de metraje con recursos variados por tema; el catálogo inicial no cubre todas las noticias.",
+        "Evaluar la voz y el ritmo con revisión humana y después medir retención y compartidos de publicaciones reales; todavía no hay un resultado viral demostrado."
+      ]
+    },
     {
       "date": "2026-12-03",
       "version": "0.30.0",
