@@ -6,7 +6,7 @@ import {createImages} from './image-providers.js';
 import {createStorage} from './storage.js';
 import {shareXUrl,xButtons} from './share-x.js';
 import {shareTikTokUrl} from './share-tiktok.js';
-import {FAST_EDITORIAL_PROVIDER} from './fast-editorial.js';
+import {FAST_EDITORIAL_PROVIDER,ORIGINAL_HEADLINE_PROVIDER} from './fast-editorial.js';
 import {SOURCE_BRIEF_PROVIDER} from './source-briefs.js';
 import {draftTikTok} from './tiktok-content.js';
 import {NEWS_CAROUSEL} from './news-layout.js';
@@ -36,6 +36,7 @@ export function newsCard(story) {
   const e=JSON.parse(story.editorial);
   const date=new Date(story.published_at).toLocaleDateString('es-ES',{timeZone:'UTC',day:'2-digit',month:'short'});
   if(e.provider==='owner-test-es')return['🧪 PRUEBA · '+story.source,e.headline,date+' · '+new Date(story.published_at).toISOString().slice(11,16)+' UTC'].join('\n\n');
+  if(e.provider===ORIGINAL_HEADLINE_PROVIDER)return['📰 TITULAR ORIGINAL · '+story.source,e.headline,'Traducción pendiente · '+date+' · '+new Date(story.published_at).toISOString().slice(11,16)+' UTC'].join('\n\n');
   if (e.provider === FAST_EDITORIAL_PROVIDER) {
     const time = new Date(story.published_at).toISOString().slice(11, 16);
     return ['🚨 ÚLTIMA HORA · ' + story.source, e.headline, date + ' · ' + time + ' UTC'].join('\n\n');

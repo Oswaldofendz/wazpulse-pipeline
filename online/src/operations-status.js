@@ -1,5 +1,6 @@
 import{store}from'./store.js';
 import{telegram,network}from'./io.js';
+import{NEWS_CADENCE}from'./news-delivery.js';
 
 // Owner-only, fixed queries. No raw updates, credentials or arbitrary SQL.
 export async function operationsStatus(env,{fetcher=fetch,now=Date.now}={}){
@@ -20,5 +21,5 @@ export async function operationsStatus(env,{fetcher=fetch,now=Date.now}={}){
   const info=await telegram(env,network(fetcher)).webhookInfo(),url=info.url?new URL(info.url):null;
   webhook={...webhook,checked:true,hasUrl:Boolean(url),pathMatches:url?.pathname==='/telegram/webhook',pendingUpdates:info.pending_update_count||0,lastErrorAt:info.last_error_date?new Date(info.last_error_date*1000).toISOString():null,lastError:String(info.last_error_message||'').replace(/https?:\/\/\S+/g,'[url]').replace(/\b\d+:[A-Za-z0-9_-]{20,}/g,'[redacted]').slice(0,180)};
  }catch(error){webhook={...webhook,error:error.service||'unavailable',status:error.status||0};}}
- return{at:new Date(instant).toISOString(),webhook,inbox,updates,stories,eligibility,locks,images,primaryAttempts,sourceBriefs:{enabled:env.FAST_ENABLED==='true'&&env.SOURCE_BRIEFS_ENABLED!=='false',dailyLimit:4,minimumIntervalMinutes:120,reservedToday:briefBudget?.used||0,lastPrepared:briefLast?JSON.parse(briefLast.value):null}};
+ return{at:new Date(instant).toISOString(),webhook,inbox,updates,stories,eligibility,locks,images,primaryAttempts,sourceBriefs:{enabled:env.FAST_ENABLED==='true'&&env.FAST_ALERTS_ENABLED==='true'&&env.SOURCE_BRIEFS_ENABLED!=='false',dailyLimit:null,minimumIntervalMinutes:NEWS_CADENCE.routineMinutes,urgentIntervalMinutes:NEWS_CADENCE.urgentMinutes,translationFallback:'source-original',reservedToday:briefBudget?.used||0,lastPrepared:briefLast?JSON.parse(briefLast.value):null}};
 }

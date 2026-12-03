@@ -12,6 +12,7 @@ import {tiktokConnectUrl} from './tiktok-auth.js';
 import {videoRequestText} from './video-progress.js';
 import {videoReviewUrl} from './video-review.js';
 import {sourceBriefs,SOURCE_BRIEF_PROVIDER} from './source-briefs.js';
+import{reserveNewsDelivery,releaseNewsDelivery}from'./news-delivery.js';
 
 const enabled = value => value === 'true';
 const boundedInt = (value, fallback, max) => {
@@ -47,9 +48,12 @@ export function createPipeline(env, {fetcher = fetch, now = Date.now} = {}) {
         catch {await db.uncertain(id);return false;}
       }
     }
+    let slot=null;
+    if(!force){const candidate=await db.first("SELECT priority FROM stories WHERE id=? AND state IN ('ready','pending') AND notification='new'",id);if(!candidate)return false;slot=await reserveNewsDelivery(db,now(),id,candidate.priority>=95);if(!slot)return false;}
     const story = await db.notification(id, force);
-    if (!story) return false;
+    if (!story){await releaseNewsDelivery(db,slot);return false;}
     try {
+      await db.run('INSERT INTO fast_budget(day,alerts_used) VALUES(?,1) ON CONFLICT(day) DO UPDATE SET alerts_used=alerts_used+1',new Date(now()).toISOString().slice(0,10));
       const source = [FAST_EDITORIAL_PROVIDER,SOURCE_BRIEF_PROVIDER].includes(JSON.parse(story.editorial).provider) ? story.source_url : null;
       const result = await bot.send(newsCard(story), newsButtons(story.id, source));
       if (!Number.isSafeInteger(result?.message_id)) throw new Error('Missing message ID');
@@ -86,7 +90,7 @@ export function createPipeline(env, {fetcher = fetch, now = Date.now} = {}) {
     const reserved=await db.run('INSERT OR IGNORE INTO runtime(key,value) VALUES(?,?)',key,JSON.stringify({at:now()}));if(!reserved.meta?.changes)return{state:'in-progress',id};
     const prepared=await db.first("UPDATE stories SET state='ready',editorial=?,lease_until=0 WHERE id=? AND state='new' AND notification='new' AND editorial IS NULL RETURNING id",JSON.stringify(editorial),id);
     if(!prepared)return{state:'not-editable'};
-    await sendReview(id);
+    await sendReview(id,true);
     const delivered=await db.first('SELECT notification,message_id FROM stories WHERE id=?',id);
     return{state:delivered.notification==='sent'?'sent':delivered.notification==='uncertain'?'unconfirmed':'pending',id,...(delivered.notification==='sent'?{messageId:delivered.message_id}:{})};
   }
@@ -175,7 +179,7 @@ export function createPipeline(env, {fetcher = fetch, now = Date.now} = {}) {
       const s=await createFast(env,{fetcher,now}).status(),fresh=s.quotes.filter(q=>q.ageSeconds!==null&&q.ageSeconds<=180);
       await bot.send('⚡ WaCapital · Vía rápida\n'+(s.enabled?(s.alertsEnabled?'Avisos activos':'Observación sin avisos'):'Pausada')+
         '\nÚltima revisión: '+(s.last?new Date(s.last.at).toISOString().slice(11,19)+' UTC':'pendiente')+
-        '\nAvisos hoy: '+(s.budget?.alerts_used||0)+'/'+s.dailyAlertLimit+
+        '\nAvisos hoy: '+(s.budget?.alerts_used||0)+' · Sin tope diario de noticias'+
         '\nCotizaciones recientes: '+fresh.map(q=>q.name+' ('+q.ageSeconds+' s)').join(', ')+
         '\nFuentes directas: '+s.feeds.filter(f=>f.lastSuccess&&now()-f.lastSuccess<5*60_000).length+'/'+s.feeds.length+
         '\nLas alertas no publican en redes.');
@@ -285,11 +289,13 @@ export function createPipeline(env, {fetcher = fetch, now = Date.now} = {}) {
           }
         }
       }
+      if(!result.editorial&&!result.sourceBrief)result.sourceBrief=await sourceBriefs(env,{now}).prepare();
       stage = 'review';
       const review = await db.first("SELECT id FROM stories WHERE state='ready' AND (notification='new' OR (notification='sent' AND EXISTS(SELECT 1 FROM fast_events f WHERE f.story_id=stories.id AND f.kind='news'))) AND published_at>=? ORDER BY priority DESC,published_at DESC LIMIT 1", instant - DAY);
       if (review && env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID) {
         result.notifications = Number(await sendReview(review.id));
       }
+      if(!result.notifications){const repair=await sourceBriefs(env,{now}).repair();if(repair.story){try{await bot.edit(repair.story.message_id,newsCard(repair.story),newsButtons(repair.story.id));await db.run("UPDATE stories SET editorial=json_remove(editorial,'$.translationNoticePending') WHERE id=? AND state='pending' AND editorial=?",repair.story.id,repair.story.editorial);result.translation='updated';}catch{result.translation='edit-pending';}}}
     } catch (error) {
       result.state = 'source-or-storage-unavailable';
       result.failedStage = stage;

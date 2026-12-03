@@ -83,7 +83,7 @@ test('combined market shock and three different source announcements fit D1 Free
   s.fastState.prices['^IXIC']=97;
   s.fastState.headlines={fed:'Federal Reserve issues FOMC statement',cnbc:'Coinbase exchange confirms major hack', 'bbc-world':'Iran launches attacks in Strait of Hormuz'};
   const calls=meterQueries(s.db),result=await s.fast.tick();
-  assert.equal(result.state,'ok');assert.equal(result.prices.state,'market-alert');assert.equal(result.feeds.reduce((n,f)=>n+(f.alerts||0),0),3);
+  assert.equal(result.state,'ok');assert.equal(result.prices.state,'market-alert');assert.equal(result.feeds.reduce((n,f)=>n+(f.alerts||0),0),1);assert.equal(s.db.native.prepare("SELECT COUNT(*) AS n FROM stories WHERE state='new'").get().n,2);
   assert.ok(calls.length<=50,'D1 calls: '+calls.length+'\n'+calls.join('\n'));
   t.diagnostic('D1 API calls, market + three source alerts: '+calls.length+'/50');
 });
@@ -114,7 +114,7 @@ test('simultaneous crypto fallback, confirmation and three source alerts fit D1 
   s.fastState.clock+=60_000;s.fastState.prices['BTC-USD']=92;
   s.fastState.headlines={fed:'Federal Reserve issues FOMC statement',cnbc:'Coinbase exchange confirms major hack','bbc-world':'Iran launches attacks in Strait of Hormuz'};
   const calls=meterQueries(s.db),result=await s.fast.tick();
-  assert.equal(result.state,'ok');assert.equal(result.prices.state,'market-alert');assert.equal(result.feeds.reduce((n,f)=>n+(f.alerts||0),0),3);
+  assert.equal(result.state,'ok');assert.equal(result.prices.state,'market-alert');assert.equal(result.feeds.reduce((n,f)=>n+(f.alerts||0),0),1);assert.equal(s.db.native.prepare("SELECT COUNT(*) AS n FROM stories WHERE state='new'").get().n,2);
   assert.ok(calls.length<=50,'D1 calls: '+calls.length+'\n'+calls.join('\n'));
   t.diagnostic('D1 API calls, crypto fallback + confirmation + three alerts: '+calls.length+'/50');
 });
@@ -123,7 +123,8 @@ test('a second urgent headline from the same source remains available on the nex
   const s=fixture({DAILY_FAST_LIMIT:'12'});await warm(s);s.fastState.clock+=60_000;
   s.fastState.headlines={fed:['Federal Reserve issues FOMC statement','Emergency rate cut after bank failure']};
   await s.fast.tick();assert.equal(s.fastState.messages.length,1);
-  s.fastState.clock+=120_000;await s.fast.tick();assert.equal(s.fastState.messages.length,2);
+  s.fastState.clock+=120_000;await s.fast.tick();assert.equal(s.fastState.messages.length,1);assert.equal(s.db.native.prepare("SELECT COUNT(*) AS n FROM stories WHERE state='new'").get().n,1);
+  s.env.AI_ENABLED='false';s.fastState.clock+=6*60000;await createPipeline(s.env,{fetcher:s.fetcher,now:()=>s.fastState.clock}).tick({collect:false});assert.equal(s.fastState.messages.length,2);
   assert.match(s.fastState.messages[1].text,/Recorte de emergencia/);
 });
 
@@ -209,7 +210,7 @@ test('fast lane warms up without flooding existing RSS headlines, then detects a
   assert.equal(s.fastState.messages.length,1);
   const row=s.db.native.prepare("SELECT * FROM stories WHERE state='pending'").get(),e=JSON.parse(row.editorial);
   assert.equal(e.provider,'cotizaciones');assert.equal(e.marketSnapshot.confirmation.source,'Coinbase');
-  assert.equal(s.db.native.prepare('SELECT COUNT(*) AS n FROM daily_budget').get().n,0);
+  assert.equal(s.db.native.prepare("SELECT COUNT(*) AS n FROM daily_budget WHERE day NOT LIKE 'source-http:%'").get().n,0);
   assert.equal(s.fastState.calls.some(c=>c.url.includes('wastake.onrender.com')),false);
 });
 test('duplicate minute ticks, cooldown and uncertain delivery cannot duplicate market messages',async()=>{
@@ -233,7 +234,7 @@ test('provider rate-limit backoff and hard request cap count failures and preven
 test('shadow mode collects observations but never sends alerts or consumes editorial/image quotas',async()=>{
   const s=fixture({FAST_ALERTS_ENABLED:'false'});await warm(s);s.fastState.clock+=60000;s.fastState.prices['BTC-USD']=90;
   assert.equal((await s.fast.tick()).prices.state,'market-candidate');assert.equal(s.fastState.messages.length,0);
-  assert.equal(s.db.native.prepare('SELECT COUNT(*) AS n FROM daily_budget').get().n,0);
+  assert.equal(s.db.native.prepare("SELECT COUNT(*) AS n FROM daily_budget WHERE day NOT LIKE 'source-http:%'").get().n,0);
   assert.equal(s.db.native.prepare('SELECT COUNT(*) AS n FROM visual_budget').get().n,0);
 });
 test('repairing a legacy English review edits the same Telegram message and exposes the platform buttons',async()=>{
@@ -274,19 +275,18 @@ test('the first RSS message is Spanish and its X button works with the editorial
   assert.match(s.fastState.messages[1].text,/Borrador · Twitter\/X/);
   assert.equal(s.fastState.uploads,0);
 });
-test('a failed translation stays unseen and is retried against a normally conditional RSS',async()=>{
+test('a failed translation delivers an identified original headline once instead of stopping the news',async()=>{
   const s=fixture();await s.fast.tick();s.fastState.clock+=120000;s.fastState.news=true;
   s.fastState.translationOverride = 'Federal Reserve issues FOMC statement';
   const result = await s.fast.tick();
-  assert.equal(result.feeds.find(f=>f.source==='fed').state,'translation-pending');
-  assert.equal(s.fastState.messages.length,0);
-  assert.equal((await s.fast.status()).budget.alerts_used,0);
+  assert.equal(s.fastState.messages.length,1);assert.match(s.fastState.messages[0].text,/TITULAR ORIGINAL/);
+  assert.equal((await s.fast.status()).budget.alerts_used,1);
   s.fastState.translationOverride = null;
   s.fastState.unchangedFeed = true;
   s.fastState.clock+=120000;
   await s.fast.tick();
   assert.equal(s.fastState.messages.length,1);
-  assert.equal(s.fastState.translationCalls.length,2);
+  assert.equal(s.fastState.translationCalls.length,1);
 });
 test('normal editorials leave two calls available for urgent stories without raising the six-call total',async()=>{
   const s=fixture();s.db.native.prepare('INSERT INTO daily_budget(day,used) VALUES(?,4)').run('2026-11-05');
@@ -323,12 +323,22 @@ test('changing price provider or comparison basis resets the sample window inste
   const next=appendQuote(s,{...q,source:'Coinbase',basis:'24h-ref',at:NOW+60000,price:95},NOW+60000);
   assert.equal(next.history.length,1);assert.equal(marketTrigger(btc,next,NOW+60000),null);
 });
-test('market alerts leave budget for genuinely new source announcements',async()=>{
+test('old daily alert counters cannot stop a new market event or a source announcement',async()=>{
   const s=fixture();await warm(s);s.db.native.prepare("UPDATE fast_budget SET alerts_used=4 WHERE day='2026-11-05'").run();
   s.fastState.clock+=60000;s.fastState.prices['BTC-USD']=96;s.fastState.news=true;
-  const result=await s.fast.tick();assert.equal(result.prices.state,'alert-limit');
-  assert.equal(s.fastState.messages.length,1);assert.match(s.fastState.messages[0].text,/La Reserva Federal/);
-  assert.equal(s.db.native.prepare('SELECT alerts_used FROM fast_budget').get().alerts_used,5);
+  const result=await s.fast.tick();assert.equal(result.prices.state,'market-alert');
+  assert.equal(s.fastState.messages.length,2);assert.ok(s.fastState.messages.some(m=>/La Reserva Federal/.test(m.text)));
+  assert.equal(s.db.native.prepare('SELECT alerts_used FROM fast_budget').get().alerts_used,6);
+});
+
+test('source polling has an independent request reserve when market polling has consumed its budget',async()=>{
+ const s=fixture();await warm(s);s.db.native.prepare('UPDATE fast_budget SET requests_used=12000').run();s.fastState.clock+=60000;s.fastState.news=true;const r=await s.fast.tick();assert.equal(s.fastState.messages.length,1);assert.match(s.fastState.messages[0].text,/Reserva Federal/);assert.ok(r.feeds.some(f=>f.alerts===1));assert.ok(s.db.native.prepare("SELECT used FROM daily_budget WHERE day='source-http:2026-11-05'").get().used>0);
+});
+
+test('ordinary business news is collected directly from RSS and survives an unavailable analysis service',async()=>{
+ const s=fixture();await warm(s);s.fastState.clock+=60000;s.fastState.headlines={cnbc:'SpaceX announces a new mission with Elon Musk'};s.env.AI=undefined;let failures=0;
+ s.db.native.prepare('INSERT INTO fast_seen(url,seen_at) VALUES(?,?)').run(articleUrl(FAST_FEEDS.find(f=>f.id==='cnbc'),'new-cnbc-0'),s.fastState.clock);
+ const r=await s.fast.tick();assert.equal(r.feeds.find(f=>f.source==='cnbc').collected,1);const row=s.db.native.prepare("SELECT * FROM stories WHERE title LIKE 'SpaceX%'").get();assert.equal(row.state,'new');const p=createPipeline(s.env,{now:()=>s.fastState.clock,fetcher:async(url,options)=>{if(url.includes('wastake.onrender.com')){failures++;return Response.json({error:'unavailable'},{status:503});}return s.fetcher(url,options);}});const result=await p.tick({collect:true});assert.equal(result.notifications,1);assert.match(s.fastState.messages[0].text,/TITULAR ORIGINAL/);assert.match(s.fastState.messages[0].text,/SpaceX/);assert.equal(failures,2);s.fastState.clock+=120000;await s.fast.tick();assert.equal(s.db.native.prepare("SELECT COUNT(*) AS n FROM stories WHERE title LIKE 'SpaceX%'").get().n,1);
 });
 test('overlapping fast ticks share a durable lock and cannot double polling or alerts',async()=>{
   const s=fixture(),results=await Promise.all([s.fast.tick(),s.fast.tick()]);

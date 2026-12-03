@@ -47,7 +47,6 @@
     "MIN_STRENGTH": "4",
     "FAST_ENABLED": "false",
     "FAST_ALERTS_ENABLED": "false",
-    "DAILY_FAST_LIMIT": "12",
     "FAST_REQUEST_LIMIT": "12000",
     "TIKTOK_UPLOAD_ENABLED": "false",
     "TIKTOK_MEDIA_VERIFIED": "false"

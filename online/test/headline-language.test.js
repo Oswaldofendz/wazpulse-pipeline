@@ -23,3 +23,4 @@ test('the translation keeps one budgeted call and rejects altered figures after 
   assert.equal(await translateFastHeadline(env,db,'Administrator moves $28 million from attacker wallet',NOW),null);
   assert.equal(calls,2);assert.equal((await db.first('SELECT used FROM daily_budget')).used,2);
 });
+test('a fluent translation with the same figures cannot silently replace a named company',async()=>{const db=store(database()),env={AI:{run:async()=>({response:'Tesla anuncia una nueva misión con Elon Musk'})}};assert.equal(await translateFastHeadline(env,db,'SpaceX announces a new mission with Elon Musk',NOW),null);env.AI.run=async()=>({response:'SpaceX anuncia una nueva misión con Elon Musk'});assert.equal(await translateFastHeadline(env,db,'SpaceX announces a new mission with Elon Musk',NOW),'SpaceX anuncia una nueva misión con Elon Musk');});

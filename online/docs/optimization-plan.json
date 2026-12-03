@@ -1,21 +1,28 @@
 {
-  "updatedAt": "2026-12-02",
+  "updatedAt": "2026-12-03",
   "scope": "Optimización editorial de WaCapital sin costes nuevos ni publicación automática",
   "latestReview": {
-    "date": "2026-12-02",
-    "version": "0.27.0",
+    "date": "2026-12-03",
+    "version": "0.29.0",
     "status": "completed",
     "steps": [
-      {"order": 1, "task": "Compactar el menú de noticias", "result": "Dos filas y 16 tarjetas actualizadas sin errores"},
-      {"order": 2, "task": "Mejorar protagonista y contexto de la doble imagen", "result": "Richard Teng identificado, foto de archivo con licencia y países explícitos antes de escenas genéricas"},
-      {"order": 3, "task": "Corregir descarte y nueva generación", "result": "Revisiones independientes, archivo de la edición anterior y controles antiguos invalidados"},
-      {"order": 4, "task": "Auditar redacción y resultados", "result": "Siete borradores y cinco posts revisados; mejoras solo en nuevas ediciones"}
+      {"order": 1, "task": "Enviar una noticia de prueba", "result": "Noticia de CoinTelegraph entregada con botones funcionales, sin IA ni publicación en redes"},
+      {"order": 2, "task": "Crear una jerarquía visual de entidades", "result": "Titular, relación directa y contexto; Binance + Corea del Norte y SpaceX + Musk; planes anteriores conservados"},
+      {"order": 3, "task": "Revisar el contenido y el alcance", "result": "Identidades claras y temas empresariales ampliados; cinco posts públicos revisados sin atribuirles mejoras no medidas"},
+      {"order": 4, "task": "Evitar paradas de noticias por cupos internos", "result": "Sin tope diario de avisos; seis RSS, reserva independiente, titular original de respaldo y recuperación de traducciones"}
     ],
     "validation": {
-      "testsPassed": 395,
-      "deployment": "38f81e25-52a0-45c8-823b-948317b24161",
+      "testsPassed": 413,
+      "deployment": "b1942916-7dfa-407a-8688-efa36f7d5c9a",
       "liveHealthVerified": true,
-      "protectedStoryAndAssetsPreserved": true,
+      "frozenPlansPreservedInTests": true,
+      "dailyNewsCeiling": null,
+      "newsCadenceMinutes": {"routine": 15, "urgent": 5},
+      "sourceFeeds": 6,
+      "dedicatedSourceHttpReserve": 4800,
+      "liveRssStoriesCollected": 4,
+      "liveDeliveryConfirmed": true,
+      "webhookPendingUpdates": 0,
       "publicPostViewsObserved": [4, 4, 8, 14, 10],
       "publicRepliesRepostsLikesObserved": 0,
       "sameAgeComparison": false,
@@ -120,7 +127,7 @@
     "knownLimits": [
       "No se dispone de estadísticas conectadas de las cuentas ni de demanda medida de búsquedas",
       "No hay un aumento de alcance o retención demostrado todavía",
-      "Las cuotas y los servicios gratuitos conservan sus límites; esta ronda no añade nuevos generadores"
+      "Los servicios externos conservan sus límites; recibir un titular original no equivale a disponer de generación ilimitada de imágenes o vídeo"
     ]
   }
 }

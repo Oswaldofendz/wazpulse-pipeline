@@ -4,7 +4,10 @@ import {readBounded,network,telegram,ServiceError} from './io.js';
 import {newsCard,newsButtons} from './channels.js';
 import {MARKET_ASSETS,marketOpen,quoteFromYahoo,appendQuote,marketTrigger,marketEditorial,pct} from './fast-market.js';
 import {FAST_FEEDS,parseFeed,fastTopic} from './fast-feeds.js';
-import {fastEditorial, translateFastHeadline} from './fast-editorial.js';
+import {fastEditorial, translateFastHeadline,originalHeadlineEditorial} from './fast-editorial.js';
+import{reserveNewsDelivery,releaseNewsDelivery,NEWS_CADENCE}from'./news-delivery.js';
+import{eligibleSourceHeadline}from'./source-briefs.js';
+import{newsTopic}from'./content-selection.js';
 
 const DAY=86_400_000;
 const integer=(value,fallback,max)=>/^\d+$/.test(String(value))&&Number(value)<=max?Number(value):fallback;
@@ -23,30 +26,32 @@ export function createFast(env,{fetcher=fetch,now=Date.now}={}) {
   async function flush(){if(!dirty.size)return;const rows=[...dirty];dirty.clear();try{await batch(rows.map(([key,data])=>env.DB.prepare('INSERT INTO runtime(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').bind(key,JSON.stringify(data))));}catch(error){for(const [key,data] of rows)if(!dirty.has(key))dirty.set(key,data);throw error;}}
   const day=()=>new Date(now()).toISOString().slice(0,10);
   const ensureBudget=()=>budgetReady||(budgetReady=db.run('INSERT OR IGNORE INTO fast_budget(day) VALUES(?)',day()));
-  function reserveRequest() {
+  function reserveRequest(kind='market') {
     // Coalesce concurrent HTTP reservations into one atomic D1 call. Every
     // attempted request still counts, including failures and confirmations.
     return new Promise((resolve,reject)=>{
-      requestQueue.push({resolve,reject});
+      requestQueue.push({resolve,reject,kind});
       if(requestScheduled)return;requestScheduled=true;
       queueMicrotask(async()=>{
         const pending=requestQueue;requestQueue=[];requestScheduled=false;
-        try {await ensureBudget();const n=pending.length;
-          const allowed=Boolean(await db.first('UPDATE fast_budget SET requests_used=requests_used+? WHERE day=? AND requests_used+?<=? RETURNING requests_used',n,day(),n,integer(env.FAST_REQUEST_LIMIT,12_000,15_000)));
-          for(const p of pending)p.resolve(allowed);
+        try {await ensureBudget();
+          for(const kind of['market','news']){const group=pending.filter(p=>p.kind===kind);if(!group.length)continue;const n=group.length,limit=integer(env.FAST_REQUEST_LIMIT,12_000,15_000);
+            const allowed=kind==='news'?limit>0&&Boolean(await db.first('INSERT INTO daily_budget(day,used) SELECT ?,? WHERE ?<=4800 ON CONFLICT(day) DO UPDATE SET used=used+excluded.used WHERE used+excluded.used<=4800 RETURNING used','source-http:'+day(),n,n)):Boolean(await db.first('UPDATE fast_budget SET requests_used=requests_used+? WHERE day=? AND requests_used+?<=? RETURNING requests_used',n,day(),n,limit));
+            if(kind==='news'&&allowed)await db.run('UPDATE fast_budget SET requests_used=requests_used+? WHERE day=?',n,day());
+            for(const p of group)p.resolve(allowed);
+          }
         }catch(error){for(const p of pending)p.reject(error);}
       });
     });
   }
   async function reserveAlert(kind) {
-    const cap=integer(env.DAILY_FAST_LIMIT,12,24);
     await ensureBudget();
-    return Boolean(await db.first('UPDATE fast_budget SET alerts_used=alerts_used+1 WHERE day=? AND alerts_used<? RETURNING alerts_used',day(),kind==='market'?Math.max(0,cap-Math.min(4,Math.floor(cap/3))):cap));
+    return Boolean(await db.first('UPDATE fast_budget SET alerts_used=alerts_used+1 WHERE day=? RETURNING alerts_used',day()));
   }
   async function get(url,key,{max=160_000,json=true,conditional=false}={}) {
     const prior=await value('fast_http:'+key)||{};
     if(prior.nextAttempt>now())return {state:'backoff'};
-    if(!await reserveRequest())return {state:'request-limit'};
+    if(!await reserveRequest(key.startsWith('feed:')?'news':'market'))return {state:'request-limit'};
     const attemptedAt=now(),headers={'User-Agent':'WaCapital/1.0 public-market-and-headline-monitor'};
     if(conditional&&prior.etag)headers['If-None-Match']=prior.etag;
     if(conditional&&prior.modified)headers['If-Modified-Since']=prior.modified;
@@ -73,11 +78,12 @@ export function createFast(env,{fetcher=fetch,now=Date.now}={}) {
   }
   async function status() {
     const last=await value('fast_last_tick'),budget=await db.first('SELECT * FROM fast_budget WHERE day=?',day());
+    const sourceRequests=await db.first('SELECT used FROM daily_budget WHERE day=?','source-http:'+day());
     const quotes=await Promise.all(MARKET_ASSETS.map(async a=>{const s=await value(stateKey(a.symbol));return {symbol:a.symbol,name:a.name,open:marketOpen(a,now()),
       quoteAt:s?.quote?.at||null,ageSeconds:s?.quote?Math.round((now()-s.quote.at)/1000):null,price:s?.quote?.price??null,dayChange:s?.quote?.dayChange??null,source:s?.quote?.source||null,basis:s?.quote?.basis||null,quality:await value('fast_quality:'+a.symbol)};}));
     const feeds=await Promise.all(FAST_FEEDS.map(async f=>({id:f.id,name:f.name,...await value('fast_http:feed:'+f.id)})));
     const events=(await db.all('SELECT f.story_id,f.kind,f.topic,f.detected_at,f.published_at,f.delivered_at,s.notification,s.title FROM fast_events f JOIN stories s ON s.id=f.story_id ORDER BY f.detected_at DESC LIMIT 5')).map(e=>({...e,sourceToDeliverySeconds:e.delivered_at?Math.round((e.delivered_at-e.published_at)/1000):null}));
-    return {enabled:enabled(),alertsEnabled:env.FAST_ALERTS_ENABLED==='true',dailyAlertLimit:integer(env.DAILY_FAST_LIMIT,12,24),requestLimit:integer(env.FAST_REQUEST_LIMIT,12_000,15_000),budget,last,quotes,feeds,events};
+    return {enabled:enabled(),alertsEnabled:env.FAST_ALERTS_ENABLED==='true',dailyAlertLimit:null,newsCadence:NEWS_CADENCE,requestLimit:integer(env.FAST_REQUEST_LIMIT,12_000,15_000),sourceRequestLimit:4800,sourceRequestsUsed:sourceRequests?.used||0,budget,last,quotes,feeds,events};
   }
   async function emitMarket(trigger,states) {
     if((await db.first('SELECT COUNT(*) AS n FROM stories')).n>=5000)return {state:'story-cap'};
@@ -171,20 +177,27 @@ export function createFast(env,{fetcher=fetch,now=Date.now}={}) {
     if (response.state !== 'ok') return {source: feed.id, state: response.state};
     const items = parseFeed(response.data, feed, now());
     if (!items.length) return {source: feed.id, state: 'empty-or-invalid'};
-    const known = await db.all('SELECT url FROM fast_seen WHERE url IN (' + items.map(() => '?').join(',') + ')', ...items.map(a => a.url));
-    const seenUrls = new Set(known.map(row => row.url));
+    const placeholders=items.map(()=>'?').join(','),urls=items.map(a=>a.url);
+    const known=await db.all('SELECT url,0 AS stored FROM fast_seen WHERE url IN ('+placeholders+') UNION ALL SELECT source_url AS url,1 AS stored FROM stories WHERE source_url IN ('+placeholders+')',...urls,...urls);
+    const seenUrls=new Set(known.filter(row=>!row.stored).map(row=>row.url)),storedUrls=new Set(known.filter(row=>row.stored).map(row=>row.url));
     const completed = [];
+    // Keep ordinary business headlines flowing from the independent RSS
+    // sources even when the aggregation/analysis service cannot prepare copy.
+    const routine=primed&&notifying()?items.filter(a=>!storedUrls.has(a.url)&&a.published>=now()-21600000&&!fastTopic(a,feed)&&newsTopic(a)!=='general'&&eligibleSourceHeadline(a.title)):[];
+    const incoming=[];for(const a of routine.slice(0,4)){const s=await normalizeStory({title:a.title,url:a.url,publishedAt:new Date(a.published).toISOString(),source:a.source,priority:70,snippet:a.snippet,explicitAssets:[]},now());if(s)incoming.push(s);}
+    let collected=0,accepted=false;if(incoming.length){const size=await db.first('SELECT COUNT(*) AS n FROM stories');accepted=size.n<5000;if(accepted)collected=await db.insertMany(incoming,now());}
+    const queuedRoutine=new Set(accepted?incoming.map(s=>s.url):[]);let deferredRoutine=routine.length>queuedRoutine.size;
     let sent = 0, attempts = 0;
     let state = primed ? 'checked' : 'primed';
     try {
       for (const article of items) {
         if (seenUrls.has(article.url)) continue;
         completed.push(article.url);
-        if (!primed || !notifying() || article.published < now() - 20 * 60_000) continue;
+        if (!primed || !notifying()) continue;
+        if(routine.some(a=>a.url===article.url)&&!queuedRoutine.has(article.url)){completed.pop();deferredRoutine=true;continue;}
+        if(article.published < now() - 20 * 60_000)continue;
         const topic = fastTopic(article, feed);
-        if (!topic) continue;
-        const last = await value('fast_alert:news:' + topic);
-        if (last && now() - last.at < 20 * 60_000) continue;
+        if (!topic){if(routine.some(a=>a.url===article.url)&&!queuedRoutine.has(article.url)){completed.pop();deferredRoutine=true;}continue;}
 
         const story = await normalizeStory({
           title: article.title, url: article.url, publishedAt: new Date(article.published).toISOString(),
@@ -197,30 +210,28 @@ export function createFast(env,{fetcher=fetch,now=Date.now}={}) {
         );
         if (capacity.existing) continue;
         if (capacity.n >= 5000) return {source: feed.id, state: 'story-cap'};
-        if (capacity.used >= integer(env.DAILY_FAST_LIMIT, 12, 24)) return {source: feed.id, state: 'alert-limit'};
+        const last=await value('fast_alert:news:'+topic);
+        if(last&&now()-last.at<20*60000){await db.insert(story,now());state='queued';continue;}
+        const slot=await reserveNewsDelivery(db,now(),story.id,true);
+        if(!slot){await db.insert(story,now());state='queued';continue;}
 
         // Force the next RSS check to include its body. An unchanged response
         // would otherwise hide a deferred translation or a second headline.
         await setValue(httpKey, {...await value(httpKey), etag: '', modified: ''});
         const headline = feed.id === 'bbc-es' ? story.title : await translateFastHeadline(env, db, story.title, now());
-        if (!headline) {
-          completed.pop();
-          state = 'translation-pending';
-          break;
-        }
-        if (!await reserveAlert('news')) return {source: feed.id, state: 'alert-limit'};
+        await reserveAlert('news');
         const cooldown = {at: now(), id: story.id};
         const claimedTopic = await db.first(
           "INSERT INTO runtime(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value WHERE CAST(json_extract(runtime.value,'$.at') AS INTEGER)<=? RETURNING key",
           'fast_alert:news:' + topic, JSON.stringify(cooldown), now() - 20 * 60_000
         );
-        if (!claimedTopic) break;
-        const saved = await db.insert(story, now(), fastEditorial(headline, story.source));
-        if (!saved.meta?.changes) break;
+        if (!claimedTopic){await releaseNewsDelivery(db,slot);await db.insert(story,now());break;}
+        const saved = await db.insert(story, now(), headline?fastEditorial(headline, story.source):originalHeadlineEditorial(story,now()));
+        if (!saved.meta?.changes){await releaseNewsDelivery(db,slot);break;}
         await db.run(
           "INSERT INTO fast_events(story_id,kind,topic,detected_at,published_at,detail) VALUES(?,'news',?,?,?,?)",
           story.id, topic, now(), article.published,
-          JSON.stringify({source: feed.id, basis: 'source-headline', language: 'es'})
+          JSON.stringify({source: feed.id, basis: 'source-headline', language: headline?'es':'original'})
         );
         await setValue('fast_alert:news:' + topic, cooldown);
         const claimed = await db.notification(story.id);
@@ -242,13 +253,14 @@ export function createFast(env,{fetcher=fetch,now=Date.now}={}) {
         break;
       }
     } finally {
+      if(deferredRoutine)await setValue(httpKey,{...await value(httpKey),etag:'',modified:''});
       if (completed.length) {
         await batch(completed.map(url => env.DB.prepare('INSERT OR IGNORE INTO fast_seen(url,seen_at) VALUES(?,?)')
           .bind(url, now())));
       }
     }
     if (!primed) await setValue('fast_feed_primed:' + feed.id, {at: now()});
-    return {source: feed.id, state, items: items.length, alerts: sent, attempts};
+    return {source: feed.id, state, items: items.length, alerts: sent, attempts,collected};
   }
   async function tick() {
     if(!enabled())return {state:'disabled'};

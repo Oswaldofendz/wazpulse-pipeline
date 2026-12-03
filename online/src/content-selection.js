@@ -49,8 +49,8 @@ export function rankNews(rows,{now=Date.now(),recent}={}){
 export const newsCandidatesSql=`SELECT s.*,
  (SELECT json_group_array(json_object('id',r.id,'title',r.title,'published_at',r.published_at,'event_key',r.event_key)) FROM
   (SELECT id,title,published_at,event_key FROM stories WHERE notification='sent' AND state IN ('pending','approved') AND published_at>=? ORDER BY published_at DESC LIMIT 12) r) AS recent_context
- FROM stories s WHERE (s.state='new' OR (?=1 AND s.state='processing' AND s.lease_until<=?)) AND s.retry_at<=? AND s.published_at>=? AND s.published_at<=? AND s.attempts<3 AND s.priority>=?
+ FROM stories s WHERE (s.state='new' OR (?=1 AND s.state='failed') OR (?=1 AND s.state='processing' AND s.lease_until<=?)) AND (?=1 OR s.retry_at<=?) AND s.published_at>=? AND s.published_at<=? AND (?=1 OR s.attempts<3) AND s.priority>=?
  ORDER BY s.priority DESC,s.published_at DESC LIMIT 16`;
-export async function newsCandidates(db,now,cutoff,{processing=false,minimum=0}={}){
- return db.all(newsCandidatesSql,now-24*HOUR,processing?1:0,now,now,cutoff,now,minimum);
+export async function newsCandidates(db,now,cutoff,{processing=false,minimum=0,sourceOnly=false}={}){
+ return db.all(newsCandidatesSql,now-24*HOUR,sourceOnly?1:0,processing?1:0,now,sourceOnly?1:0,now,cutoff,now,sourceOnly?1:0,minimum);
 }
