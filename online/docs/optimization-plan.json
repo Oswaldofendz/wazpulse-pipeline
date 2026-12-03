@@ -3,63 +3,89 @@
   "scope": "Optimización editorial de WaCapital sin costes nuevos ni publicación automática",
   "latestReview": {
     "date": "2026-12-03",
-    "version": "0.35.0",
+    "version": "0.36.0",
     "status": "completed",
     "steps": [
       {
         "order": 1,
-        "task": "Estudiar las portadas y el montaje de Trading Empire",
+        "task": "Diagnosticar por qué las noticias y las imágenes llegaban en inglés",
         "status": "completed",
-        "result": "Revisión visual del perfil y de dos vídeos: sujeto grande, fondo oscuro, titular inferior de gran peso, tarjetas de datos y subtítulos breves arriba. No se afirma una comparación auditiva de su voz."
+        "result": "Límite interno de 24 intentos, falta de respaldo y paso de titulares originales a los canales. Caché compartida, 120 reservas Cloudflare, modelo dedicado M2M100 en el mismo cupo y respaldo independiente MyMemory con circuito y 4.500 caracteres internos."
       },
       {
         "order": 2,
-        "task": "Rehacer los gráficos de dirección",
+        "task": "Proteger nombres, cifras y el contexto de la noticia",
         "status": "completed",
-        "result": "La línea ocupa la imagen, con recorrido irregular, núcleo luminoso, rejilla en perspectiva, partículas, velas y flechas decorativas. Sigue identificada como ilustración sin cotizaciones."
+        "result": "Validación de idioma, cifras, condicionales, propuestas y nombres. Se rechaza Warsh convertido en Washington; las tecnologías admiten traducciones naturales. Las correcciones editoriales validadas se guardan en memoria sin consumir IA."
       },
       {
         "order": 3,
-        "task": "Cambiar el montaje y las portadas",
+        "task": "Corregir los sujetos visuales y los logotipos deformados",
         "status": "completed",
-        "result": "news-motion-v6 usa portada propia, Montserrat de licencia libre, sujeto verificado, resumen de fuente, metraje y diagramas animados. La portada está en el primer fotograma y se adjunta a Telegram en dos tamaños."
+        "result": "Amazon y Blue Origin usan originales identificados. Bitcoin y seguridad cuántica usan equipo científico de archivo con licencia y fecha. No se recortan las instrucciones del generador ni se pide a la IA redibujar marcas."
       },
       {
         "order": 4,
-        "task": "Ajustar guion, duración y límites",
+        "task": "Estudiar más referencias y mejorar los vídeos",
         "status": "completed",
-        "result": "Hasta 110 palabras y 52 segundos cuando haya evidencia. No se ralentiza, repite ni congela el metraje para cubrir la voz; el tiempo restante utiliza gráficos en movimiento. Audio PCM acotado a 2,8 MB y MP3 a 1 MB; la caché sigue limitada a dos audios de 1,8 MB."
+        "result": "Revisión visual adicional del vídeo de sectores cripto y de otra portada. v7 alterna resumen, cifra o fecha literal y relación entre sujetos originales, con metraje y subtítulos sincronizados. No se afirma comparación auditiva ni viralidad medida."
       },
       {
         "order": 5,
-        "task": "Comprobar y activar",
+        "task": "Recuperar los avisos y borradores de las capturas",
         "status": "completed",
-        "result": "466 pruebas completas, 34 comprobaciones específicas y muestra MP4 validada. Gráfico rojo generado por el bot desplegado sin cambiar archivos ni selección aprobados."
+        "result": "Tarjetas originales corregidas en el mismo mensaje; algunas con revisión editorial autorizada. Bitcoin Core se entregó en español como borrador nuevo; la pareja de originales Amazon/Blue Origin se entregó y figura aprobada. No se modificaron las ediciones previamente aprobadas."
+      },
+      {
+        "order": 6,
+        "task": "Validar y desplegar",
+        "status": "completed",
+        "result": "482 pruebas completas y 18 comprobaciones específicas de la última memoria de traducciones. Muestra MP4 comprobada en imagen, sonido y formato. Despliegue verificado; sin nuevos servicios de pago ni publicación social automática."
       }
     ],
     "validation": {
-      "testsPassed": 466,
-      "targetedTestsPassed": 34,
+      "testsPassed": 482,
+      "targetedTestsPassed": 18,
       "preview": {
         "duration": 23.27466666666667,
-        "bytes": 3718539,
         "width": 1080,
         "height": 1920,
         "fps": 30,
-        "audio": "AAC",
-        "thumbnail": "180x320 JPEG",
+        "codec": "avc",
+        "audio": "aac",
+        "peak": 0.8172632455825806,
+        "rms": 0.07365573031879892,
+        "firstSound": 0.18616666666666667,
+        "thumbnailWidth": 180,
+        "thumbnailHeight": 320,
+        "bytes": 3656869,
         "voiceReused": true,
-        "sourceFrames": 302,
-        "graphicSeconds": 13.199999999999964,
-        "footageSeconds": 10.066666666666642,
-        "firstSound": 0.18616666666666667
+        "shots": 5
       },
+      "deployment": "ccc46477-fa69-4d2f-b2a5-1ca036b44357",
       "paidServicesEnabled": false,
       "approvedMediaPreserved": true,
-      "deployment": "7885eccf-f662-4306-a021-ac93599af349",
-      "liveGraphVerified": true,
-      "liveGraphBytes": 131903,
-      "originalSelectionPreserved": true
+      "sourceCardsInScreenshotsSpanish": true,
+      "independentTranslationBackup": {
+        "provider": "mymemory",
+        "externalRequestVerified": true,
+        "productionTransportWaitObserved": true,
+        "unlimitedCapacityClaimed": false
+      },
+      "xCorrections": [
+        {
+          "id": "f2e36f06",
+          "format": "single",
+          "state": "review",
+          "files": 1
+        },
+        {
+          "id": "1bbf6567",
+          "format": "pair",
+          "state": "approved",
+          "files": 2
+        }
+      ]
     },
     "followUp": []
   },
@@ -164,6 +190,68 @@
     ]
   },
   "previousReviews": [
+    {
+      "date": "2026-12-03",
+      "version": "0.35.0",
+      "status": "completed",
+      "steps": [
+        {
+          "order": 1,
+          "task": "Estudiar las portadas y el montaje de Trading Empire",
+          "status": "completed",
+          "result": "Revisión visual del perfil y de dos vídeos: sujeto grande, fondo oscuro, titular inferior de gran peso, tarjetas de datos y subtítulos breves arriba. No se afirma una comparación auditiva de su voz."
+        },
+        {
+          "order": 2,
+          "task": "Rehacer los gráficos de dirección",
+          "status": "completed",
+          "result": "La línea ocupa la imagen, con recorrido irregular, núcleo luminoso, rejilla en perspectiva, partículas, velas y flechas decorativas. Sigue identificada como ilustración sin cotizaciones."
+        },
+        {
+          "order": 3,
+          "task": "Cambiar el montaje y las portadas",
+          "status": "completed",
+          "result": "news-motion-v6 usa portada propia, Montserrat de licencia libre, sujeto verificado, resumen de fuente, metraje y diagramas animados. La portada está en el primer fotograma y se adjunta a Telegram en dos tamaños."
+        },
+        {
+          "order": 4,
+          "task": "Ajustar guion, duración y límites",
+          "status": "completed",
+          "result": "Hasta 110 palabras y 52 segundos cuando haya evidencia. No se ralentiza, repite ni congela el metraje para cubrir la voz; el tiempo restante utiliza gráficos en movimiento. Audio PCM acotado a 2,8 MB y MP3 a 1 MB; la caché sigue limitada a dos audios de 1,8 MB."
+        },
+        {
+          "order": 5,
+          "task": "Comprobar y activar",
+          "status": "completed",
+          "result": "466 pruebas completas, 34 comprobaciones específicas y muestra MP4 validada. Gráfico rojo generado por el bot desplegado sin cambiar archivos ni selección aprobados."
+        }
+      ],
+      "validation": {
+        "testsPassed": 466,
+        "targetedTestsPassed": 34,
+        "preview": {
+          "duration": 23.27466666666667,
+          "bytes": 3718539,
+          "width": 1080,
+          "height": 1920,
+          "fps": 30,
+          "audio": "AAC",
+          "thumbnail": "180x320 JPEG",
+          "voiceReused": true,
+          "sourceFrames": 302,
+          "graphicSeconds": 13.199999999999964,
+          "footageSeconds": 10.066666666666642,
+          "firstSound": 0.18616666666666667
+        },
+        "paidServicesEnabled": false,
+        "approvedMediaPreserved": true,
+        "deployment": "7885eccf-f662-4306-a021-ac93599af349",
+        "liveGraphVerified": true,
+        "liveGraphBytes": 131903,
+        "originalSelectionPreserved": true
+      },
+      "followUp": []
+    },
     {
       "date": "2026-12-03",
       "version": "0.34.0",

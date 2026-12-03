@@ -1,5 +1,7 @@
 import {BACKEND, DAY, normalizeStory, validateEditorial, isOwner, makePack,clean,publicSourceUrl} from './domain.js';
 import{createNewsContext}from'./news-context.js';
+import{prepareSpanishStory}from'./story-language.js';
+import{spanishEditorialReady}from'./headline-language.js';
 import {store} from './store.js';
 import {network, telegram, ServiceError} from './io.js';
 import {createMedia} from './media.js';
@@ -69,12 +71,12 @@ export function createPipeline(env, {fetcher = fetch, now = Date.now} = {}) {
     }
   }
 
-  async function refreshNewsControls() {
+  async function refreshNewsControls({translate=false,id=null,headline=null}={}) {
     if(!active())return{state:'disabled',updated:0};
-    const rows=await db.all("SELECT id,message_id FROM stories WHERE notification='sent' AND state IN ('pending','ready','approved') AND length(message_id)>0 AND published_at>=? ORDER BY published_at DESC LIMIT 24",now()-2*DAY);
-    let updated=0,failed=0;
-    for(const row of rows)try{await bot.buttons(row.message_id,newsButtons(row.id));updated++;}catch(error){failed++;if(error.status===429)break;}
-    return{state:failed?'partial':'updated',selected:rows.length,updated,failed};
+    const rows=id&&/^[a-f0-9]{32}$/.test(id)?await db.all("SELECT * FROM stories WHERE id=? AND notification='sent' AND state='pending' AND length(message_id)>0",id):await db.all(translate?"SELECT * FROM stories s WHERE notification='sent' AND state='pending' AND json_extract(editorial,'$.provider')='source-original' AND length(message_id)>0 AND published_at>=? AND NOT EXISTS(SELECT 1 FROM channel_jobs j WHERE j.story_id=s.id AND (j.state='approved' OR j.approved_at IS NOT NULL)) ORDER BY published_at DESC LIMIT 4":"SELECT * FROM stories WHERE notification='sent' AND state IN ('pending','ready','approved') AND length(message_id)>0 AND published_at>=? ORDER BY published_at DESC LIMIT 24",now()-2*DAY);
+    let updated=0,failed=0,translated=0;
+    for(const row of rows)try{if(translate&&row.state==='pending'){const language=await prepareSpanishStory(env,row,{fetcher,now,reviewedHeadline:headline});if(language.state==='ready'&&language.editorial){await bot.edit(row.message_id,newsCard(language.story),newsButtons(row.id));translated++;updated++;continue;}if(headline){failed++;continue;}}await bot.buttons(row.message_id,newsButtons(row.id));updated++;}catch(error){failed++;if(error.status===429)break;}
+    return{state:failed?'partial':'updated',selected:rows.length,updated,failed,...(translate?{translated}:{})};
   }
 
   // Explicit owner test: a reviewed translation of an already collected source.
@@ -280,7 +282,7 @@ export function createPipeline(env, {fetcher = fetch, now = Date.now} = {}) {
                 body: JSON.stringify({title: story.title, summary: story.snippet, link: story.source_url, tickers: JSON.parse(story.assets), lang: 'es'})
               }, 25_000);
               const editorial = validateEditorial(raw);
-              if (!editorial) throw new Error('Invalid editorial');
+              if (!editorial||!spanishEditorialReady({editorial})) throw new Error('Invalid editorial language');
               if (editorial.strength >= strength()) {
                 await db.ready(story.id, editorial);
                 result.editorial++;
@@ -298,7 +300,7 @@ export function createPipeline(env, {fetcher = fetch, now = Date.now} = {}) {
       if (review && env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID) {
         result.notifications = Number(await sendReview(review.id));
       }
-      if(!result.notifications){const repair=await sourceBriefs(env,{now,fetcher}).repair();if(repair.story){try{await bot.edit(repair.story.message_id,newsCard(repair.story),newsButtons(repair.story.id));await db.run("UPDATE stories SET editorial=json_remove(editorial,'$.translationNoticePending') WHERE id=? AND state='pending' AND editorial=?",repair.story.id,repair.story.editorial);result.translation='updated';}catch{result.translation='edit-pending';}}}
+      {const repair=await sourceBriefs(env,{now,fetcher}).repair();if(repair.story){try{await bot.edit(repair.story.message_id,newsCard(repair.story),newsButtons(repair.story.id));await db.run("UPDATE stories SET editorial=json_remove(editorial,'$.translationNoticePending') WHERE id=? AND state='pending' AND editorial=?",repair.story.id,repair.story.editorial);result.translation='updated';}catch{result.translation='edit-pending';}}}
     } catch (error) {
       result.state = 'source-or-storage-unavailable';
       result.failedStage = stage;

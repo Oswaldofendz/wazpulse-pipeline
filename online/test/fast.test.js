@@ -275,19 +275,10 @@ test('the first RSS message is Spanish and its X button works with the editorial
   assert.match(s.fastState.messages[1].text,/Borrador · Twitter\/X/);
   assert.equal(s.fastState.uploads,0);
 });
-test('a failed translation delivers an identified original headline once instead of stopping the news',async()=>{
-  const s=fixture();await s.fast.tick();s.fastState.clock+=120000;s.fastState.news=true;
-  s.fastState.translationOverride = 'Federal Reserve issues FOMC statement';
-  const result = await s.fast.tick();
-  assert.equal(s.fastState.messages.length,1);assert.match(s.fastState.messages[0].text,/TITULAR ORIGINAL/);
-  assert.equal((await s.fast.status()).budget.alerts_used,1);
-  s.fastState.translationOverride = null;
-  s.fastState.unchangedFeed = true;
-  s.fastState.clock+=120000;
-  await s.fast.tick();
-  assert.equal(s.fastState.messages.length,1);
-  assert.equal(s.fastState.translationCalls.length,1);
+test('an untranslated fast alert stays queued until the Spanish translation is ready',async()=>{
+ const s=fixture();await s.fast.tick();s.fastState.clock+=120000;s.fastState.news=true;s.fastState.translationOverride='Federal Reserve issues FOMC statement';await s.fast.tick();assert.equal(s.fastState.messages.length,0);assert.equal(s.db.native.prepare('SELECT state FROM stories').get().state,'new');s.fastState.clock+=360000;s.fastState.translationOverride=null;const r=await createPipeline(s.env,{fetcher:s.fetcher,now:()=>s.fastState.clock}).tick({collect:false});assert.equal(r.notifications,1);assert.match(s.fastState.messages[0].text,/Reserva Federal/);assert.doesNotMatch(s.fastState.messages[0].text,/TITULAR ORIGINAL|issues/);
 });
+
 test('normal editorials leave two calls available for urgent stories without raising the six-call total',async()=>{
   const s=fixture();s.db.native.prepare('INSERT INTO daily_budget(day,used) VALUES(?,4)').run('2026-11-05');
   const insert=(id,priority)=>s.db.native.prepare("INSERT INTO stories(id,event_key,title,source,source_url,published_at,priority,snippet,created_at) VALUES(?,?,?,'Fixture',?,?,?,?,?)").run(id,id,'Source title fixture','https://www.bbc.com/news/'+id,NOW,priority,'Fixture',NOW);
@@ -336,9 +327,9 @@ test('source polling has an independent request reserve when market polling has 
 });
 
 test('ordinary business news is collected directly from RSS and survives an unavailable analysis service',async()=>{
- const s=fixture();await warm(s);s.fastState.clock+=60000;s.fastState.headlines={cnbc:'SpaceX announces a new mission with Elon Musk'};s.env.AI=undefined;let failures=0;
+ const s=fixture();await warm(s);s.fastState.clock+=60000;s.fastState.headlines={cnbc:'SpaceX announces a new mission with Elon Musk'};s.env.AI={run:async()=>({response:'SpaceX anuncia una nueva misión con Elon Musk'})};let failures=0;
  s.db.native.prepare('INSERT INTO fast_seen(url,seen_at) VALUES(?,?)').run(articleUrl(FAST_FEEDS.find(f=>f.id==='cnbc'),'new-cnbc-0'),s.fastState.clock);
- const r=await s.fast.tick();assert.equal(r.feeds.find(f=>f.source==='cnbc').collected,1);const row=s.db.native.prepare("SELECT * FROM stories WHERE title LIKE 'SpaceX%'").get();assert.equal(row.state,'new');const p=createPipeline(s.env,{now:()=>s.fastState.clock,fetcher:async(url,options)=>{if(url.includes('wastake.onrender.com')){failures++;return Response.json({error:'unavailable'},{status:503});}return s.fetcher(url,options);}});const result=await p.tick({collect:true});assert.equal(result.notifications,1);assert.match(s.fastState.messages[0].text,/TITULAR ORIGINAL/);assert.match(s.fastState.messages[0].text,/SpaceX/);assert.equal(failures,2);s.fastState.clock+=120000;await s.fast.tick();assert.equal(s.db.native.prepare("SELECT COUNT(*) AS n FROM stories WHERE title LIKE 'SpaceX%'").get().n,1);
+ const r=await s.fast.tick();assert.equal(r.feeds.find(f=>f.source==='cnbc').collected,1);const row=s.db.native.prepare("SELECT * FROM stories WHERE title LIKE 'SpaceX%'").get();assert.equal(row.state,'new');const p=createPipeline(s.env,{now:()=>s.fastState.clock,fetcher:async(url,options)=>{if(url.includes('wastake.onrender.com')){failures++;return Response.json({error:'unavailable'},{status:503});}return s.fetcher(url,options);}});const result=await p.tick({collect:true});assert.equal(result.notifications,1);assert.match(s.fastState.messages[0].text,/SpaceX anuncia/);assert.match(s.fastState.messages[0].text,/SpaceX/);assert.equal(failures,2);s.fastState.clock+=120000;await s.fast.tick();assert.equal(s.db.native.prepare("SELECT COUNT(*) AS n FROM stories WHERE title LIKE 'SpaceX%'").get().n,1);
 });
 test('overlapping fast ticks share a durable lock and cannot double polling or alerts',async()=>{
   const s=fixture(),results=await Promise.all([s.fast.tick(),s.fast.tick()]);

@@ -88,3 +88,8 @@ La versión 0.35.0 sustituye el esquema de siete segmentos por una composición 
 Los vídeos nuevos utilizan news-motion-v6, portadas propias, titulares de mayor peso, tarjetas de fuente y gráficos en movimiento inspirados en la referencia visual solicitada. El detalle, los límites y la validación quedan en [creator-reels.md](creator-reels.md). La tipografía y su licencia OFL se distribuyen en public/fonts. No se clona la voz de otra cuenta y no se publican vídeos automáticamente.
 
 Activación verificada: 7885eccf-f662-4306-a021-ac93599af349. La propuesta privada del gráfico rojo se generó en Cloudflare (131903 bytes), con el estado, los archivos y el plan original aprobados idénticos antes y después. Los dos archivos de tipografía/licencia se cargaron como recursos estáticos. El Worker comprimido ocupa 2737,61 KiB.
+
+
+## 0.36.0 — español y pertinencia visual
+
+El titular original en inglés queda como referencia, sin habilitar textos o imágenes en ese idioma. La traducción tiene memoria, un modelo dedicado de calidad en el mismo cupo Cloudflare, un respaldo independiente y comprobaciones de nombres, cifras y modalidad. Las tarjetas existentes se corrigen por edición y las imágenes no aprobadas por revisión archivada. Amazon/Blue Origin usan originales; el contexto cuántico usa archivo científico identificado. La disponibilidad gratuita no se presenta como ilimitada; el fallo de transporte observado de MyMemory queda diferenciado de una cuota agotada. Ver [tareas realizadas, procedencia y operación](spanish-and-visual-quality.md).

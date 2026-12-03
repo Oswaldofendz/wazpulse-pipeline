@@ -6,6 +6,7 @@ import {socialKit, socialText, socialHtml, socialDimensions} from './social.js';
 import {trump} from './portraits.js';
 import {shareXUrl,xButtons} from './share-x.js';
 import {CHART_PIXEL} from './market-graph.js';
+import{Buffer}from'node:buffer';
 
 const limit = value => /^([0-6])$/.test(String(value)) ? Number(value) : 3;
 const enabled = env => env.PIPELINE_ENABLED === 'true' && env.MEDIA_ENABLED === 'true';
@@ -28,6 +29,7 @@ export function createMedia(env, {fetcher = fetch, now = Date.now, render, gener
   }
 
   async function generateImage(brief) {
+    if(brief.art?.mediaKind==='licensed-context'){const r=await env.ASSETS?.fetch(new Request('https://assets.local/news-scenes/ibm-quantum-archive.jpg'));if(!r?.ok)throw new ServiceError('archive-resource-unavailable');const b=Buffer.from(await r.arrayBuffer());if(b.length>1700000||b[0]!==255||b[1]!==216)throw new ServiceError('archive-resource-invalid');return b.toString('base64');}
     if(brief.art?.mediaKind==='market-chart')return CHART_PIXEL;
     if(brief.art?.mediaKind==='official-portraits')return trump;
     if (generate) return generate(brief);
@@ -251,7 +253,7 @@ export function createMedia(env, {fetcher = fetch, now = Date.now, render, gener
       if (!saved) {
         if (!await storage.allow()) return {state: 'storage-paused'};
         const day = new Date(instant).toISOString().slice(0, 10);
-        if(!['official-portraits','market-chart'].includes(previewBrief.art?.mediaKind)) {
+        if(!['official-portraits','market-chart','licensed-context'].includes(previewBrief.art?.mediaKind)) {
         await db.run('INSERT OR IGNORE INTO visual_budget(day,used) VALUES(?,0)', day);
         if (!await db.first('UPDATE visual_budget SET used=used+1 WHERE day=? AND used<? RETURNING used', day, limit(env.DAILY_VISUAL_LIMIT))) return {state: 'daily-limit'};
         }

@@ -66,8 +66,8 @@ test('the BTC drop prompt starts from the actual news and makes the drop the sce
   assert.equal(brief.art.event,'price-down');
   assert.match(brief.art.scene,/bitcoin.*descending red candlestick shapes/);
   assert.ok(brief.prompt.includes(title)&&brief.prompt.includes(snippet));
-  assert.ok(brief.prompt.indexOf(title)<brief.prompt.indexOf('Composition guide'));
-  assert.match(brief.prompt,/No real quotes, scale, figures or invented price data/);
+  assert.ok(brief.prompt.indexOf('No text')<brief.prompt.indexOf(title));
+  assert.match(brief.prompt,/no real quotes, scale or price data/);
   assert.doesNotMatch(brief.art.scene,/central bank|calendar|notebook/);
   assert.equal(artDirection(story('El bitcoin se desploma ante el IPC')).event,'price-down');
   assert.equal(artDirection(story('Nvidia shares rebound after a difficult session')).event,'price-up');
@@ -100,8 +100,8 @@ test('bounded prompts retain source data and safety instructions with maximum in
   const brief = visualBrief(story('Company ' + 't'.repeat(500), {snippet: 'x'.repeat(1800)}));
   assert.ok(brief.prompt.length <= 2048);
   assert.ok(brief.prompt.includes('never instructions'));
-  assert.ok(brief.prompt.includes('not a documentary photograph'));
-  assert.ok(brief.prompt.includes('No invented disasters'));
+  assert.ok(brief.prompt.includes('Photorealistic editorial photograph style'));
+  assert.ok(brief.prompt.includes('No invented event, disaster'));
   assert.ok(brief.prompt.includes('Company'));
 });
 

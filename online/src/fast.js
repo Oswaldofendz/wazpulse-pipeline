@@ -221,7 +221,8 @@ export function createFast(env,{fetcher=fetch,now=Date.now}={}) {
         // Force the next RSS check to include its body. An unchanged response
         // would otherwise hide a deferred translation or a second headline.
         await setValue(httpKey, {...await value(httpKey), etag: '', modified: ''});
-        const headline = feed.id === 'bbc-es' ? story.title : await translateFastHeadline(env, db, story.title, now());
+        const headline = feed.id === 'bbc-es' ? story.title : await translateFastHeadline(env, db, story.title, now(),{fetcher});
+        if(!headline){await releaseNewsDelivery(db,slot);await db.insert(story,now());state='translation-pending';continue;}
         await reserveAlert('news');
         const cooldown = {at: now(), id: story.id};
         const claimedTopic = await db.first(

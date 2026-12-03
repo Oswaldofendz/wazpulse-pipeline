@@ -253,8 +253,8 @@ test('a replayed approval recovers a missing visual job without duplicating the 
 test('varied impact style keeps attribution and preserves both previous renderers', async () => {
   const s = await fixture(), story = s.db.native.prepare('SELECT * FROM stories').get();
   const brief = visualBrief(story), html = visualHtml(brief, JPEG);
-  assert.equal(brief.version, 3);
-  assert.ok(brief.prompt.includes('photorealistic cinematic'));
+  assert.equal(brief.version, 4);
+  assert.ok(brief.prompt.startsWith('Photorealistic editorial photograph style'));
   assert.ok(html.includes(brief.art.rule));
   assert.ok(html.includes(brief.art.accent));
   assert.ok(html.includes('data-wa-social="1"'));assert.ok(html.includes('wastake.vercel.app'));
@@ -287,6 +287,6 @@ test('AI scene gets the exact company as context and reserves lettering for the 
   const brief = visualBrief({...story, title: 'Binance covers losses after hack', snippet: 'Binance issued an update.', editorial: e});
   assert.equal(brief.title, e.headline);
   assert.match(brief.prompt,/Binance covers losses after hack/);
-  assert.match(brief.prompt,/No text, numbers, signage or watermarks/);
+  assert.match(brief.prompt,/No text, numbers, letters, logos, brand marks, signage or watermark/);
   assert.ok(visualHtml(brief, JPEG).includes(e.headline));
 });

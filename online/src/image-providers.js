@@ -82,6 +82,10 @@ export function createImages(env, {fetcher = fetch, now = Date.now, generate,cac
     const instant = now(), day = new Date(instant).toISOString().slice(0,10);
     await db.run('INSERT OR IGNORE INTO channel_images(story_id,manifest,created_at,updated_at) VALUES(?,?,?,?)',id,JSON.stringify(brief),instant,instant);
     let row = await db.first('SELECT * FROM channel_images WHERE story_id=?',id);
+    if(brief.art?.mediaKind==='licensed-context'&&row.state==='new'&&brief.art.archivePath==='/news-scenes/ibm-quantum-archive.jpg'){
+      try{const r=await env.ASSETS.fetch(new Request('https://assets.local'+brief.art.archivePath)),image=Buffer.from(await r.arrayBuffer()).toString('base64');if(r.ok&&validImage(image))return ready(id,brief,image,'licensed-context',instant);}catch{}
+      return{state:'daily-limit',waitKind:'provider-unavailable',reason:'archive-resource-unavailable',retryAt:instant+300000};
+    }
     if(row.state==='ready'&&row.provider==='editorial-local'){
       await db.run("UPDATE channel_images SET state='new',image=NULL,provider=NULL,manifest=?,updated_at=? WHERE story_id=?",JSON.stringify(brief),instant,id);
       row={...row,state:'new',image:null,provider:null,manifest:JSON.stringify(brief)};

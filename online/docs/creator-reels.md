@@ -77,3 +77,8 @@ Los nuevos guiones permiten hasta 110 palabras en 3–5 ideas y un máximo de 52
 Para admitir narraciones de esa duración, el máximo de descarga PCM es 2,8 MB y el de respuesta MP3 es 1 MB; las marcas de palabras se comprueban hasta 55 segundos. La caché no aumenta: admite como máximo dos audios de 1,8 MB, y los más grandes permanecen solo en el trabajo hasta la limpieza de entrega. No se activa un servicio de pago.
 
 La muestra de montaje reutiliza la narración ya creada para la noticia de Bitcoin y cinco clips con licencia. Dura 23.275 segundos, mide 1080 × 1920 a 30 fps, usa H.264/AAC y ocupa 3718539 bytes. Incluye aproximadamente 10.1 segundos de metraje y 13.2 de ilustración animada. La duración de esta muestra corresponde al audio reutilizado; no representa la duración objetivo de cada vídeo nuevo. Se comprobaron cinco fotogramas, el primer sonido a 0.186 segundos, niveles no silenciosos y el tamaño de miniatura. 466 pruebas completas y 34 comprobaciones específicas superadas. No se afirma un aumento medido de viralidad.
+
+
+## Revisión 0.36.0
+
+Las nuevas ediciones v7 alternan tres composiciones: resumen con sujeto o metraje, cifra/fecha literal con contexto y relación entre sujetos originales. El nombre, importe o fecha procede del guion validado; no se fabrican cotizaciones. Las ediciones anteriores conservan compatibilidad. La muestra mantiene el audio anterior para comparar solo el montaje y ocupa 3.656.869 bytes a 1080 × 1920/30 fps. Se revisó un vídeo adicional de sectores cripto y otra portada del perfil solicitado; no se escuchó ni se imita la voz del creador. Véase [lista de correcciones y límites](spanish-and-visual-quality.md).

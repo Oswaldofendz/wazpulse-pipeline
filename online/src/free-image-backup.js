@@ -28,6 +28,7 @@ export async function classicImage(env,id,brief,{fetcher=fetch,now=Date.now,onRe
   attempt={at:instant,attempts:(old?.attempts||0)+1,retryAt:instant+300000,state:'calling'};await db.set(key,attempt);
   const seed=parseInt((await digest(id+'|'+brief.prompt)).slice(0,8),16)%2147483647,url=new URL(CLASSIC_IMAGE_ORIGIN+'/prompt/'+encodeURIComponent(brief.prompt.slice(0,2048)));
   const portrait=brief.width&&brief.height&&brief.height>brief.width;url.searchParams.set('width',portrait?'576':'768');url.searchParams.set('height',portrait?'1024':'768');url.searchParams.set('seed',String(seed));url.searchParams.set('safe','true');
+  url.searchParams.set('model','flux');url.searchParams.set('enhance','false');
   // This separate anonymous service keeps its watermark. Never send account
   // keys, follow redirects to the paid gen API or answer payment challenges.
   contacted=true;

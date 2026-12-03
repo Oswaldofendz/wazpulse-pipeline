@@ -20,7 +20,8 @@ export function sourceBriefs(env,{now=Date.now,fetcher=fetch}={}){
   let story,resolved;for(const candidate of candidates.slice(0,3)){resolved=await createNewsContext(env,{fetcher,now}).prepare(candidate);if(resolved.state==='ready'){story=resolved.story;break;}}if(!story)return{state:'context-recovery-pending'};
   const cadence=await newsDeliveryStatus(db,instant,story.priority>=95);if(!cadence.ready)return{state:'cooldown',retryAt:cadence.retryAt};
   const cacheKey='source_brief_headline:'+story.id,saved=await db.first('SELECT value FROM runtime WHERE key=?',cacheKey);
-  const headline=resolved.editorial?.headline||(saved?JSON.parse(saved.value):story.source==='BBC Mundo'?story.title:await translateFastHeadline(env,db,story.title,instant));
+  const headline=resolved.editorial?.headline||(saved?JSON.parse(saved.value):story.source==='BBC Mundo'?story.title:await translateFastHeadline(env,db,story.title,instant,{fetcher}));
+  if(!headline){await db.run("UPDATE stories SET retry_at=? WHERE id=? AND state IN ('new','failed')",instant+300000,story.id);return{state:'translation-pending',retryAt:instant+300000};}
   if(headline&&!saved)await db.set(cacheKey,headline);
   const claimed=await db.first("UPDATE stories SET state='processing',lease_until=? WHERE id=? AND state IN ('new','failed') AND editorial IS NULL AND notification='new' RETURNING id",instant+120000,story.id);if(!claimed)return{state:'claimed-elsewhere'};
   const editorial=resolved.editorial||(headline?{...fastEditorial(headline,story.source),provider:SOURCE_BRIEF_PROVIDER,strength:null,reasoning:'Titular de la fuente original. No incluye una valoración editorial de IA.'}:originalHeadlineEditorial(story,instant));
@@ -35,7 +36,7 @@ export function sourceBriefs(env,{now=Date.now,fetcher=fetch}={}){
   if(!story)return{state:'idle'};
   const prior=JSON.parse(story.editorial),retryAt=instant+15*60000;
   if(prior.translationNoticePending){const row=await db.first("UPDATE stories SET editorial=json_set(editorial,'$.translationRetryAt',?) WHERE id=? AND state='pending' AND editorial=? RETURNING *",retryAt,story.id,story.editorial);return row?{state:'edit-pending',story:row}:{state:'not-editable'};}
-  const headline=await translateFastHeadline(env,db,story.title,instant);
+  const headline=await translateFastHeadline(env,db,story.title,instant,{fetcher});
   if(!headline){await db.run("UPDATE stories SET editorial=json_set(editorial,'$.translationRetryAt',?) WHERE id=? AND state='pending' AND editorial=?",retryAt,story.id,story.editorial);return{state:'translation-unavailable'};}
   const editorial={...fastEditorial(headline,story.source),provider:SOURCE_BRIEF_PROVIDER,strength:null,headlineLanguage:'es',translationState:'complete',translationNoticePending:true,translationRetryAt:retryAt};
   const updated=await db.first("UPDATE stories SET editorial=? WHERE id=? AND state='pending' AND notification='sent' AND editorial=? AND NOT EXISTS(SELECT 1 FROM channel_jobs j WHERE j.story_id=stories.id) RETURNING *",JSON.stringify(editorial),story.id,story.editorial);

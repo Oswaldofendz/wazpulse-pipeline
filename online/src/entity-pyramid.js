@@ -19,7 +19,7 @@ const affiliations={saylor:['Strategy','Bitcoin'],musk:['SpaceX','Tesla'],teng:[
 // A cause can be the second subject even when it is not a proper name. Keep
 // these concrete and evidenced; never infer a cause from a price direction.
 const contexts=[
- ['quantum-security','Computación cuántica',/\bquantum\b|\bcuantic[ao]s?\b/,'A close documentary photograph of the physical interior of a quantum-computing dilution refrigerator in a laboratory: suspended gold-colored cooling plates, fine coaxial wiring and cryogenic hardware. This represents the technology behind the reported concern, not proof of a successful attack. No cryptocurrency coin, market display, stock chart, person, humanoid robot or padlock.'],
+ ['quantum-security','Computación cuántica',/\bquantum\b|\b(?:pos|post)?cuantic[ao]s?\b/,'A close documentary photograph of the physical interior of a quantum-computing dilution refrigerator in a laboratory: suspended gold-colored cooling plates, fine coaxial wiring and cryogenic hardware. This represents the technology behind the reported concern, not proof of a successful attack. No cryptocurrency coin, market display, stock chart, person, humanoid robot or padlock.'],
  ['trade-tariffs','Comercio y aranceles',/\btariffs?\b|\barancel\w*\b/,'A documentary photograph of a commercial container terminal with cargo cranes and stacked shipping containers. No politician, trading chart or readable invented tariff figure.'],
  ['cyber-investigation','Investigación de seguridad',/\bforensic\b|\bforense\w*\b|\bcyberattack\b|\bciberataque\b/,'A close documentary photograph of physical digital-forensics equipment and storage drives in a security laboratory. No masked criminal, invented face, bank card or assertion of a new attack.']
 ];

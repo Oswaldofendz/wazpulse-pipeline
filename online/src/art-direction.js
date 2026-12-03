@@ -70,6 +70,7 @@ const scenes = {
 };
 const normal = text => String(text || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 function eventOf(text) {
+  if(/quantum|cuantic/.test(text))return 'quantum-security';
   if(/postmortem|forensic|forense|informe/.test(text)&&/hack|attack|security|ciber|ataqu/.test(text))return 'security-report';
   if(/\btalks\b|\bsummit\b|\bnegotiat\w*|\bnegociac\w*|\bdialogo\b|\bcumbre\b/.test(text)&&/\bwar\b|\bpeace\b|\brussia\b|\bukraine\b|\bleaders\b|\bguerra\b|\bpaz\b/.test(text))return 'negotiation';
   if (/\btrump\b|\bvance\b|\belection\w*|\belectoral\w*|\bpresident\w*|\bwhite house\b|\bcasa blanca\b|\bdiplomac\w*|\biran\b|\bwar\b|\bguerra\b/.test(text) &&
@@ -107,7 +108,7 @@ export function artDirection(story, recent = []) {
   const event = movement ? 'price-' + movement.direction : eventOf(normal(story.title)) || eventOf(normal(story.snippet)) || 'market';
   const seed = hash(String(story.id || story.source_url || '') + '|' + story.title);
   const prior = recent.map(brief => brief?.art).filter(Boolean).slice(0, 2);
-  const choices = movement ? [
+  const choices = event==='quantum-security'?['A photographic close-up of a real quantum-computing dilution refrigerator in a laboratory: suspended gold-colored cooling plates, fine coaxial wiring and cryogenic hardware, physically plausible scientific equipment. No people, faces, humanoid robots, characters, chalkboard or trading screen. The hardware illustrates post-quantum security research, not a successful attack or a completed fix.']:movement ? [
     'Make ' + movement.asset + ' the main subject. Show ' + (movement.direction === 'down' ? 'descending red candlestick shapes and a falling line' : 'ascending green candlestick shapes and a rising line') +
     ' as an illustrative market motif, with no axes, ticks, quotes or numbers. Keep background news secondary.'
   ] : scenes[event];
@@ -120,7 +121,7 @@ export function artDirection(story, recent = []) {
   const faceoff = event === 'politics' && /\btrump\b/.test(normal(story.title)) && /\bvance\b/.test(normal(story.title)) &&
     /critique|critic\w*|tightrope|rompe|ruptura|enfrent\w*|versus|\bvs\b|blam\w*|culp\w*|clash|rift/.test(normal(story.title+' '+story.snippet));
   return {
-    directionVersion:2,subjects,
+    directionVersion:3,subjects,
     event, sceneId: faceoff ? 'politics-faceoff' : sceneId, theme, layout:faceoff?'masthead':layout, ...themes[theme],
     scene: faceoff ? 'Donald Trump on the left, elderly man with swept blond hair, facing JD Vance on the right, younger man about forty with short dark brown hair and a full brown beard, recognizable editorial painted portraits, symmetrical boxing-poster-style political face-off composition, formal suits, no real fight, plain divided backdrop' : choices[Number(sceneId.split('-').at(-1))],
     ...(movement ? {priceMove: movement} : {}),

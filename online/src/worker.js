@@ -52,7 +52,7 @@ export default {
     if(['/tiktok/connect','/tiktok/connect.js','/tiktok/start','/tiktok/callback'].includes(path))return tiktokAuthRequest(request,env);
     if(path==='/auditoria'||path==='/auditoria/app.js')return auditRequest(request);
     if (path === '/health' && request.method === 'GET') {
-      return json({service: 'wacapital-online', version: '0.35.0', enabled: active(env), databaseBound: Boolean(env.DB), mediaEnabled: env.MEDIA_ENABLED === 'true',videoEnabled:env.VIDEO_ENABLED==='true',videoMode:'generative-motion',narration:env.VIDEO_NARRATION_ENABLED==='true',creatorEditing:env.VIDEO_CREATOR_ENABLED==='true',videoPresentation:env.VIDEO_NARRATION_ENABLED==='true'&&env.VIDEO_CREATOR_ENABLED==='true'?'editorial-story-reel-v1':'full-frame'});
+      return json({service: 'wacapital-online', version: '0.36.0', enabled: active(env), databaseBound: Boolean(env.DB), mediaEnabled: env.MEDIA_ENABLED === 'true',videoEnabled:env.VIDEO_ENABLED==='true',videoMode:'generative-motion',narration:env.VIDEO_NARRATION_ENABLED==='true',creatorEditing:env.VIDEO_CREATOR_ENABLED==='true',videoPresentation:env.VIDEO_NARRATION_ENABLED==='true'&&env.VIDEO_CREATOR_ENABLED==='true'?'editorial-story-reel-v1':'full-frame'});
     }
     if (path === '/telegram/webhook' && request.method === 'POST') {
       if (!await secretMatches(request.headers.get('X-Telegram-Bot-Api-Secret-Token'), env.TELEGRAM_WEBHOOK_SECRET)) return json({error: 'Unauthorized'}, 401);
@@ -78,7 +78,7 @@ export default {
         if(path==='/admin/news-test'&&request.method==='POST'){const input=JSON.parse(await readBounded(request,2000));return json(await pipeline.sendTestNews(input.id,input.headline));}
         const pairPlan=path.match(/^\/admin\/x-pair\/([a-f0-9]{32})\/plan$/);
         if(pairPlan&&request.method==='GET'){const db=store(env.DB),story=await db.first('SELECT * FROM stories WHERE id=?',pairPlan[1]);if(!story)return json({error:'Not found'},404);const revision=await db.first('SELECT value FROM runtime WHERE key=?','channel_x_revision:'+story.id);return json(await createXPairImages(env).describe({...story,visualRevision:revision?JSON.parse(revision.value):0}));}
-        if(path==='/admin/news-controls/refresh'&&request.method==='POST')return json(await pipeline.refreshNewsControls());
+        if(path==='/admin/news-controls/refresh'&&request.method==='POST'){const input=JSON.parse(await readBounded(request,1500)||'{}'),id=new URL(request.url).searchParams.get('id');if(input.headline!==undefined&&(!/^[a-f0-9]{32}$/.test(id||'')||typeof input.headline!=='string'||input.headline.length>600))return json({error:'Invalid headline correction'},400);return json(await pipeline.refreshNewsControls({translate:new URL(request.url).searchParams.get('translate')==='true',id,headline:input.headline||null}));}
         if(path==='/admin/operations-status'&&request.method==='GET')return json(await operationsStatus(env));
         const xPairPreview=path.match(/^\/admin\/x-pair\/([a-f0-9]{32})\/(preview|proposal)\/([01])$/);
         if(xPairPreview&&request.method==='POST'){const result=await createChannels(env).previewPair(xPairPreview[1],Number(xPairPreview[3]),{proposal:xPairPreview[2]==='proposal'});return result.state==='preview'?new Response(result.bytes,{headers:{'Content-Type':result.bytes[0]===255?'image/jpeg':'image/png','Cache-Control':'private, no-store'}}):json(result,409);}

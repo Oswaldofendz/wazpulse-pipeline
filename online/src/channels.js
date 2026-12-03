@@ -1,4 +1,5 @@
 import{createNewsContext,needsNewsContext}from'./news-context.js';
+import{spanishEditorialReady}from'./headline-language.js';
 import {store} from './store.js';
 import {network, telegram, ServiceError} from './io.js';
 import {visualBrief, visualHtml, visualDimensions, selectedXText, xDraftOptions, xPublication} from './publication.js';
@@ -188,7 +189,7 @@ export function createChannels(env,{fetcher=fetch,now=Date.now,render,generate}=
     return success;
   }
   async function pickNotice(job,messageId){
-    const text=job.error==='context-pending'?'Estoy recuperando hechos de la fuente para completar esta noticia.':job.state==='blocked'?'La preparación se ha interrumpido. El material guardado se conserva; revisa el aviso de recuperación.':'La solicitud está en cola. '+(job.error?.match(/(\d+\/\d+)$/)?.[1]?'Imágenes listas: '+job.error.match(/(\d+\/\d+)$/)[1]+'. ':'')+'Los archivos terminados se conservan.';
+    const text=job.error==='translation-pending'?'Estoy recuperando la traducción al español con los servicios de respaldo. La solicitud queda guardada y se reintentará automáticamente.':job.error==='context-pending'?'Estoy recuperando hechos de la fuente para completar esta noticia.':job.state==='blocked'?'La preparación se ha interrumpido. El material guardado se conserva; revisa el aviso de recuperación.':'La solicitud está en cola. '+(job.error?.match(/(\d+\/\d+)$/)?.[1]?'Imágenes listas: '+job.error.match(/(\d+\/\d+)$/)[1]+'. ':'')+'Los archivos terminados se conservan.';
     const key='channel_pick_notice:'+job.story_id+':'+job.platform,prior=await db.first('SELECT value FROM runtime WHERE key=?',key),old=prior&&JSON.parse(prior.value);if(old&&old.text===text&&now()-old.at<90000)return;await db.set(key,{text,at:now()});await bot.send(platforms[codes[job.platform]]+' · '+text,undefined,{replyTo:Number(messageId),silent:true}).catch(()=>{});
   }
   async function pick(id,code,messageId) {
@@ -215,7 +216,7 @@ export function createChannels(env,{fetcher=fetch,now=Date.now,render,generate}=
         }finally{await db.unlock('visual',owner);}
       }else if(current?.state==='draft'&&current.delivery==='new'&&!current.draft_message){
       }else if(current?.state==='blocked'&&current.delivery==='new'&&current.error==='preparation-failed'){await db.run("UPDATE channel_jobs SET state='draft',error=NULL WHERE story_id=? AND platform=?",id,platform);
-      }else{if(['queued','rendering','blocked'].includes(current?.state)||current?.error==='context-pending')await pickNotice(current,messageId);if(platform==='x'){if(current?.state==='approved')await refreshX(id);else if(current?.state==='review')await showReview(current,story);else await refreshDraft(id,'x');}return true;}
+      }else{if(platform==='x'&&!current?.approved_at&&current?.delivery==='sent'&&!spanishEditorialReady(story)){const repaired=await repairX(id,{format:isXPair(current)?'pair':'single'});return repaired.state==='queued';}if(['queued','rendering','blocked'].includes(current?.state)||current?.error==='context-pending')await pickNotice(current,messageId);if(platform==='x'){if(current?.state==='approved')await refreshX(id);else if(current?.state==='review')await showReview(current,story);else await refreshDraft(id,'x');}return true;}
     }
     const preparationLease=now()+60000,preparation=await db.run("UPDATE channel_jobs SET error='draft-preparing',lease_until=? WHERE story_id=? AND platform=? AND delivery='new' AND draft_message IS NULL AND (COALESCE(error,'')!='draft-preparing' OR lease_until<=?)",preparationLease,id,platform,now());if(!preparation.meta?.changes)return true;
     let sendStarted=false;
@@ -271,6 +272,7 @@ export function createChannels(env,{fetcher=fetch,now=Date.now,render,generate}=
     }
     const story=await db.first("SELECT * FROM stories WHERE id=? AND state='approved'",id);
     if(!story)return false;
+    if(platform==='x'&&!job.approved_at&&!spanishEditorialReady(story)&&['gen','pair','ok'].includes(verb)){const repaired=await repairX(id,{format:verb==='pair'||isXPair(job)?'pair':'single'});return repaired.state==='queued';}
     if(verb==='recover')return recover(id,platform,messageId);
     if(verb==='write'&&['tiktok','instagram'].includes(platform)&&job.state==='draft'&&job.delivery==='sent') {
       if((await db.first('SELECT COUNT(*) AS n FROM channel_assets WHERE story_id=? AND platform=?',id,platform)).n)return false;
@@ -417,7 +419,7 @@ export function createChannels(env,{fetcher=fetch,now=Date.now,render,generate}=
   }
   async function repairX(id,{format='pair'}={}){
     const story=await db.first("SELECT * FROM stories WHERE id=? AND state='approved'",id),job=await getJob(id,'x');if(!story||!job||job.state==='approved'||job.approved_at||job.delivery!=='sent'||job.state==='sending')return{state:'not-repairable'};
-    const context=await createNewsContext(env,{fetcher,now}).prepare(story);if(context.state!=='ready')return context;const owner=crypto.randomUUID();if(!await db.lock('visual',owner,now(),180000))return{state:'busy'};
+    const context=await createNewsContext(env,{fetcher,now}).prepare(story);if(context.state!=='ready'){if(context.reason==='translation-pending'){await db.set('channel_language_repair:'+id,{id,format,retryAt:context.until||now()+300000});await pickNotice({story_id:id,platform:'x',error:'translation-pending'},story.message_id);}return context;}const owner=crypto.randomUUID();if(!await db.lock('visual',owner,now(),180000))return{state:'busy'};
     try{const current=await getJob(id,'x');if(current.approved_at||current.state==='approved'||current.delivery!=='sent')return{state:'not-repairable'};const assets=await db.all('SELECT position,filename,file_id,message_id FROM channel_assets WHERE story_id=? AND platform=\'x\' ORDER BY position',id),revision=xRevision(current);const stamp=now()+60000,guard="EXISTS(SELECT 1 FROM channel_jobs WHERE story_id=? AND platform='x' AND delivery='new' AND error='repair-reserved' AND lease_until=? AND approved_at IS NULL)",result=await env.DB.batch([
       env.DB.prepare("UPDATE channel_jobs SET state='draft',delivery='new',error='repair-reserved',lease_until=? WHERE story_id=? AND platform='x' AND state=? AND draft_message IS ? AND approved_at IS NULL AND delivery='sent'").bind(stamp,id,current.state,current.draft_message),
       env.DB.prepare('INSERT OR IGNORE INTO runtime(key,value) SELECT ?,? WHERE '+guard).bind('channel_x_archive:'+id+':'+revision,JSON.stringify({at:now(),draftMessage:current.draft_message,copy:current.x_copy,format:current.x_format,assets}),id,stamp),
@@ -427,10 +429,12 @@ export function createChannels(env,{fetcher=fetch,now=Date.now,render,generate}=
       env.DB.prepare("UPDATE channel_jobs SET state='draft',draft_message=NULL,delivery='new',error=NULL,lease_until=0 WHERE story_id=? AND platform='x' AND error='repair-reserved' AND lease_until=? AND approved_at IS NULL").bind(id,stamp)
     ]);if(!result[0].meta?.changes)return{state:'not-repairable'};
     }finally{await db.unlock('visual',owner);}
-    if(!await pick(id,'x',Number(story.message_id)))return{state:'preparation-pending'};const next=await getJob(id,'x');if(!next?.draft_message||next.delivery!=='sent')return{state:next?.error||'preparation-pending'};const copy=JSON.parse(next.x_copy),code=copy.options[0]?.code;if(!code)return{state:'copy-needs-context'};return{state:await action((format==='single'?'gen':'pair')+code,id,next.draft_message)?'queued':'not-queued'};
+    if(!await pick(id,'x',Number(story.message_id)))return{state:'preparation-pending'};const next=await getJob(id,'x');if(!next?.draft_message||next.delivery!=='sent')return{state:next?.error||'preparation-pending'};const copy=JSON.parse(next.x_copy),code=copy.options[0]?.code;if(!code)return{state:'copy-needs-context'};const queued=await action((format==='single'?'gen':'pair')+code,id,next.draft_message);if(queued)await db.run('DELETE FROM runtime WHERE key=?','channel_language_repair:'+id);return{state:queued?'queued':'not-queued'};
   }
   async function step() {
     if(!enabled())return {state:'disabled'};
+    const repair=await db.first("SELECT key,value FROM runtime WHERE key LIKE 'channel_language_repair:%' AND json_extract(value,'$.retryAt')<=? ORDER BY json_extract(value,'$.retryAt') LIMIT 1",now());
+    if(repair){const claim=await db.run("UPDATE runtime SET value=json_set(value,'$.retryAt',?) WHERE key=? AND value=?",now()+90000,repair.key,repair.value);if(claim.meta?.changes){const pending=JSON.parse(repair.value),result=await repairX(pending.id,{format:pending.format});if(result.state==='not-repairable')await db.run('DELETE FROM runtime WHERE key=?',repair.key);return{state:'language-recovery',outcome:result.state};}}
     const owner=crypto.randomUUID(),instant=now();
     if(!await db.lock('visual',owner,instant,180_000))return {state:'busy'};
     let job, renderPosition;
@@ -520,7 +524,7 @@ export function createChannels(env,{fetcher=fetch,now=Date.now,render,generate}=
         return {state:'rendered',platform:job.platform,position};
       }
       const sending=await db.run("UPDATE channel_jobs SET state='sending',delivery='sending' WHERE story_id=? AND platform=? AND draft_message=? AND state IN ('queued','rendering') AND delivery='sent'",job.story_id,job.platform,job.draft_message);if(!sending.meta?.changes)return{state:'cancelled'};
-      const kind=pair?'Doble imagen · Sujeto y contexto':result.brief.art?.mediaKind==='market-chart'?'Gráfico con datos · Corte '+new Date(result.brief.marketSnapshot.at).toISOString().slice(11,16)+' UTC':result.brief.art?.mediaKind==='official-portraits'?'Montaje editorial · Retratos oficiales':result.brief.art?.mediaKind==='editorial-vector'?'Ilustración editorial':'Ilustración con IA';
+      const kind=pair?'Doble imagen · Sujeto y contexto':result.brief.art?.mediaKind==='market-chart'?'Gráfico con datos · Corte '+new Date(result.brief.marketSnapshot.at).toISOString().slice(11,16)+' UTC':result.brief.art?.mediaKind==='licensed-context'?'Foto de archivo · IBM Q 2019 · recorte':result.brief.art?.mediaKind==='official-portraits'?'Montaje editorial · Retratos oficiales':result.brief.art?.mediaKind==='editorial-vector'?'Ilustración editorial':'Ilustración con IA';
       const x=job.platform==='x'?xForJob(story,job):null,caption=x?'🖼 Twitter/X · Borrador\n\n'+x.text+'\n\n'+x.weightedLength+'/280 · '+kind:
         platforms[codes[job.platform]]+' · '+count+' láminas · Borrador\n'+JSON.parse(story.editorial).headline+'\n'+kind+' · '+job.story_id.slice(0,8);
       const sent=job.platform==='x'&&!pair?[await bot.imageDocument(new Uint8Array(assets[0].png),assets[0].filename,caption)]:
