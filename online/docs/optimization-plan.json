@@ -3,49 +3,46 @@
   "scope": "Optimización editorial de WaCapital sin costes nuevos ni publicación automática",
   "latestReview": {
     "date": "2026-12-03",
-    "version": "0.33.0",
+    "version": "0.34.0",
     "status": "completed",
     "steps": [
       {
         "order": 1,
-        "task": "Sustituir la fuente del pie por los canales propios",
+        "task": "Aplicar colores y logos originales al par de Twitter",
         "status": "completed",
-        "result": "TikTok @wacapital, Instagram @wacapital y wastake.vercel.app. Los usuarios fueron confirmados expresamente."
+        "result": "Ocho marcas con fondos planos y variantes contrastadas: Bitcoin, NVIDIA, Apple, Binance, SpaceX, Strategy, BlackRock y Solana. Se mantienen retratos, banderas y redes propias."
       },
       {
         "order": 2,
-        "task": "Conservar créditos y datos necesarios",
+        "task": "Añadir dirección de precio y mapas con datos",
         "status": "completed",
-        "result": "Se retira el crédito opcional de archivos de dominio público como Buffett; los créditos CC, las etiquetas de IA y los cortes de cotización se conservan separados y discretos."
+        "result": "Flecha roja o verde solo para un movimiento afirmado. Los anuncios tecnológicos y pronósticos no implican alzas. Los mapas muestran únicamente las cotizaciones comprobadas; no se inventan empresas ni pesos."
       },
       {
         "order": 3,
-        "task": "Revisar el diseño y activar la muestra",
+        "task": "Reducir consultas y conservar ediciones",
         "status": "completed",
-        "result": "Muestra de Buffett generada por el diseño desplegado en Cloudflare, revisada visualmente y guardada sin cambiar el material aprobado."
+        "result": "Logos y esquemas no consumen generación de imágenes. Las noticias de mercado recientes pueden reutilizar observaciones del monitor sin nuevas consultas HTTP. Se congela el corte para cada par y se conserva la edición aprobada."
+      },
+      {
+        "order": 4,
+        "task": "Comprobar y activar",
+        "status": "completed",
+        "result": "460 pruebas completas, 13 imágenes revisadas y muestra privada generada por el bot desplegado. Selección original y archivos aprobados comprobados sin cambios."
       }
     ],
     "validation": {
-      "testsPassed": 453,
-      "confirmedProfileTestsPassed": 3,
-      "renderedFormats": [
-        "par con Buffett",
-        "par con Saylor y crédito CC BY-SA",
-        "Instagram",
-        "TikTok",
-        "portada X",
-        "formato horizontal"
-      ],
+      "testsPassed": 460,
+      "renderedImages": 13,
       "footerClippingFound": false,
-      "duplicateSocialFootersFound": false,
+      "logoDeformationFound": false,
+      "marketMapCoverage": "Solo activos observados, hasta 24; áreas iguales. No representa 500 empresas ni pesos por capitalización.",
       "paidServicesEnabled": false,
       "approvedMediaPreserved": true,
-      "deployment": "6c7426d0-2a4b-41f5-bef3-4617d20015e8",
-      "livePreviewVerified": true,
-      "livePreviewBytes": 165224,
-      "confirmedTiktok": "@wacapital",
-      "confirmedInstagram": "@wacapital",
-      "website": "wastake.vercel.app"
+      "deployment": "568c8137-40a1-414c-97ff-03586c318925",
+      "liveLogoPreviewVerified": true,
+      "livePreviewBytes": 52565,
+      "originalSelectionPreserved": true
     },
     "followUp": []
   },
@@ -150,6 +147,54 @@
     ]
   },
   "previousReviews": [
+    {
+      "date": "2026-12-03",
+      "version": "0.33.0",
+      "status": "completed",
+      "steps": [
+        {
+          "order": 1,
+          "task": "Sustituir la fuente del pie por los canales propios",
+          "status": "completed",
+          "result": "TikTok @wacapital, Instagram @wacapital y wastake.vercel.app. Los usuarios fueron confirmados expresamente."
+        },
+        {
+          "order": 2,
+          "task": "Conservar créditos y datos necesarios",
+          "status": "completed",
+          "result": "Se retira el crédito opcional de archivos de dominio público como Buffett; los créditos CC, las etiquetas de IA y los cortes de cotización se conservan separados y discretos."
+        },
+        {
+          "order": 3,
+          "task": "Revisar el diseño y activar la muestra",
+          "status": "completed",
+          "result": "Muestra de Buffett generada por el diseño desplegado en Cloudflare, revisada visualmente y guardada sin cambiar el material aprobado."
+        }
+      ],
+      "validation": {
+        "testsPassed": 453,
+        "confirmedProfileTestsPassed": 3,
+        "renderedFormats": [
+          "par con Buffett",
+          "par con Saylor y crédito CC BY-SA",
+          "Instagram",
+          "TikTok",
+          "portada X",
+          "formato horizontal"
+        ],
+        "footerClippingFound": false,
+        "duplicateSocialFootersFound": false,
+        "paidServicesEnabled": false,
+        "approvedMediaPreserved": true,
+        "deployment": "6c7426d0-2a4b-41f5-bef3-4617d20015e8",
+        "livePreviewVerified": true,
+        "livePreviewBytes": 165224,
+        "confirmedTiktok": "@wacapital",
+        "confirmedInstagram": "@wacapital",
+        "website": "wastake.vercel.app"
+      },
+      "followUp": []
+    },
     {
       "date": "2026-12-03",
       "version": "0.32.0",
