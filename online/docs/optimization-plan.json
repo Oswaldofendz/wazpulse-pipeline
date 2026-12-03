@@ -24,7 +24,7 @@
       {
         "order": 4,
         "task": "Comprobar el caso real y los límites",
-        "result": "Solicitud aceptada con cinco escenas; artículo actualizado al 11%; guion revisado guardado sin otra llamada de redacción; voz solicitada. Sin reiniciar contadores ni afirmar que el MP4 esté terminado"
+        "result": "Solicitud aceptada con cinco escenas y fuente actualizada al 11%; guion revisado sin otra llamada de redacción, voz, subtítulos y MP4 terminado y entregado en Telegram para revisión. Contadores conservados."
       }
     ],
     "validation": {
@@ -38,8 +38,21 @@
       "cloudflareQuotaObservedBlocked": false,
       "providerRemainingMeasured": false,
       "paidServicesEnabled": false,
-      "mp4CompletionVerified": false
-    }
+      "mp4CompletionVerified": true,
+      "telegramDeliveryConfirmed": true,
+      "durationSeconds": 29.653333333333332,
+      "videoWidth": 1080,
+      "videoHeight": 1920,
+      "fps": 30,
+      "videoBytes": 6979688,
+      "audioRms": 0.09847184135781986,
+      "clipsCompleted": 5,
+      "visualQualityRequiresFurtherWork": true
+    },
+    "followUp": [
+      "Mejorar el realismo de las escenas generativas y la correspondencia visual de cada beat; la prueba técnica entregada no demuestra calidad editorial final ni viralidad",
+      "Revisar los rechazos de guiones que consumen el cupo interno sin reiniciar contadores ni activar servicios de pago"
+    ]
   },
   "steps": [
     {
