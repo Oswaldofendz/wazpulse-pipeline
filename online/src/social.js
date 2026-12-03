@@ -135,5 +135,5 @@ function socialHtmlRaw(kit,image,index,platform) {
 }
 
 export function socialHtml(kit,image,index,platform) {
-  return withBrandLogo(socialHtmlRaw(kit,image,index,platform),{platform,...socialDimensions(platform),legacyMarket:!!kit.marketSnapshot&&![MARKET_STORY,TIKTOK_STORY].includes(kit.presentation)});
+  return withBrandLogo(socialHtmlRaw(kit,image,index,platform),{platform,...socialDimensions(platform),marketAt:kit.marketSnapshot?.at,legacyMarket:!!kit.marketSnapshot&&![MARKET_STORY,TIKTOK_STORY].includes(kit.presentation)});
 }

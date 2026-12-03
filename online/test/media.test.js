@@ -257,7 +257,7 @@ test('varied impact style keeps attribution and preserves both previous renderer
   assert.ok(brief.prompt.includes('photorealistic cinematic'));
   assert.ok(html.includes(brief.art.rule));
   assert.ok(html.includes(brief.art.accent));
-  assert.ok(html.includes('class="brand">WaCapital'));
+  assert.ok(html.includes('data-wa-social="1"'));assert.ok(html.includes('wastake.vercel.app'));
   assert.ok(html.includes(brief.hook));
   const legacy = {...brief, version: 1, style: undefined};
   assert.deepEqual(visualDimensions(legacy, 0), {width: 1200, height: 675});

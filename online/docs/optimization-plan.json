@@ -3,58 +3,49 @@
   "scope": "Optimización editorial de WaCapital sin costes nuevos ni publicación automática",
   "latestReview": {
     "date": "2026-12-03",
-    "version": "0.32.0",
+    "version": "0.33.0",
     "status": "completed",
     "steps": [
       {
         "order": 1,
-        "task": "Recuperar contexto y eliminar promesas incompletas",
+        "task": "Sustituir la fuente del pie por los canales propios",
         "status": "completed",
-        "result": "Se usan hechos explícitos del artículo público o del extracto. El resumen no promete diez puntos inexistentes; conserva las evidencias y no bloquea otros temas durante la recuperación."
+        "result": "TikTok @wacapital, Instagram @wacapital y wastake.vercel.app. Los usuarios fueron confirmados expresamente."
       },
       {
         "order": 2,
-        "task": "Evitar logos deformados",
+        "task": "Conservar créditos y datos necesarios",
         "status": "completed",
-        "result": "NVIDIA, Apple y Strategy usan archivos originales; China tiene bandera verificada. Las escenas de IA piden objetos sin marca."
+        "result": "Se retira el crédito opcional de archivos de dominio público como Buffett; los créditos CC, las etiquetas de IA y los cortes de cotización se conservan separados y discretos."
       },
       {
         "order": 3,
-        "task": "Reconocer a Michael Saylor y preservar Strategy",
+        "task": "Revisar el diseño y activar la muestra",
         "status": "completed",
-        "result": "Piramide v3 y par v6: persona identificada y empresa; retratos de Saylor y Buffett servidos desde el propio despliegue, con autor y licencia."
-      },
-      {
-        "order": 4,
-        "task": "Recuperar el botón Twitter y hacer visible el progreso",
-        "status": "completed",
-        "result": "Preparación y envío incierto se distinguen. Una nueva edición conserva el historial, limpia la espera y muestra el estado sin enviar avisos idénticos repetidos."
-      },
-      {
-        "order": 5,
-        "task": "Comprobar y entregar las correcciones reales",
-        "status": "completed",
-        "result": "Cuatro revisiones entregadas en Telegram, siete imágenes, sin errores activos; tres pares aprobados por el usuario y el resumen concreto pendiente de revisión. Los seis archivos aprobados se descargaron mediante la ruta existente para comprobar las composiciones, sin crear otra vía de acceso privado."
+        "result": "Muestra de Buffett generada por el diseño desplegado en Cloudflare, revisada visualmente y guardada sin cambiar el material aprobado."
       }
     ],
     "validation": {
+      "testsPassed": 453,
+      "confirmedProfileTestsPassed": 3,
+      "renderedFormats": [
+        "par con Buffett",
+        "par con Saylor y crédito CC BY-SA",
+        "Instagram",
+        "TikTok",
+        "portada X",
+        "formato horizontal"
+      ],
+      "footerClippingFound": false,
+      "duplicateSocialFootersFound": false,
       "paidServicesEnabled": false,
-      "approvedEditsPreserved": true,
-      "testsPassed": 450,
-      "additionalTargetedTestsPassed": 25,
-      "liveHealthVersion": "0.32.0",
-      "sourceBasedSummariesVerified": 2,
-      "reviewedTranslationsBasis": "source-excerpts",
-      "correctedCases": 4,
-      "deliveredImages": 7,
-      "allDeliveriesConfirmed": true,
-      "approvedImagesRetrievedThroughExistingShareRoute": 6,
-      "portraitAndBrandPairsRequireNoImageGeneration": true,
-      "simultaneousClickDoesNotDuplicateDraft": true,
-      "approvalRacingCorrectionPreservesAssets": true,
-      "publicPortraitAssetBinding": true,
-      "viralityProven": false,
-      "deployment": "1a98b2cf-08f9-40d9-8b86-ff80f6ea5cf1"
+      "approvedMediaPreserved": true,
+      "deployment": "6c7426d0-2a4b-41f5-bef3-4617d20015e8",
+      "livePreviewVerified": true,
+      "livePreviewBytes": 165224,
+      "confirmedTiktok": "@wacapital",
+      "confirmedInstagram": "@wacapital",
+      "website": "wastake.vercel.app"
     },
     "followUp": []
   },
@@ -159,6 +150,63 @@
     ]
   },
   "previousReviews": [
+    {
+      "date": "2026-12-03",
+      "version": "0.32.0",
+      "status": "completed",
+      "steps": [
+        {
+          "order": 1,
+          "task": "Recuperar contexto y eliminar promesas incompletas",
+          "status": "completed",
+          "result": "Se usan hechos explícitos del artículo público o del extracto. El resumen no promete diez puntos inexistentes; conserva las evidencias y no bloquea otros temas durante la recuperación."
+        },
+        {
+          "order": 2,
+          "task": "Evitar logos deformados",
+          "status": "completed",
+          "result": "NVIDIA, Apple y Strategy usan archivos originales; China tiene bandera verificada. Las escenas de IA piden objetos sin marca."
+        },
+        {
+          "order": 3,
+          "task": "Reconocer a Michael Saylor y preservar Strategy",
+          "status": "completed",
+          "result": "Piramide v3 y par v6: persona identificada y empresa; retratos de Saylor y Buffett servidos desde el propio despliegue, con autor y licencia."
+        },
+        {
+          "order": 4,
+          "task": "Recuperar el botón Twitter y hacer visible el progreso",
+          "status": "completed",
+          "result": "Preparación y envío incierto se distinguen. Una nueva edición conserva el historial, limpia la espera y muestra el estado sin enviar avisos idénticos repetidos."
+        },
+        {
+          "order": 5,
+          "task": "Comprobar y entregar las correcciones reales",
+          "status": "completed",
+          "result": "Cuatro revisiones entregadas en Telegram, siete imágenes, sin errores activos; tres pares aprobados por el usuario y el resumen concreto pendiente de revisión. Los seis archivos aprobados se descargaron mediante la ruta existente para comprobar las composiciones, sin crear otra vía de acceso privado."
+        }
+      ],
+      "validation": {
+        "paidServicesEnabled": false,
+        "approvedEditsPreserved": true,
+        "testsPassed": 450,
+        "additionalTargetedTestsPassed": 25,
+        "liveHealthVersion": "0.32.0",
+        "sourceBasedSummariesVerified": 2,
+        "reviewedTranslationsBasis": "source-excerpts",
+        "correctedCases": 4,
+        "deliveredImages": 7,
+        "allDeliveriesConfirmed": true,
+        "approvedImagesRetrievedThroughExistingShareRoute": 6,
+        "portraitAndBrandPairsRequireNoImageGeneration": true,
+        "simultaneousClickDoesNotDuplicateDraft": true,
+        "approvalRacingCorrectionPreservesAssets": true,
+        "publicPortraitAssetBinding": true,
+        "viralityProven": false,
+        "deployment": "1a98b2cf-08f9-40d9-8b86-ff80f6ea5cf1"
+      },
+      "followUp": []
+    },
     {
       "date": "2026-12-03",
       "version": "0.31.0",

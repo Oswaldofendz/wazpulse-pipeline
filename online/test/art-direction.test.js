@@ -114,7 +114,7 @@ test('all layouts escape source text, use only safe theme values and label AI', 
     assert.ok(html.includes('data-layout="' + layout + '"'));
     assert.ok(html.includes('&lt;script&gt;bad()&lt;/script&gt;'));
     assert.ok(html.includes('ILUSTRACIÓN CON IA'));
-    assert.ok(html.includes(brief.sourceHost));
+    assert.ok(!html.includes(brief.sourceHost));assert.ok(html.includes("wastake.vercel.app"));
     assert.ok(!html.includes('https://bad.test'));
     assert.deepEqual(visualDimensions(variant), {width: 1080, height: 1350});
   }

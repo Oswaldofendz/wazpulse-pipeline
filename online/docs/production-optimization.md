@@ -53,3 +53,12 @@ Fuentes de los archivos: [NVIDIA Newsroom](https://nvidianews.nvidia.com/multime
 
 
 Validación final: 450 pruebas completas superadas. Se reconstruyeron cuatro casos reales y se confirmó la entrega de siete imágenes. Los tres pares ya figuran aprobados por el usuario; el resumen de ciberseguridad continúa disponible para su revisión. La inversión de Buffett se explica con el importe explícito de 150 mil millones de dólares del extracto de CNBC. Las dos traducciones revisadas se guardaron como evidencia de fuente; no se fabricó la lista de diez puntos. Se descargaron seis imágenes aprobadas con el mecanismo de compartir que ya existía para comprobar los logos y retratos. Una prueba adicional simula una aprobación que llega mientras se prepara una corrección y comprueba que conserva el estado aprobado y todos sus archivos. No se midió un resultado viral ni se activaron servicios de pago.
+
+
+## Pie social de las imágenes · 03/12/2026
+
+El pie principal de las imágenes nuevas muestra TikTok @wacapital, Instagram @wacapital y wastake.vercel.app, confirmados por el usuario. Se aplica a pares, portadas y carruseles, con una composición compacta para formato horizontal y dos líneas en vertical. La fuente periodística y sus datos siguen en el texto y los registros de la publicación, sin repetirse en el pie de la imagen. Se conserva el corte horario cuando el gráfico utiliza cotizaciones.
+
+El crédito opcional de las fotos identificadas como dominio público, como el archivo de Buffett, se retira de la composición. Las fotografías con licencia que exige atribución conservan una línea pequeña con autor, modificación y enlace de licencia, por debajo de las redes. Las imágenes sintéticas mantienen su identificación cuando corresponde. No se regeneran las fotos ni se modifican las versiones aprobadas para cambiar el pie.
+
+Referencias de la política: [archivo de Buffett identificado como dominio público](https://commons.wikimedia.org/wiki/File:Warren_Buffett_at_the_2015_SelectUSA_Investment_Summit_(cropped).jpg) y [condiciones de CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0/). Validación: 453 pruebas completas, tres comprobaciones adicionales de las cuentas confirmadas y seis formatos revisados visualmente, sin recortes del pie ni pies duplicados.

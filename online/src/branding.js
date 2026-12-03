@@ -1,8 +1,10 @@
+import{withSocialFooter}from'./social-footer.js';
 import {waCapitalLogo} from '../assets/brand-logo-transparent.js';
 
 // Reuse the logo cutout on every graphic; no per-post image generation or
 // remote fetch is needed. Alpha-based shadows keep white lettering legible.
-export function withBrandLogo(html,{platform,width=1080,height=1350,legacyMarket=false}={}) {
+export function withBrandLogo(html,{platform,width=1080,height=1350,legacyMarket=false,credit=null,marketAt=null}={}) {
+  html=withSocialFooter(html,{platform,width,height,credit,marketAt});
   if(!['x','tiktok','instagram'].includes(platform)||html.includes('data-wa-logo="1"'))return html;
   let placement,spacing='';
   if(html.includes('data-brand-layout="news-v3"')){

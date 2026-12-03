@@ -286,5 +286,5 @@ function visualHtmlRaw(brief, image, index = -1) {
 export function visualHtml(brief,image,index=-1) {
   let html=visualHtmlRaw(brief,image,index);
   if(brief.art?.mediaKind==='editorial-vector')html=html.replace(/<img class="art"[^>]*>/,()=>editorialArt(brief,{index:Math.max(0,index)})).replaceAll('ILUSTRACIÓN CON IA','ILUSTRACIÓN EDITORIAL');
-  return withBrandLogo(html,{platform:'x',...visualDimensions(brief,index<0?0:index)});
+  return withBrandLogo(html,{platform:'x',...visualDimensions(brief,index<0?0:index),marketAt:brief.marketSnapshot?.at});
 }

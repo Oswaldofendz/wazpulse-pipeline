@@ -42,7 +42,7 @@ test('new mobile frames use one logo, concrete next-card text and a current sour
       const html=socialHtml(kit,'AAAA',i,platform);
       assert.equal((html.match(/data-wa-logo="1"/g)||[]).length,1);
       assert.ok(html.includes('data-brand-layout="news-v3"'));
-      assert.ok(html.includes('BBC World'));assert.ok(!html.includes('El siguiente detalle'));
+      assert.ok(!html.includes('BBC World'));assert.ok(html.includes('wastake.vercel.app'));assert.equal(kit.source.name,'BBC World');assert.ok(!html.includes('El siguiente detalle'));
       assert.ok(html.includes('Ilustración con IA'));
     }
   }
