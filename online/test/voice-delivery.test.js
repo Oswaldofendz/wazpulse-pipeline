@@ -1,0 +1,12 @@
+import test from'node:test';import assert from'node:assert/strict';import{energizeSpeech}from'../src/voice-delivery.js';
+const profile={version:'news-upbeat-v1',tempo:1.07},timing={words:[{text:'Tesla',start:.2,end:.6},{text:'SpaceX',start:1,end:1.5}],cues:[{start:.2,end:1.5,words:[{text:'Tesla',start:.2,end:.6}]}],beatStarts:[0,1],speechEnd:1.5};
+test('moderate tempo changes duration and captions together while retaining the original voice pitch',()=>{
+ const rate=48000,input=Float32Array.from({length:rate*3},(_,i)=>.3*Math.sin(2*Math.PI*220*i/rate)),r=energizeSpeech(input,rate,timing,profile);
+ assert.equal(r.samples.length,Math.round(input.length/1.07));assert.equal(r.timing.words[1].text,'SpaceX');assert.equal(r.timing.words[1].start,1/1.07);assert.equal(r.timing.cues[0].words[0].end,.6/1.07);assert.equal(r.timing.beatStarts[1],1/1.07);assert.equal(r.timing.speechEnd,1.5/1.07);
+ let crossings=0;for(let i=rate/2;i<rate*2;i++)if(r.samples[i-1]<0&&r.samples[i]>=0)crossings++;
+ assert.ok(Math.abs(crossings/1.5-220)<2,'pitch must remain 220 Hz rather than speed up to 235 Hz');assert.ok(r.samples.every(Number.isFinite));
+});
+test('older editions retain their exact samples and aggressive or malformed delivery settings are refused',()=>{
+ const input=new Float32Array(48000),r=energizeSpeech(input,48000,timing);assert.equal(r.samples,input);assert.equal(r.timing,timing);
+ for(const tempo of[0,1,1.5,NaN])assert.throws(()=>energizeSpeech(input,48000,timing,{...profile,tempo}),/voice-delivery-input/);
+});

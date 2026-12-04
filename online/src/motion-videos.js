@@ -1,4 +1,5 @@
 import{persistVideoChunks}from'./video-chunks.js';
+import{NEWS_VOICE_DELIVERY}from'./voice-delivery.js';
 import{resourceClipCache}from'./resource-clip-cache.js';
 import{Buffer}from'node:buffer';
 import{prepareSpanishStory}from'./story-language.js';
@@ -228,6 +229,10 @@ export function createMotionVideos(env,{fetcher=fetch,now=Date.now,images,submit
     }
    }
    if(job.state==='motion-rendering'&&job.attempts>=2)throw new ServiceError('motion-render-unconfirmed');
+   if(job.state==='motion-encoding'&&!job.file_id&&!job.message_id&&!job.approved_at&&!plan.voiceDelivery&&plan.presentation==='editorial-story-reel-v1'){
+    plan.voiceDelivery={...NEWS_VOICE_DELIVERY};plan.minSeconds=(plan.minSeconds||14)/NEWS_VOICE_DELIVERY.tempo;plan.targetSeconds=(plan.targetSeconds||35)/NEWS_VOICE_DELIVERY.tempo;
+    await db.run('UPDATE video_jobs SET plan=? WHERE story_id=?',JSON.stringify(plan),job.story_id);
+   }
    const last=await db.first("SELECT value FROM runtime WHERE key='visual_last_browser'");if(last&&instant-JSON.parse(last.value)<25000)return{state:'browser-cooldown'};
    const clips=[];for(let i=0;i<plan.scenes.length;i++){const parts=await db.all('SELECT bytes FROM motion_clip_chunks WHERE story_id=? AND clip=? ORDER BY position',job.story_id,plan.scenes[i].clipPosition??i),bytes=new Uint8Array(Buffer.concat(parts.map(p=>Buffer.from(p.bytes))));if(!validMp4(bytes))throw new ServiceError('motion-material');clips.push(bytes);}
    await db.run("UPDATE video_jobs SET state='motion-rendering',attempts=attempts+1,updated_at=? WHERE story_id=?",instant,job.story_id);await db.set('visual_last_browser',instant);

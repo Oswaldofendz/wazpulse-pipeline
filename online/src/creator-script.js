@@ -1,3 +1,4 @@
+import{NEWS_VOICE_DELIVERY}from'./voice-delivery.js';
 import{reelFormat}from'./reel-format.js';
 import{isSpanishNews}from'./headline-language.js';
 import{STORY_REEL,storyReelArt}from'./reel-art.js';
@@ -24,7 +25,7 @@ export function creatorPlan(story,kit){
  const indices=[0,0,kit.slides.length-1,Math.min(1,kit.slides.length-1),kit.slides.length-1].slice(0,count),shots=['establishing','detail','over-shoulder','work-detail','closing'];
  const paragraphs=[...new Intl.Segmenter('en',{granularity:'sentence'}).segment(clean(story.snippet))].map(s=>s.segment.trim()).filter(s=>s.length>=25&&s.length<=500),seeds=[story.title,...paragraphs];
  const scenes=indices.map((sourceIndex,i)=>({index:i,sourceIndex,title:kit.slides[sourceIndex].title,detail:seeds[i]||kit.slides[sourceIndex].body,promptDetail:seeds[i]||kit.slides[sourceIndex].body,duration:5,shotType:shots[i],take:i,focalX:.5}));
- return{version:'news-motion-v10',format:reelFormat(story),edit:'creator-v1',presentation:STORY_REEL,reelArt:{...storyReelArt(story),version:4,format:reelFormat(story).kind},mode:'generative-motion',title:kit.slides[0].title,source:kit.source,voice:'native-es-es',width:1080,height:1920,fps:30,minSeconds:count===5?24:count===4?20:14,maxSeconds:52,targetSeconds:count*8.5,caption:kit.tiktok?.caption||kit.title,evidenceScenes:scenes.map(s=>({...s})),scenes};
+ return{version:'news-motion-v10',format:reelFormat(story),edit:'creator-v1',presentation:STORY_REEL,reelArt:{...storyReelArt(story),version:4,format:reelFormat(story).kind},mode:'generative-motion',title:kit.slides[0].title,source:kit.source,voice:'native-es-es',voiceDelivery:{...NEWS_VOICE_DELIVERY},width:1080,height:1920,fps:30,minSeconds:(count===5?24:count===4?20:14)/NEWS_VOICE_DELIVERY.tempo,maxSeconds:52,targetSeconds:count*8.5/NEWS_VOICE_DELIVERY.tempo,caption:kit.tiktok?.caption||kit.title,evidenceScenes:scenes.map(s=>({...s})),scenes};
 }
 export function creatorEvidence(story,plan){return[...clean(story.title).split(/(?<=[.!?])\s+/).map((text,i)=>({id:'source.t'+i,text})),...clean(story.snippet).split(/(?<=[.!?])\s+/).map((text,i)=>({id:'source.e'+i,text})),...(plan.evidenceScenes||plan.scenes).flatMap((s,i)=>[{id:'s'+i+'.title',text:clean(s.title)},{id:'s'+i+'.detail',text:clean(s.promptDetail||s.detail)}])].filter(e=>e.text.length>=12&&e.text.length<=500);}
 function knownQuotes(evidence,units,source){

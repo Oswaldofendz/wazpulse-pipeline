@@ -86,3 +86,11 @@ Las nuevas ediciones v7 alternan tres composiciones: resumen con sujeto o metraj
 ## Revisión 0.37.0
 
 La edición v8 cambia las composiciones con el contenido y amplía el espacio para una explicación hablada. La producción moderna deja de estar limitada por dos vídeos diarios del bot; conserva los límites reales de los proveedores, el control por etapa y las solicitudes inciertas. Los clips licenciados preparados se reutilizan entre trabajos. Véase [diagnóstico, tareas realizadas y límites restantes](video-production-2026-12-04.md).
+
+## Revisión 0.40.0 · Ritmo de voz más ágil
+
+Se conserva Néstor, la voz española que el usuario prefirió, y se añade el perfil `news-upbeat-v1`: ritmo un 7% más ágil mediante compresión temporal que preserva el tono, una pequeña mejora de presencia y control suave de picos. No se envían parámetros de emoción o velocidad que el proveedor no admita ni se genera otra voz para aplicar este tratamiento. Los audios originales y su caché se conservan.
+
+Las marcas de palabras, subtítulos, cambios de escena y duración se ajustan conjuntamente. Las nuevas creaciones guardan el perfil en el plan. Los trabajos pendientes que aún no tienen MP4 enviado o aprobado reciben el ajuste antes de exportar; las ediciones ya entregadas conservan su archivo.
+
+La muestra con el mismo guion de Tesla/SpaceX dura 31,744 segundos a 1080 × 1920 y 30 fps. Mantiene voz, cinco planos y contenido; se comprobaron audio no saturado, primer sonido a 0,181 segundos y cinco fotogramas repartidos por el vídeo. La prueba de tono mantiene una señal de 220 Hz dentro de un margen de 2 Hz después del cambio de ritmo. Las 510 pruebas completas verifican también la compatibilidad con ediciones anteriores y la actualización de trabajos pendientes sin volver a sintetizar su voz.
