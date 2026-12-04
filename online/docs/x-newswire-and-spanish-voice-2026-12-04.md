@@ -29,4 +29,10 @@ El metraje real se prepara con el navegador en la nube y no consume Neurons ni Z
 
 Las aperturas, mayor legibilidad y el ritmo son decisiones editoriales inspiradas en las capturas aportadas. No se afirma un aumento medido de viralidad. Se mantienen los créditos de archivos que los requieren y los avisos de material sintético.
 
+## Comprobación de entrega · versión 0.39.0
+
+La edición nueva de Tesla/SpaceX terminó en la nube y Telegram confirmó su recepción para revisión (mensaje 3269). El archivo entregado mide 1080 × 1920 a 30 fps, usa H.264/AAC, dura 33,941 segundos y ocupa 4.227.051 bytes. La narración es Néstor, con 90 palabras; el primer sonido aparece a 0,187 segundos. La miniatura mide 180 × 320. Se revisaron cinco fotogramas distribuidos por el archivo enviado, incluida la atribución correcta de 80% a SpaceX y 20% a Tesla.
+
+El montaje completó sus cinco clips mediante metraje de recurso verificado, con el cupo de Neurons agotado y los modelos de vídeo generativo fallando. No se reiniciaron los contadores ni se perdió la narración. La prueba confirma esta recuperación del montaje; no implica que todos los servicios o cuotas sean ilimitados. El archivo no se publicó en redes y permanece en revisión en el bot.
+
 Fuentes primarias: [Aura 2 ES](https://developers.cloudflare.com/workers-ai/models/aura-2-es/), [voces y acentos de Deepgram](https://developers.deepgram.com/docs/tts-models), [voces españolas de Kokoro](https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md), [símbolo de XRP](https://xrpl.org/docs/introduction/what-is-xrp), [kit de prensa de Grayscale](https://www.grayscale.com/company/press), [catálogo Simple Icons](https://github.com/simple-icons/simple-icons).
