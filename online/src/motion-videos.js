@@ -19,7 +19,7 @@ import{videoProgress,videoPhase}from'./video-progress.js';
 import{validateNarrative}from'./news-narrative.js';
 import{creatorPlan}from'./creator-script.js';
 import{videoStoryboard,VIDEO_STORYBOARD_VERSION}from'./video-storyboard.js';
-import{resourceFootage,resourceCredit,selectResourceFootage}from'../assets/resource-footage.js';
+import{resourceFootage,resourceCredit,selectResourceFootage,RESOURCE_FOOTAGE_VERSION}from'../assets/resource-footage.js';
 import{renderResourceClip}from'./resource-clips.js';
 import{nextModelScope,modelscopeEnabled}from'./modelscope.js';
 import{creatorSourceKit,createVideoSource,videoSourceSnapshot}from'./video-source.js';
@@ -56,7 +56,8 @@ export function createMotionVideos(env,{fetcher=fetch,now=Date.now,images,submit
  const sourceReader=createVideoSource(env,{fetcher,now});
  async function switchToResources(parent,id){
   const row=await db.first("SELECT * FROM video_jobs WHERE story_id=? AND state IN ('motion-images','motion-clips','motion-wait') AND delivery='sent' AND file_id IS NULL AND message_id IS NULL AND approved_at IS NULL",id);if(!row)return null;
-  const old=JSON.parse(row.plan);if(!['news-motion-v5','news-motion-v6','news-motion-v7','news-motion-v8','news-motion-v9','news-motion-v10'].includes(old.version)||old.mediaPlan==='licensed-resources-v2')return null;
+  const old=JSON.parse(row.plan);if(!['news-motion-v5','news-motion-v6','news-motion-v7','news-motion-v8','news-motion-v9','news-motion-v10'].includes(old.version)||old.mediaPlan===RESOURCE_FOOTAGE_VERSION)return null;
+  if(await db.first("SELECT 1 FROM motion_clips WHERE story_id=? AND state IN ('calling','generating') LIMIT 1",id))return null;
   const owner=crypto.randomUUID();if(!await db.lock('visual',owner,now(),180000))return null;
   try{
    const narration=await db.first("SELECT script FROM news_narration WHERE story_id=? AND state='ready'",id);if(!narration?.script)return null;

@@ -130,11 +130,14 @@ export function createNarration(env,{now=Date.now,script=generateNarrative,speak
    const previous=await db.first('SELECT value FROM runtime WHERE key=?','narration_script_feedback:'+id);
    try{const candidate=await timeout(script(env,job,JSON.parse(job.plan),{feedback:value.feedback||(previous?JSON.parse(previous.value):undefined)}),20000);await db.set(await scriptKey(job,JSON.parse(job.plan)),candidate);await db.run('DELETE FROM runtime WHERE key=?','narration_script_feedback:'+id);return{state:'candidate',script:candidate};}catch(e){if(e.draft&&JSON.stringify(e.draft).length<8500)await db.set('narration_script_feedback:'+id,{reason:String(e.message).slice(0,180),beatIndex:e.beatIndex,draft:e.draft});return{state:'invalid-candidate',reason:String(e.message).slice(0,180),...(e.draft?{untrustedDraft:e.draft}:{})};}
   }
+  const owner=crypto.randomUUID();if(!await db.lock('visual',owner,now(),30000))return{state:'busy'};
+  try{
   await db.run('INSERT OR IGNORE INTO news_narration(story_id,speaker,updated_at) VALUES(?,?,?)',id,JSON.parse(job.plan).voice,now());
-  const row=await db.first('SELECT state,script,mp3 FROM news_narration WHERE story_id=?',id);if(!/^(script|script-wait|ready)$/.test(row.state))return{state:'not-editable'};
+  const row=await db.first('SELECT state,script,mp3 FROM news_narration WHERE story_id=?',id);if(!/^(script|script-wait|voice|ready)$/.test(row.state)||await db.first("SELECT 1 FROM narration_requests WHERE story_id=? AND state='generating'",id))return{state:'not-editable'};
   let validated;try{validated=validateNarrative(job,JSON.parse(job.plan),value);}catch{return{state:'invalid-script'};}
   if(row.mp3){if(validated.text!==JSON.parse(row.script).text)return{state:'voice-already-generated'};await db.run('UPDATE news_narration SET script=? WHERE story_id=?',JSON.stringify(validated),id);return{state:'headlines-updated'};}
   await env.DB.batch([env.DB.prepare("UPDATE news_narration SET script=?,state='voice',error=NULL WHERE story_id=?").bind(JSON.stringify(validated),id),env.DB.prepare('UPDATE video_jobs SET lease_until=0,error=NULL WHERE story_id=?').bind(id)]);return{state:'script-ready'};
+  }finally{await db.unlock('visual',owner);}
  }
  async function importVoice(id,bytes){await ensureNarrationSchema(env.DB);if(!validSpeech(bytes))return{state:'invalid-audio'};const job=await db.first("SELECT 1 FROM video_jobs WHERE story_id=? AND state IN ('motion-importing','motion-narration') AND file_id IS NULL AND message_id IS NULL AND approved_at IS NULL AND json_extract(plan,'$.reusedFrom') IS NOT NULL",id);if(!job)return{state:'not-editable'};const r=await db.run("UPDATE news_narration SET state='align',mp3=?,error=NULL WHERE story_id=? AND state='voice' AND mp3 IS NULL AND script IS NOT NULL",bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),id);return{state:r.meta?.changes?'voice-ready':'not-editable'};}
  return{next,material,editScript,importVoice};

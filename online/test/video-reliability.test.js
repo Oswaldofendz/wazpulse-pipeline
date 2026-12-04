@@ -1,6 +1,12 @@
 import test from'node:test';import assert from'node:assert/strict';
 import{setup,NOW}from'./helpers.js';import{reserveNarrationAttempt,narrationRetry}from'../src/video-work-policy.js';import{resourceClipCache}from'../src/resource-clip-cache.js';import{reelFormat}from'../src/reel-format.js';import{drawDynamicReelFrame}from'../src/dynamic-reel-frame.js';
+import{resourceFootage}from'../assets/resource-footage.js';
 const MP4=new Uint8Array([0,0,0,32,102,116,121,112,...Array(128).fill(0)]);
+test('a larger resource catalog retains at most seven cached clips and always retains the newest insert',async()=>{
+ const s=setup();let now=NOW;const cache=resourceClipCache(s.env,{now:()=>now});
+ for(const key of Object.keys(resourceFootage)){now++;assert.equal(await cache.put(key,MP4),true);assert.ok(await cache.get(key));}
+ assert.equal(s.db.native.prepare('SELECT COUNT(DISTINCT cache_key) AS n FROM resource_clip_cache').get().n,7);
+});
 test('one malformed script cannot exhaust other jobs and an hourly retry renews without resetting daily telemetry',async()=>{
  const s=setup();for(let i=0;i<3;i++)assert.equal((await reserveNarrationAttempt(s.env,'first','script',NOW)).allowed,true);
  const blocked=await reserveNarrationAttempt(s.env,'first','script',NOW);assert.equal(blocked.allowed,false);assert.equal(blocked.until,NOW+3600000);

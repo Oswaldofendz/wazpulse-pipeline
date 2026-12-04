@@ -3,6 +3,7 @@ import{setup,NOW}from'./helpers.js';import{validateNarrative,narrativePrompt,ali
 import{calibrateSpeech}from'../src/motion-render.js';
 import{ensureMotionSchema}from'../src/motion-videos.js';
 import{narrationCache}from'../src/narration-cache.js';
+import{store}from'../src/store.js';
 const id='d'.repeat(32),story={title:'Bybit’s completed report will not be public',snippet:'The CTO believes details could help attackers. Preliminary reports date from 2025.'};
 test('native Spanish routing uses the documented Peninsular speaker without a GPU voice request',async()=>{
  let args,selected;const env={AI:{run:async(model,input)=>{args=input;assert.equal(model,'@cf/deepgram/aura-2-es');return new Uint8Array([73,68,51,...Array(120).fill(0)]);}}};
@@ -95,6 +96,14 @@ test('subtitles follow measured speech, retain written brand names and never cro
 test('script, continuous voice and word alignment are saved independently and rendering retries cannot spend more voice quota',async()=>{
  const s=fixture();assert.equal((await s.voice.next(id,story,plan)).state,'script-ready');assert.equal((await s.voice.next(id,story,plan)).state,'voice-ready');assert.equal((await s.voice.next(id,story,plan)).state,'alignment-ready');
  const ready=await s.voice.next(id,story,plan);assert.equal(ready.state,'ready');assert.equal(ready.speaker,'aquila');await s.voice.next(id,story,plan);assert.deepEqual(s.count,{script:1,speak:1,align:1});assert.ok(ready.audio);
+});
+test('a reviewed script can replace unsubmitted speech, but cannot race a renderer or accepted voice request',async()=>{
+ const s=fixture();await ensureMotionSchema(s.env.DB);await s.voice.next(id,story,plan);
+ s.db.native.prepare("INSERT INTO video_jobs(story_id,state,delivery,kit,plan,created_at,updated_at) VALUES(?,'motion-narration','sent','{}',?,?,?)").run(id,JSON.stringify(plan),NOW,NOW);s.db.native.prepare('INSERT INTO motion_sources(story_id,parent_id) VALUES(?,?)').run(id,id);
+ const next=value();next.beats[0].voice='Bybit no publicará el informe que ya tiene listo.';
+ assert.equal((await s.voice.editScript(id,next)).state,'script-ready');assert.match((await s.voice.material(id)).script.text,/no publicará/);
+ await store(s.db).lock('visual','fixture',NOW,60000);assert.equal((await s.voice.editScript(id,next)).state,'busy');await store(s.db).unlock('visual','fixture');
+ s.db.native.prepare("INSERT INTO narration_requests(story_id,request,updated_at) VALUES(?,'{}',?)").run(id,NOW);assert.equal((await s.voice.editScript(id,next)).state,'not-editable');assert.equal(s.count.speak,0);
 });
 test('uncertain voice completion preserves script and never repeats speech synthesis that day',async()=>{
  let calls=0;const s=fixture({speak:async()=>{calls++;throw Error('response lost');}});await s.voice.next(id,story,plan);assert.equal((await s.voice.next(id,story,plan)).state,'wait');await s.voice.next(id,story,plan);assert.equal(calls,1);const row=await s.voice.material(id);assert.ok(row.script);assert.equal(row.mp3,null);

@@ -12,14 +12,20 @@ La edición de Tesla/SpaceX entregada el 4 de diciembre usó Qwen. Repetía que 
 - [x] Añadir un panel agrupado de logotipos cuando una comparación de flujos enfrenta un activo a dos o tres activos nombrados. Por ejemplo, XRP frente a Bitcoin y Ethereum. Los porcentajes no proceden de esta selección visual.
 - [x] Recuperar el artículo público cuando el extracto es escaso, guardando una instantánea del contexto para el vídeo. El cuerpo del artículo tiene prioridad sobre la descripción de metadatos para evitar duplicar la apertura. Una fuente inaccesible conserva el breve válido; no se inventan detalles para alargarlo.
 - [x] Cambiar la voz de las nuevas ediciones a Néstor, español de España, de Aura 2 ES. El respaldo independiente es Kokoro CPU con `ef_dora`, español. Las solicitudes externas ya aceptadas siguen consultándose por su ID; no se duplican a ciegas.
-- [x] Rechazar repeticiones del hecho central y el cargo masculino incorrecto en guiones nuevos de Denholm. La evidencia, atribuciones, condicionales, escalas numéricas, negaciones e idioma siguen validándose.
+- [x] Rechazar repeticiones del hecho central y el cargo masculino incorrecto en guiones nuevos de Denholm. Los artículos completos de cinco escenas requieren una explicación de al menos 80 palabras, sin forzar ese mínimo en extractos escasos. La evidencia, atribuciones, condicionales, escalas numéricas, negaciones e idioma siguen validándose.
+- [x] Permitir revisar un guion que aún no ha enviado ninguna solicitud de voz. La revisión usa el mismo bloqueo de producción y respeta las solicitudes ya aceptadas y los audios producidos.
 - [x] Añadir la portada con dos empresas y una composición de participaciones que muestra los dos porcentajes literales junto a sus empresas. Se aplica a las nuevas ediciones v10; las versiones previas conservan compatibilidad.
 - [x] Dar turno a trabajos que lleven cinco minutos esperando, sin saltarse las esperas reales de proveedores. Un trabajo lento de clips no puede monopolizar la prioridad e impedir la preparación de guiones posteriores.
-- [x] Superar las 503 pruebas, incluida la conservación de ediciones anteriores, formatos, recuperación, controles de cuota, turnos de cola y alineación de voz.
+- [x] Activar el respaldo Wan Preview tras comprobar sus parámetros públicos actuales. Atiende fallos del modelo principal; comparte la cuota ZeroGPU y no se presenta como otra cuota independiente.
+- [x] Ampliar el metraje real con cuatro fuentes Pexels verificadas para Tesla, negociación y revisión de documentos. La selección de noticias de fusión usa cinco planos distintos y evita inventar un lanzamiento o usar servidores como contexto universal. La política v3 puede recuperar una edición pendiente de la política v2, conservando narración y clips terminados.
+- [x] Mantener la caché en un máximo de siete clips aunque crezca el catálogo. Las solicitudes de GPU aceptadas siguen protegidas durante una recuperación.
+- [x] Superar las 507 pruebas, incluida la conservación de ediciones anteriores, formatos, recuperación, controles de cuota, turnos de cola y alineación de voz.
 
 ## Recursos y límites
 
 Néstor usa el mismo cupo de Neurons que el resto de modelos de Cloudflare; cambiar de voz dentro de Cloudflare no crea otra cuota. Kokoro CPU es un recurso independiente de Neurons y ZeroGPU, con disponibilidad pública no garantizada. Qwen permanece solo por compatibilidad con solicitudes antiguas. Los contadores son consumo observado, no una estimación inventada de saldo restante. No se habilita gasto adicional.
+
+El metraje real se prepara con el navegador en la nube y no consume Neurons ni ZeroGPU. El navegador conserva su propio límite de servicio; esta ruta no se presenta como otra IA ilimitada. Se validaron localmente los cuatro archivos nuevos: cinco segundos y 125–150 fotogramas distintos por clip. Sus páginas y créditos figuran en `assets/resource-footage.js`. La narración revisada de Tesla/SpaceX tiene 90 palabras, voz Néstor y alineación medida hasta 34,869 segundos.
 
 Las aperturas, mayor legibilidad y el ritmo son decisiones editoriales inspiradas en las capturas aportadas. No se afirma un aumento medido de viralidad. Se mantienen los créditos de archivos que los requieren y los avisos de material sintético.
 

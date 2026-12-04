@@ -3,6 +3,10 @@ export const VIDEO_STORYBOARD_VERSION='evidence-shots-v2';
 const clean=s=>String(s||'').replace(/<[^>]*>/g,' ').replace(/[\u0000-\u001f]/g,' ').replace(/\s+/g,' ').trim();
 const norm=s=>clean(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 const shots={
+ automotive:{actor:'Tesla electric vehicle infrastructure',visual:'Documentary close-up of an actual electric-vehicle charging connector and charging port. Only the supported cable, plug and car body are visible; no invented badge or model label. This is illustrative product footage, not a new Tesla announcement.',motion:'A real hand connects the supported charging plug to the parked vehicle; steady documentary camera and normal speed.'},
+ boardroom:{actor:'corporate negotiation documents',visual:'Documentary close-up of hands and papers on an ordinary meeting table, faces outside the frame. No readable invented agreement, signature or deal completion. Illustrative business discussion, not footage of the named negotiators.',motion:'Hands turn a page and point at a document while the camera remains still; normal movement, no handshake or invented signing.'},
+ documents:{actor:'business review',visual:'Documentary close-up of a work table with papers and a laptop, framed below the participants faces. No readable company record or invented voting result. This illustrates the review process only.',motion:'A participant moves a sheet across the table and points to a line, with normal physical movement and a stable camera.'},
+ governance:{actor:'shareholder review process',visual:'Documentary close-up of papers being discussed at a business meeting, faces outside the frame. No ballot, fabricated votes, signing or celebratory handshake. Illustration of review, not a recording of the shareholder meeting.',motion:'Participants leaf through documents and point at a page at ordinary speed; no staged vote or announcement.'},
  market:{actor:'financial workstation',visual:'Documentary close-up of a real black smartphone resting flat beside a keyboard at a modest financial workstation. Its screen is softly defocused. Practical daylight, ordinary objects, no physical cryptocurrency coins, holograms, robots or invented financial figures.',motion:'A very short lateral camera slide with real foreground parallax past the stationary phone and keyboard. Objects stay in contact with the desk; screen light changes subtly.'},
  custody:{actor:'cryptographic computing infrastructure',visual:'Macro documentary photograph of a real unbranded server appliance and attached network connectors, with tiny physical status lights, metal surfaces and a neutral equipment-room background. The equipment is supported inside a rack. This represents digital security infrastructure, not an attack or an invented device.',motion:'A restrained focus pull from an attached network connector to the fixed computing appliance, with a tiny lateral camera move. The equipment keeps exactly the same supported position and physical shape.'},
  quantum:{actor:'quantum-computing cryostat',visual:'Close documentary photograph inside a quantum-computing laboratory: a suspended dilution refrigerator with stacked circular gold cooling plates, fine coaxial wiring and a stainless-steel vacuum enclosure. The cooling assembly is stationary and mechanically supported. Only laboratory hardware fills the composition.',motion:'Slow documentary camera tracking around the supported cryogenic cooling assembly. Slight real parallax reveals the fixed gold plates and fine wiring. The hardware does not spin, float, transform or create symbols.'},
@@ -20,6 +24,14 @@ const shots={
 };
 function candidates(story,beat,index){
  const text=norm(beat.voice+' '+beat.headline),whole=norm(story.title+' '+story.snippet),cyber=/postmortem|forensic|forense|informe.*hack/.test(whole);
+ if(/tesla|spacex/.test(whole)&&/merger|negotiat|shareholder|fusion|negociacion|accionista/.test(whole)){
+  if(index===0)return['automotive','boardroom','documents','analyst','governance'];
+  if(/mayoria|votar|voto|outstanding/.test(text))return['governance','documents','boardroom','analyst','automotive'];
+  if(/%|participacion|posee/.test(text))return['analyst','documents','boardroom','governance','automotive'];
+  if(/denholm|comite|negocia/.test(text))return['boardroom','documents','governance','analyst','automotive'];
+  return['documents','governance','boardroom','analyst','automotive'];
+ }
+
  if(index===0&&!cyber&&/bitcoin|crypto|cripto|nasdaq|stocks?|bolsa/.test(whole))return['market','custody','analyst','servers','upgrade'];
  if(cyber)return /preliminary|preliminar|2025|evidence|evidencia/.test(text)?['evidence','report','disclosure','servers','upgrade']:/detail|detall|confidential|reservad|public|attacker|atacante/.test(text)?['disclosure','report','evidence','servers','upgrade']:['report','evidence','disclosure','servers','upgrade'];
  if(/quantum|cuantic/.test(text))return /upgrad|mejora|actualiz|nsa|reforz/.test(text)?['upgrade','quantum','servers','custody','analyst']:['quantum','servers','upgrade','custody','analyst'];

@@ -7,7 +7,7 @@ export function drawDynamicReelFrame(ctx,shot,o){
  const fit=(s,size,width,maxLines)=>{let lines;do{ctx.font='850 '+size+'px WaHeadline,Arial,sans-serif';lines=[];let line='';for(const word of String(s).split(/\s+/)){const next=line?line+' '+word:word;if(line&&ctx.measureText(next).width>width){lines.push(line);line=word;}else line=next;}if(line)lines.push(line);if(lines.length<=maxLines)break;size-=2;}while(size>=30);if(lines.length>maxLines)throw Error('dynamic-reel-text-overflow');return{lines,size};};
  const block=(s,x,y,size,width,maxLines,color='#fff',align='left')=>{const t=fit(s,size,width,maxLines);t.lines.forEach((v,i)=>text(v,x,y+i*(t.size+11),t.size,color,align));return y+(t.lines.length-1)*(t.size+11);};
  const picture=(img,x,y,w,h,kind,palette={})=>{if(!img)return;ctx.save();rounded(x-w/2,y-h/2,w,h,kind==='portrait'?32:45);ctx.fillStyle=palette.background||'#101c2a';ctx.fill();ctx.clip();const scale=kind==='portrait'?Math.max(w/img.width,h/img.height):Math.min((w-85)/img.width,(h-85)/img.height);if(palette.invert)ctx.filter='brightness(0) invert(1)';if(palette.blend==='screen')ctx.globalCompositeOperation='screen';ctx.drawImage(img,x-img.width*scale/2,y-img.height*scale/2,img.width*scale,img.height*scale);ctx.restore();};
- const pairedMetrics=art.version>=4?[...String(beat.voice||'').matchAll(/(\d+(?:[.,]\d+)?)\s*%\s*(?:de|en)\s+(SpaceX|Tesla)\b/gi)].map(m=>({value:Number(m[1].replace(',','.')),literal:m[1]+'%',name:m[2]})).filter(m=>m.value>=0&&m.value<=100):[];
+ const pairedMetrics=art.version>=4?[...String(beat.voice||'').matchAll(/(\d+(?:[.,]\d+)?)\s*%\s*(?:de|en)\s+(?:las\s+acciones\s+de\s+)?(SpaceX|Tesla)\b/gi)].map(m=>({value:Number(m[1].replace(',','.')),literal:m[1]+'%',name:m[2]})).filter(m=>m.value>=0&&m.value<=100):[];
  const layout=cover?'cover':shot?'footage':moment.metric?'metric':secondaryHero&&index>0?'relationship':index===4?'resolution':scene.intent==='analyst'?'source':/quantum|custody|servers|upgrade/.test(scene.intent||'')?'diagram':'concept';
  ctx.fillStyle='#060b12';ctx.fillRect(0,0,W,H);
  const gradient=ctx.createRadialGradient(780,600,0,500,850,1150);gradient.addColorStop(0,accent+'36');gradient.addColorStop(.55,'#0d1622');gradient.addColorStop(1,'#03060a');ctx.fillStyle=gradient;ctx.fillRect(0,0,W,H);
@@ -19,7 +19,7 @@ export function drawDynamicReelFrame(ctx,shot,o){
   const shade=ctx.createLinearGradient(0,0,0,H);shade.addColorStop(0,'#03060ab0');shade.addColorStop(.25,'#03060a00');shade.addColorStop(.5,'#03060a00');shade.addColorStop(.75,'#03060aee');shade.addColorStop(1,'#03060a');ctx.fillStyle=shade;ctx.fillRect(0,0,W,H);
   if(hero)picture(hero,155,455,170,170,heroKind,theme);
  }else if(layout==='metric'){
-  if(pairedMetrics.length===2){
+  if(pairedMetrics.length>=1){
    text('PARTICIPACIÓN ACCIONARIAL',65,550,25,accent);
    pairedMetrics.forEach((m,i)=>{const y=710+i*265;text(m.name.toUpperCase(),65,y,37);text(m.literal,940,y,82,accent,'right');rounded(65,y+45,875,28,14);ctx.fillStyle='#203041';ctx.fill();rounded(65,y+45,Math.max(1,875*m.value/100*entry),28,14);ctx.fillStyle=accent;ctx.fill();});
   }else{

@@ -20,6 +20,12 @@ test('fresh Tesla scripts reject a wrong role and a synonymous repeated conclusi
  assert.ok(validateCreatorScript(source,p,draft));
 });
 test('creator plan budgets a longer reel with five source-linked moving shots and an expressive voice',()=>{const p=creatorPlan(story,kit);assert.equal(p.scenes.length,5);assert.equal(p.voice,'native-es-es');assert.equal(p.presentation,'editorial-story-reel-v1');assert.equal(new Set(p.scenes.map(s=>s.shotType)).size,5);assert.ok(p.minSeconds>=20);assert.ok(p.maxSeconds<=52);assert.ok(p.scenes.every(s=>s.sourceIndex<kit.slides.length));assert.throws(()=>creatorPlan(story,{...kit,quality:{ready:false}}));});
+test('a complete long article cannot produce five bare headlines as its new spoken explanation',async()=>{
+ const rich={...story,snippet:story.snippet+' '+('The source describes the existing investigation and its public reporting. '.repeat(12))},p=creatorPlan(rich,kit);let input;
+ assert.throws(()=>validateCreatorScript(rich,p,sample(),{fresh:true}),/script-explanation-depth/);
+ await assert.rejects(generateCreatorScript({AI:{run:async(model,args)=>{input=JSON.parse(args.messages[1].content);return{response:sample()};}}},rich,p),/script-explanation-depth/);assert.equal(input.limits.totalWords.minimum,80);
+ assert.ok(validateCreatorScript(rich,p,sample()));
+});
 
 test('layered composition preserves the supplied motion crop and fits portrait and landscape panels inside the content area',()=>{
  for(const[width,height]of[[1080,1920],[768,512]]){
