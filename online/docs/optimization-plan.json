@@ -1,0 +1,587 @@
+{
+  "updatedAt": "2026-12-03",
+  "scope": "Optimización editorial de WaCapital sin costes nuevos ni publicación automática",
+  "latestReview": {
+    "date": "2026-12-03",
+    "version": "0.36.0",
+    "status": "completed",
+    "steps": [
+      {
+        "order": 1,
+        "task": "Diagnosticar por qué las noticias y las imágenes llegaban en inglés",
+        "status": "completed",
+        "result": "Límite interno de 24 intentos, falta de respaldo y paso de titulares originales a los canales. Caché compartida, 120 reservas Cloudflare, modelo dedicado M2M100 en el mismo cupo y respaldo independiente MyMemory con circuito y 4.500 caracteres internos."
+      },
+      {
+        "order": 2,
+        "task": "Proteger nombres, cifras y el contexto de la noticia",
+        "status": "completed",
+        "result": "Validación de idioma, cifras, condicionales, propuestas y nombres. Se rechaza Warsh convertido en Washington; las tecnologías admiten traducciones naturales. Las correcciones editoriales validadas se guardan en memoria sin consumir IA."
+      },
+      {
+        "order": 3,
+        "task": "Corregir los sujetos visuales y los logotipos deformados",
+        "status": "completed",
+        "result": "Amazon y Blue Origin usan originales identificados. Bitcoin y seguridad cuántica usan equipo científico de archivo con licencia y fecha. No se recortan las instrucciones del generador ni se pide a la IA redibujar marcas."
+      },
+      {
+        "order": 4,
+        "task": "Estudiar más referencias y mejorar los vídeos",
+        "status": "completed",
+        "result": "Revisión visual adicional del vídeo de sectores cripto y de otra portada. v7 alterna resumen, cifra o fecha literal y relación entre sujetos originales, con metraje y subtítulos sincronizados. No se afirma comparación auditiva ni viralidad medida."
+      },
+      {
+        "order": 5,
+        "task": "Recuperar los avisos y borradores de las capturas",
+        "status": "completed",
+        "result": "Tarjetas originales corregidas en el mismo mensaje; algunas con revisión editorial autorizada. Bitcoin Core se entregó en español como borrador nuevo; la pareja de originales Amazon/Blue Origin se entregó y figura aprobada. No se modificaron las ediciones previamente aprobadas."
+      },
+      {
+        "order": 6,
+        "task": "Validar y desplegar",
+        "status": "completed",
+        "result": "482 pruebas completas y 18 comprobaciones específicas de la última memoria de traducciones. Muestra MP4 comprobada en imagen, sonido y formato. Despliegue verificado; sin nuevos servicios de pago ni publicación social automática."
+      }
+    ],
+    "validation": {
+      "testsPassed": 482,
+      "targetedTestsPassed": 18,
+      "preview": {
+        "duration": 23.27466666666667,
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "codec": "avc",
+        "audio": "aac",
+        "peak": 0.8172632455825806,
+        "rms": 0.07365573031879892,
+        "firstSound": 0.18616666666666667,
+        "thumbnailWidth": 180,
+        "thumbnailHeight": 320,
+        "bytes": 3656869,
+        "voiceReused": true,
+        "shots": 5
+      },
+      "deployment": "ccc46477-fa69-4d2f-b2a5-1ca036b44357",
+      "paidServicesEnabled": false,
+      "approvedMediaPreserved": true,
+      "sourceCardsInScreenshotsSpanish": true,
+      "independentTranslationBackup": {
+        "provider": "mymemory",
+        "externalRequestVerified": true,
+        "productionTransportWaitObserved": true,
+        "unlimitedCapacityClaimed": false
+      },
+      "xCorrections": [
+        {
+          "id": "f2e36f06",
+          "format": "single",
+          "state": "review",
+          "files": 1
+        },
+        {
+          "id": "1bbf6567",
+          "format": "pair",
+          "state": "approved",
+          "files": 2
+        }
+      ]
+    },
+    "followUp": []
+  },
+  "steps": [
+    {
+      "id": 1,
+      "title": "Investigar y auditar",
+      "status": "completed",
+      "acceptance": [
+        "Fuentes oficiales actuales",
+        "Distinguir recomendaciones publicitarias de señales orgánicas",
+        "Detectar límites y fallos concretos"
+      ],
+      "findings": [
+        "X añade una pregunta genérica por tema sin tener en cuenta el suceso",
+        "El guion pide 11–15 palabras en todos los beats aunque solicita longitudes variadas",
+        "Las noticias ordinarias se ordenan por prioridad y fecha sin considerar repetición temática"
+      ],
+      "sources": [
+        "https://support.tiktok.com/en/using-tiktok/exploring-videos/how-tiktok-recommends-content",
+        "https://github.com/xai-org/x-algorithm/blob/main/README.md",
+        "https://ads.tiktok.com/business/en/creative-codes?redirected=1",
+        "https://business.x.com/en/basics/get-your-business-started-with-x",
+        "https://about.fb.com/news/2026/01/2026-ai-drives-performance/"
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Priorizar temas pertinentes, actuales y variados",
+      "status": "completed",
+      "acceptance": [
+        "Conservar noticias urgentes y límites de solicitudes",
+        "Reducir duplicados sin ocultar actualizaciones con datos distintos",
+        "Diagnóstico explicable sin inventar demanda o probabilidad viral"
+      ],
+      "evidence": [
+        "test/content-selection.test.js",
+        "test/source-briefs.test.js",
+        "Se mantiene una sola lectura de candidatos e historial"
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Mejorar tuits y variantes",
+      "status": "completed",
+      "acceptance": [
+        "Hecho concreto al inicio",
+        "Sin preguntas genéricas ajenas a la noticia",
+        "Conservar citas, atribución y límite de 280 caracteres"
+      ],
+      "evidence": [
+        "test/publication.test.js",
+        "test/channels.test.js",
+        "test/share-x.test.js",
+        "Se conservan variantes ya guardadas y aprobación humana"
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Humanizar guion y apertura de vídeo",
+      "status": "completed",
+      "acceptance": [
+        "Ritmo variable y apertura directa",
+        "Cierre con información o resolución",
+        "Conservar datos verificados y las ediciones ya creadas"
+      ],
+      "evidence": [
+        "test/creator-video.test.js",
+        "test/news-narration.test.js",
+        "test/motion-videos.test.js",
+        "Los guiones guardados conservan su compatibilidad; no se regenera voz"
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Medir resultados y verificar despliegue",
+      "status": "completed",
+      "acceptance": [
+        "Métricas de retención y compartidos con denominadores correctos",
+        "Sin inventar resultados ni conectar servicios de pago",
+        "Pruebas, despliegue y comprobación en producción"
+      ],
+      "evidence": [
+        "341 pruebas automatizadas aprobadas",
+        "Registro ficticio aislado en el auditor: medias correctas e historial conservado al recargar",
+        "Un guion real generado con la nueva política y normalización de las uniones entre planos",
+        "Cero solicitudes de voz, imágenes o clips para esa comprobación del guion",
+        "Versión 0.23.0 comprobada en producción; Telegram sin errores ni actualizaciones pendientes",
+        "El diagnóstico editorial privado rechaza el acceso sin autorización",
+        "La narración del vídeo terminado mantiene exactamente su contenido anterior"
+      ],
+      "deployment": "5a2bb380-ca4d-4b4e-8f42-d7b45bf15fe2"
+    }
+  ],
+  "nextEvaluation": {
+    "status": "requires-real-publication-results",
+    "action": "Registrar métricas a las 24 horas y a los 7 días y comparar publicaciones de la misma plataforma, formato y ventana de observación",
+    "knownLimits": [
+      "No se dispone de estadísticas conectadas de las cuentas ni de demanda medida de búsquedas",
+      "No hay un aumento de alcance o retención demostrado todavía",
+      "Los servicios externos conservan sus límites; recibir un titular original no equivale a disponer de generación ilimitada de imágenes o vídeo"
+    ]
+  },
+  "previousReviews": [
+    {
+      "date": "2026-12-03",
+      "version": "0.35.0",
+      "status": "completed",
+      "steps": [
+        {
+          "order": 1,
+          "task": "Estudiar las portadas y el montaje de Trading Empire",
+          "status": "completed",
+          "result": "Revisión visual del perfil y de dos vídeos: sujeto grande, fondo oscuro, titular inferior de gran peso, tarjetas de datos y subtítulos breves arriba. No se afirma una comparación auditiva de su voz."
+        },
+        {
+          "order": 2,
+          "task": "Rehacer los gráficos de dirección",
+          "status": "completed",
+          "result": "La línea ocupa la imagen, con recorrido irregular, núcleo luminoso, rejilla en perspectiva, partículas, velas y flechas decorativas. Sigue identificada como ilustración sin cotizaciones."
+        },
+        {
+          "order": 3,
+          "task": "Cambiar el montaje y las portadas",
+          "status": "completed",
+          "result": "news-motion-v6 usa portada propia, Montserrat de licencia libre, sujeto verificado, resumen de fuente, metraje y diagramas animados. La portada está en el primer fotograma y se adjunta a Telegram en dos tamaños."
+        },
+        {
+          "order": 4,
+          "task": "Ajustar guion, duración y límites",
+          "status": "completed",
+          "result": "Hasta 110 palabras y 52 segundos cuando haya evidencia. No se ralentiza, repite ni congela el metraje para cubrir la voz; el tiempo restante utiliza gráficos en movimiento. Audio PCM acotado a 2,8 MB y MP3 a 1 MB; la caché sigue limitada a dos audios de 1,8 MB."
+        },
+        {
+          "order": 5,
+          "task": "Comprobar y activar",
+          "status": "completed",
+          "result": "466 pruebas completas, 34 comprobaciones específicas y muestra MP4 validada. Gráfico rojo generado por el bot desplegado sin cambiar archivos ni selección aprobados."
+        }
+      ],
+      "validation": {
+        "testsPassed": 466,
+        "targetedTestsPassed": 34,
+        "preview": {
+          "duration": 23.27466666666667,
+          "bytes": 3718539,
+          "width": 1080,
+          "height": 1920,
+          "fps": 30,
+          "audio": "AAC",
+          "thumbnail": "180x320 JPEG",
+          "voiceReused": true,
+          "sourceFrames": 302,
+          "graphicSeconds": 13.199999999999964,
+          "footageSeconds": 10.066666666666642,
+          "firstSound": 0.18616666666666667
+        },
+        "paidServicesEnabled": false,
+        "approvedMediaPreserved": true,
+        "deployment": "7885eccf-f662-4306-a021-ac93599af349",
+        "liveGraphVerified": true,
+        "liveGraphBytes": 131903,
+        "originalSelectionPreserved": true
+      },
+      "followUp": []
+    },
+    {
+      "date": "2026-12-03",
+      "version": "0.34.0",
+      "status": "completed",
+      "steps": [
+        {
+          "order": 1,
+          "task": "Aplicar colores y logos originales al par de Twitter",
+          "status": "completed",
+          "result": "Ocho marcas con fondos planos y variantes contrastadas: Bitcoin, NVIDIA, Apple, Binance, SpaceX, Strategy, BlackRock y Solana. Se mantienen retratos, banderas y redes propias."
+        },
+        {
+          "order": 2,
+          "task": "Añadir dirección de precio y mapas con datos",
+          "status": "completed",
+          "result": "Flecha roja o verde solo para un movimiento afirmado. Los anuncios tecnológicos y pronósticos no implican alzas. Los mapas muestran únicamente las cotizaciones comprobadas; no se inventan empresas ni pesos."
+        },
+        {
+          "order": 3,
+          "task": "Reducir consultas y conservar ediciones",
+          "status": "completed",
+          "result": "Logos y esquemas no consumen generación de imágenes. Las noticias de mercado recientes pueden reutilizar observaciones del monitor sin nuevas consultas HTTP. Se congela el corte para cada par y se conserva la edición aprobada."
+        },
+        {
+          "order": 4,
+          "task": "Comprobar y activar",
+          "status": "completed",
+          "result": "460 pruebas completas, 13 imágenes revisadas y muestra privada generada por el bot desplegado. Selección original y archivos aprobados comprobados sin cambios."
+        }
+      ],
+      "validation": {
+        "testsPassed": 460,
+        "renderedImages": 13,
+        "footerClippingFound": false,
+        "logoDeformationFound": false,
+        "marketMapCoverage": "Solo activos observados, hasta 24; áreas iguales. No representa 500 empresas ni pesos por capitalización.",
+        "paidServicesEnabled": false,
+        "approvedMediaPreserved": true,
+        "deployment": "568c8137-40a1-414c-97ff-03586c318925",
+        "liveLogoPreviewVerified": true,
+        "livePreviewBytes": 52565,
+        "originalSelectionPreserved": true
+      },
+      "followUp": []
+    },
+    {
+      "date": "2026-12-03",
+      "version": "0.33.0",
+      "status": "completed",
+      "steps": [
+        {
+          "order": 1,
+          "task": "Sustituir la fuente del pie por los canales propios",
+          "status": "completed",
+          "result": "TikTok @wacapital, Instagram @wacapital y wastake.vercel.app. Los usuarios fueron confirmados expresamente."
+        },
+        {
+          "order": 2,
+          "task": "Conservar créditos y datos necesarios",
+          "status": "completed",
+          "result": "Se retira el crédito opcional de archivos de dominio público como Buffett; los créditos CC, las etiquetas de IA y los cortes de cotización se conservan separados y discretos."
+        },
+        {
+          "order": 3,
+          "task": "Revisar el diseño y activar la muestra",
+          "status": "completed",
+          "result": "Muestra de Buffett generada por el diseño desplegado en Cloudflare, revisada visualmente y guardada sin cambiar el material aprobado."
+        }
+      ],
+      "validation": {
+        "testsPassed": 453,
+        "confirmedProfileTestsPassed": 3,
+        "renderedFormats": [
+          "par con Buffett",
+          "par con Saylor y crédito CC BY-SA",
+          "Instagram",
+          "TikTok",
+          "portada X",
+          "formato horizontal"
+        ],
+        "footerClippingFound": false,
+        "duplicateSocialFootersFound": false,
+        "paidServicesEnabled": false,
+        "approvedMediaPreserved": true,
+        "deployment": "6c7426d0-2a4b-41f5-bef3-4617d20015e8",
+        "livePreviewVerified": true,
+        "livePreviewBytes": 165224,
+        "confirmedTiktok": "@wacapital",
+        "confirmedInstagram": "@wacapital",
+        "website": "wastake.vercel.app"
+      },
+      "followUp": []
+    },
+    {
+      "date": "2026-12-03",
+      "version": "0.32.0",
+      "status": "completed",
+      "steps": [
+        {
+          "order": 1,
+          "task": "Recuperar contexto y eliminar promesas incompletas",
+          "status": "completed",
+          "result": "Se usan hechos explícitos del artículo público o del extracto. El resumen no promete diez puntos inexistentes; conserva las evidencias y no bloquea otros temas durante la recuperación."
+        },
+        {
+          "order": 2,
+          "task": "Evitar logos deformados",
+          "status": "completed",
+          "result": "NVIDIA, Apple y Strategy usan archivos originales; China tiene bandera verificada. Las escenas de IA piden objetos sin marca."
+        },
+        {
+          "order": 3,
+          "task": "Reconocer a Michael Saylor y preservar Strategy",
+          "status": "completed",
+          "result": "Piramide v3 y par v6: persona identificada y empresa; retratos de Saylor y Buffett servidos desde el propio despliegue, con autor y licencia."
+        },
+        {
+          "order": 4,
+          "task": "Recuperar el botón Twitter y hacer visible el progreso",
+          "status": "completed",
+          "result": "Preparación y envío incierto se distinguen. Una nueva edición conserva el historial, limpia la espera y muestra el estado sin enviar avisos idénticos repetidos."
+        },
+        {
+          "order": 5,
+          "task": "Comprobar y entregar las correcciones reales",
+          "status": "completed",
+          "result": "Cuatro revisiones entregadas en Telegram, siete imágenes, sin errores activos; tres pares aprobados por el usuario y el resumen concreto pendiente de revisión. Los seis archivos aprobados se descargaron mediante la ruta existente para comprobar las composiciones, sin crear otra vía de acceso privado."
+        }
+      ],
+      "validation": {
+        "paidServicesEnabled": false,
+        "approvedEditsPreserved": true,
+        "testsPassed": 450,
+        "additionalTargetedTestsPassed": 25,
+        "liveHealthVersion": "0.32.0",
+        "sourceBasedSummariesVerified": 2,
+        "reviewedTranslationsBasis": "source-excerpts",
+        "correctedCases": 4,
+        "deliveredImages": 7,
+        "allDeliveriesConfirmed": true,
+        "approvedImagesRetrievedThroughExistingShareRoute": 6,
+        "portraitAndBrandPairsRequireNoImageGeneration": true,
+        "simultaneousClickDoesNotDuplicateDraft": true,
+        "approvalRacingCorrectionPreservesAssets": true,
+        "publicPortraitAssetBinding": true,
+        "viralityProven": false,
+        "deployment": "1a98b2cf-08f9-40d9-8b86-ff80f6ea5cf1"
+      },
+      "followUp": []
+    },
+    {
+      "date": "2026-12-03",
+      "version": "0.31.0",
+      "status": "completed",
+      "steps": [
+        {
+          "order": 1,
+          "task": "Diagnosticar la calidad visual y narrativa",
+          "result": "Cinco escenas reutilizaban dos referencias y prompts que forzaban movimientos artificiales; marcos decorativos reducían el área de vídeo."
+        },
+        {
+          "order": 2,
+          "task": "Planificar cada plano desde su frase y evidencia",
+          "result": "Storyboard v2, referencias por escena, actos físicos plausibles, guion conversacional y evidencia congelada conservada."
+        },
+        {
+          "order": 3,
+          "task": "Cambiar el montaje y la ruta de metraje",
+          "result": "Pantalla completa, cortes a cambios de idea, subtítulos seguros, mezcla de voz limpia y catálogo inicial de siete fuentes con licencia; los temas sin cobertura conservan la generación de IA."
+        },
+        {
+          "order": 4,
+          "task": "Probar fallos reales de fuentes",
+          "result": "Un 429 de Wikimedia en Cloudflare activa un plano ilustrativo de hardware de otra fuente, sin repetir clips, consumir GPU ni reiniciar contadores. Lecturas acotadas con validación del cuerpo recibido."
+        },
+        {
+          "order": 5,
+          "task": "Entregar y comprobar una edición nueva",
+          "result": "Muestra terminada en Cloudflare, recuperada automáticamente tras un primer fallo de exportación, entregada en Telegram para revisión y comprobada en sus cinco planos. Narración de 62 palabras, unos 23 segundos, sin publicación automática."
+        }
+      ],
+      "validation": {
+        "testsPassed": 442,
+        "deployment": "5a4a7bcf-0483-4b01-ae86-72b97da627b0",
+        "scriptEvidenceValidated": true,
+        "resourceRangeAndFullResponseTests": true,
+        "sourceRateLimitFallbackTest": true,
+        "priorDeliveredVideoPreserved": true,
+        "paidServicesEnabled": false,
+        "modelsInstalledOnPC": false,
+        "productionInCloud": true,
+        "licensedCatalogueSources": 7,
+        "coveredTopics": [
+          "mercados",
+          "infraestructura informática",
+          "riesgo cuántico con material ilustrativo etiquetado"
+        ],
+        "voiceUsed": "kokoro-alex-es",
+        "sampleRemovedSilenceSeconds": 0,
+        "mp4CompletionVerified": true,
+        "telegramDeliveryConfirmed": true,
+        "intendedVoicePolicy": "conversational-es-v2",
+        "actualVoiceUsesCpuFallback": true,
+        "liveHealthVerified": true,
+        "privateResourceProbeRejectsUnauthenticated": true,
+        "telegramMessageId": "3111",
+        "cloudRenderingAttempts": 2,
+        "durationSeconds": 22.976,
+        "videoWidth": 1080,
+        "videoHeight": 1920,
+        "fps": 30,
+        "videoBytes": 5326007,
+        "audioRms": 0.07443023959247254,
+        "firstSoundSeconds": 0.13616666666666666,
+        "clipsCompleted": 5,
+        "licensedClipsUsed": 5,
+        "finalFramesInspected": 5,
+        "viralityProven": false
+      },
+      "followUp": [
+        "Ampliar la cobertura de metraje con recursos variados por tema; el catálogo inicial no cubre todas las noticias.",
+        "Evaluar la voz y el ritmo con revisión humana y después medir retención y compartidos de publicaciones reales; todavía no hay un resultado viral demostrado."
+      ]
+    },
+    {
+      "date": "2026-12-03",
+      "version": "0.30.0",
+      "status": "completed",
+      "steps": [
+        {
+          "order": 1,
+          "task": "Diagnosticar la repetición de Bitcoin en el segundo panel",
+          "result": "El movimiento de precio ocultaba la causa cuántica y el titular completo contaminaba ambos encargos"
+        },
+        {
+          "order": 2,
+          "task": "Separar sujeto y contexto visual",
+          "result": "Jerarquía v2, contexto físico explícito y encargos aislados por panel; plan visual v5; propuesta privada revisada sin cambiar el par aprobado"
+        },
+        {
+          "order": 3,
+          "task": "Recuperar noticias sin extracto para vídeo",
+          "result": "Artículo público verificado, lectura acotada, caché y reintentos; versión de la fuente congelada para todas las etapas del vídeo"
+        },
+        {
+          "order": 4,
+          "task": "Comprobar el caso real y los límites",
+          "result": "Solicitud aceptada con cinco escenas y fuente actualizada al 11%; guion revisado sin otra llamada de redacción, voz, subtítulos y MP4 terminado y entregado en Telegram para revisión. Contadores conservados."
+        }
+      ],
+      "validation": {
+        "testsPassed": 427,
+        "deployment": "356affe0-d671-4f57-8f4f-cd803ec6120a",
+        "liveHealthVerified": true,
+        "reviewedPairPreserved": true,
+        "privateProposalVisuallyInspected": true,
+        "sourceFetchVerified": true,
+        "scriptRequestsUsed": 6,
+        "cloudflareQuotaObservedBlocked": false,
+        "providerRemainingMeasured": false,
+        "paidServicesEnabled": false,
+        "mp4CompletionVerified": true,
+        "telegramDeliveryConfirmed": true,
+        "durationSeconds": 29.653333333333332,
+        "videoWidth": 1080,
+        "videoHeight": 1920,
+        "fps": 30,
+        "videoBytes": 6979688,
+        "audioRms": 0.09847184135781986,
+        "clipsCompleted": 5,
+        "visualQualityRequiresFurtherWork": true
+      },
+      "followUp": [
+        "Mejorar el realismo de las escenas generativas y la correspondencia visual de cada beat; la prueba técnica entregada no demuestra calidad editorial final ni viralidad",
+        "Revisar los rechazos de guiones que consumen el cupo interno sin reiniciar contadores ni activar servicios de pago"
+      ]
+    },
+    {
+      "date": "2026-12-03",
+      "version": "0.29.0",
+      "status": "completed",
+      "steps": [
+        {
+          "order": 1,
+          "task": "Enviar una noticia de prueba",
+          "result": "Noticia de CoinTelegraph entregada con botones funcionales, sin IA ni publicación en redes"
+        },
+        {
+          "order": 2,
+          "task": "Crear una jerarquía visual de entidades",
+          "result": "Titular, relación directa y contexto; Binance + Corea del Norte y SpaceX + Musk; planes anteriores conservados"
+        },
+        {
+          "order": 3,
+          "task": "Revisar el contenido y el alcance",
+          "result": "Identidades claras y temas empresariales ampliados; cinco posts públicos revisados sin atribuirles mejoras no medidas"
+        },
+        {
+          "order": 4,
+          "task": "Evitar paradas de noticias por cupos internos",
+          "result": "Sin tope diario de avisos; seis RSS, reserva independiente, titular original de respaldo y recuperación de traducciones"
+        }
+      ],
+      "validation": {
+        "testsPassed": 413,
+        "deployment": "b1942916-7dfa-407a-8688-efa36f7d5c9a",
+        "liveHealthVerified": true,
+        "frozenPlansPreservedInTests": true,
+        "dailyNewsCeiling": null,
+        "newsCadenceMinutes": {
+          "routine": 15,
+          "urgent": 5
+        },
+        "sourceFeeds": 6,
+        "dedicatedSourceHttpReserve": 4800,
+        "liveRssStoriesCollected": 4,
+        "liveDeliveryConfirmed": true,
+        "webhookPendingUpdates": 0,
+        "publicPostViewsObserved": [
+          4,
+          4,
+          8,
+          14,
+          10
+        ],
+        "publicRepliesRepostsLikesObserved": 0,
+        "sameAgeComparison": false,
+        "privateAccountAnalyticsConnected": false,
+        "viralImprovementDemonstrated": false
+      }
+    }
+  ]
+}
