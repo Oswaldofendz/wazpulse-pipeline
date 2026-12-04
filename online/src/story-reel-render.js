@@ -1,3 +1,4 @@
+import{drawDynamicReelFrame}from'./dynamic-reel-frame.js';
 import{Buffer}from'node:buffer';import{VIDEO_LIBRARIES}from'./video-render.js';import{calibrateSpeech}from'./motion-render.js';import{tightenSpeech}from'./speech-edit.js';import{drawStoryReelFrame}from'./story-reel-frame.js';import{storyReelAssets,storyReelMoment}from'./reel-art.js';import{waCapitalLogo}from'../assets/brand-logo-transparent.js';
 
 export function storyReelTimeline(total,beatStarts,clipLengths){
@@ -44,7 +45,7 @@ export async function encodeStoryReel(payload){
 }
 export async function renderStoryReel(env,plan,clips,spoken){
  const assets=await storyReelAssets(env,plan),{launch}=await import('@cloudflare/playwright'),browser=await launch(env.BROWSER,{keep_alive:120000});
- try{const p=await browser.newPage({viewport:{width:1080,height:1920},deviceScaleFactor:1}),origin='https://wacapital-render.invalid/';await p.route('**/*',r=>{const u=r.request().url();if(u===origin)return r.fulfill({contentType:'text/html',body:'<!doctype html><meta charset="utf-8">'});return VIDEO_LIBRARIES.includes(u)||u.startsWith('data:')||u.startsWith('blob:')||u==='about:blank'?r.continue():r.abort();});await p.goto(origin);await p.evaluate(async url=>{globalThis.Mediabunny=await import(url)},VIDEO_LIBRARIES[0]);await p.addScriptTag({url:VIDEO_LIBRARIES[1]});for(const[name,fn]of Object.entries({storyReelTimeline,drawStoryReelFrame,storyReelMoment,calibrateSpeech,tightenSpeech}))await p.addScriptTag({content:'globalThis.__name=(fn)=>fn;globalThis.'+name+'='+fn.toString()});
+ try{const p=await browser.newPage({viewport:{width:1080,height:1920},deviceScaleFactor:1}),origin='https://wacapital-render.invalid/';await p.route('**/*',r=>{const u=r.request().url();if(u===origin)return r.fulfill({contentType:'text/html',body:'<!doctype html><meta charset="utf-8">'});return VIDEO_LIBRARIES.includes(u)||u.startsWith('data:')||u.startsWith('blob:')||u==='about:blank'?r.continue():r.abort();});await p.goto(origin);await p.evaluate(async url=>{globalThis.Mediabunny=await import(url)},VIDEO_LIBRARIES[0]);await p.addScriptTag({url:VIDEO_LIBRARIES[1]});for(const[name,fn]of Object.entries({storyReelTimeline,drawDynamicReelFrame,drawStoryReelFrame,storyReelMoment,calibrateSpeech,tightenSpeech}))await p.addScriptTag({content:'globalThis.__name=(fn)=>fn;globalThis.'+name+'='+fn.toString()});
   const result=await p.evaluate(encodeStoryReel,{plan,spoken,clips:clips.map(c=>Buffer.from(c).toString('base64')),assets,logo:waCapitalLogo});return{...result,bytes:new Uint8Array(Buffer.from(result.base64,'base64')),base64:undefined};
  }finally{await browser.close().catch(()=>{});}
 }

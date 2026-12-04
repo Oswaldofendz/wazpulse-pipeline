@@ -1,0 +1,11 @@
+// Select a narrative from evidence present in the article, never from a promise
+// of returns or a generic engagement score. Sparse RSS is not a numbered list.
+export function reelFormat(story){
+ const text=String(story.title+' '+story.snippet),normalized=text.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+ const listed=[...text.matchAll(/(?:^|\n|\s)(?:[1-9][.)]|[-•])\s+[^\n]{18,}/g)].length;
+ if(listed>=3)return{kind:'evidence-list',structure:['hecho principal','primer dato','segundo dato','tercer dato','qué significan juntos'],instruction:'Explica solo los elementos completos presentes en la fuente. No prometas diez cosas si solo se conocen tres. No conviertas una lista de señales en una predicción.'};
+ if(/\b(?:frente a|a diferencia|mientras que|compared with|versus)\b/.test(normalized))return{kind:'comparison',structure:['contraste concreto','primer lado','segundo lado','diferencia documentada','límite de la comparación'],instruction:'Compara el mismo concepto y periodo. No confundas adopción tecnológica con precio ni volumen de pagos con capitalización.'};
+ if(/\b(?:primero|despues|posteriormente|antes de|tras|then|previously|after)\b/.test(normalized)&&new Set(text.match(/\b20\d{2}\b/g)||[]).size>=2)return{kind:'timeline',structure:['cambio actual','antecedente','nuevo paso','situación actual','qué sigue confirmado'],instruction:'Conserva el orden y el vínculo entre cada fecha y su hecho. Distingue anuncio, plazo y resultado.'};
+ if(/\b(?:could|podria|promis|propuest|proposal|rumor|no evidence|sin evidencia|no se ha|not confirmed)\b/.test(normalized))return{kind:'claim-context',structure:['anuncio o afirmación atribuida','qué está confirmado','contexto documentado','qué no se ha demostrado','respuesta a la apertura'],instruction:'Separa explícitamente afirmación, dato comprobado y límite. Nunca conviertas una propuesta o posibilidad en un resultado.'};
+ return{kind:'news-explainer',structure:['protagonista y cambio concreto','qué ocurrió','dato que lo explica','consecuencia documentada o contexto','respuesta o límite documentado'],instruction:'Abre con el cambio y desarrolla una explicación continua. La última frase añade una respuesta, no repite la apertura. No inventes una causa si la fuente solo describe coincidencia.'};
+}

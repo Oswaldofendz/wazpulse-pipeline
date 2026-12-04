@@ -1,3 +1,4 @@
+import{readVideoChunks}from'./video-chunks.js';
 import {Buffer} from 'node:buffer';
 import {store} from './store.js';
 import {shareOrigin,shareHeaders,shareSignature,matchesShareSignature,WEEK} from './share-x.js';
@@ -40,8 +41,8 @@ export async function videoReviewRequest(request,env,{now=Date.now}={}){
  if(path.endsWith('/data')){
   const plan=JSON.parse(row.plan);return Response.json({title:plan.title,filename:'WaCapital-'+id.slice(0,8)+'.mp4',duration:row.duration,bytes:row.size,aiGenerated:true},{headers:shareHeaders});
  }
- const chunks=await store(env.DB).all('SELECT bytes FROM video_chunks WHERE story_id=? ORDER BY position',id),bytes=Buffer.concat(chunks.map(p=>Buffer.from(p.bytes)));
- if(bytes.length!==row.size||bytes.subarray(4,8).toString()!=='ftyp')return new Response('Material no disponible',{status:409,headers:shareHeaders});
+ const bytes=await readVideoChunks(env.DB,id);
+ if(bytes.length!==row.size||Buffer.from(bytes.subarray(4,8)).toString()!=='ftyp')return new Response('Material no disponible',{status:409,headers:shareHeaders});
  return new Response(bytes,{headers:{...shareHeaders,'Content-Type':'video/mp4','Content-Length':String(bytes.length),'Content-Disposition':'attachment; filename="WaCapital-'+id.slice(0,8)+'.mp4"'}});
 }
 const page='<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>WaCapital · Revisar vídeo</title><style>body{margin:0;background:#07121c;color:#f3f7ff;font:18px system-ui}[hidden]{display:none!important}main{max-width:640px;margin:auto;padding:24px}h1{font-size:28px}video{display:block;max-height:65vh;width:100%;background:#000}a{display:block;padding:16px;margin-top:20px;background:#62dcfb;color:#07121c;text-align:center;border-radius:12px;font-weight:700}small{display:block;margin:20px 0;color:#c4d0df}</style><main><p>WA CAPITAL</p><h1>Tu vídeo, listo para revisar</h1><p id="status" role="status">Cargando el vídeo guardado…</p><video id="video" controls playsinline hidden></video><a id="download" hidden>Descargar MP4</a><small>Escenas y narración generadas con IA. Revisa el contenido antes de publicarlo. Esta página no publica en redes. El enlace privado caduca en siete días.</small></main><script src="/review/video/app.js" defer></script></html>';

@@ -50,7 +50,7 @@ test('script repair measures the rejected field and gives the model the same lim
  const env={AI:{run:async(model,args)=>{inputs.push(args);return{response:inputs.length===1?bad:sample()};}}};
  let rejected;await assert.rejects(generateCreatorScript(env,story,p),e=>{rejected=e;return e.message==='script-length';});
  const fixed=await generateCreatorScript(env,story,p,{feedback:{reason:rejected.message,draft:rejected.draft}}),input=JSON.parse(inputs[1].messages[1].content),schema=inputs[1].response_format.json_schema;
- assert.ok(input.previousRejected.measurements[0].headlineCharacters>input.limits.headline.maximumCharacters);assert.equal(input.previousRejected.words,56);assert.equal(input.limits.beats,p.scenes.length);assert.equal(input.limits.perBeat.minimumWords,7);assert.equal(input.limits.perBeat.maximumWords,32);assert.equal(input.newsContext.excerpt,story.snippet);assert.equal(schema.properties.beats.minItems,p.scenes.length);assert.equal(schema.properties.beats.maxItems,p.scenes.length);assert.equal(schema.properties.beats.items.properties.headline.maxLength,55);assert.equal(fixed.beats[0].headline,sample().beats[0].headline);
+ assert.ok(input.previousRejected.measurements[0].headlineCharacters>input.limits.headline.maximumCharacters);assert.equal(input.previousRejected.words,56);assert.equal(input.limits.beats,p.scenes.length);assert.equal(input.limits.perBeat.minimumWords,7);assert.equal(input.limits.perBeat.maximumWords,36);assert.equal(input.newsContext.excerpt,story.snippet);assert.equal(schema.properties.beats.minItems,p.scenes.length);assert.equal(schema.properties.beats.maxItems,p.scenes.length);assert.equal(schema.properties.beats.items.properties.headline.maxLength,55);assert.equal(fixed.beats[0].headline,sample().beats[0].headline);
 });
 
 test('confirmed malformed creator responses repair within the existing script budget instead of waiting a day or generating voice',async()=>{
@@ -64,9 +64,16 @@ test('new creator scripts request varied spoken rhythm and protect the completed
  const p=creatorPlan(story,kit);let input;
  const env={AI:{run:async(model,args)=>{input=args;return{response:sample()};}}};
  const result=await generateCreatorScript(env,story,p),payload=JSON.parse(input.messages[1].content);
- assert.equal(result.writingPolicy,'conversational-news-v5');assert.deepEqual(payload.limits.rhythm.opening.targetWords,[4,12]);assert.deepEqual(payload.limits.rhythm.development.targetWords,[16,28]);assert.doesNotMatch(input.messages[0].content,/cada voice debe tener entre 11 y 15/);assert.match(input.messages[0].content,/No retrases el dato principal/);
+ assert.equal(result.writingPolicy,'conversational-news-v6');assert.deepEqual(payload.limits.rhythm.opening.targetWords,[4,12]);assert.deepEqual(payload.limits.rhythm.development.targetWords,[16,28]);assert.doesNotMatch(input.messages[0].content,/cada voice debe tener entre 11 y 15/);assert.match(input.messages[0].content,/No retrases el dato principal/);
  const intro=sample();intro.beats[0].voice='En este vídeo, Bybit tiene listo el informe sobre su hackeo.';
  assert.ok(validateCreatorScript(story,p,intro));await assert.rejects(generateCreatorScript({AI:{run:async()=>({response:intro})}},story,p),/script-empty-opening/);
+});
+
+test('a named expert can lead an attributed story without being replaced by the asset, while uncertainty and Spanish labels stay enforced',()=>{
+ const article={title:"Bitcoin's quantum fears are ahead of the evidence: Jameson Lopp",snippet:'The Bitcoin security advocate says AI could accelerate cryptographic breakthroughs, but cautions against unproven claims.'},p={...creatorPlan(article,kit),scenes:[{title:article.title,detail:article.snippet},{title:article.title,detail:article.snippet},{title:article.title,detail:article.snippet}]};
+ const draft={beats:[{voice:'Jameson Lopp advierte que el temor cuántico sobre Bitcoin supera la evidencia disponible.',headline:'La advertencia de Lopp',evidence:article.title},{voice:'El experto en seguridad de Bitcoin teme que la inteligencia artificial pueda acelerar los avances criptográficos.',headline:'Un riesgo posible',evidence:article.snippet},{voice:'Pero también advierte contra aceptar afirmaciones no demostradas sobre esa tecnología, según el propio Lopp.',headline:'Qué dice la evidencia',evidence:article.snippet}]};
+ assert.ok(validateCreatorScript(article,p,draft));const bad=structuredClone(draft);bad.beats[1].voice='La inteligencia artificial acelera los avances criptográficos y debilita toda la seguridad de Bitcoin.';assert.throws(()=>validateCreatorScript(article,p,bad),e=>e.message==='script-attribution'&&e.beatIndex===1);
+ const english=structuredClone(draft);english.beats[2].headline='No threat';assert.throws(()=>validateCreatorScript(article,p,english),/script-language/);
 });
 test('new photo briefs lead with the actual physical scene and keep source context intact',()=>{
  const prompt=creatorPhotographPrompt(story,{actor:'Bybit',detail:'El informe sigue reservado.',visual:'An analyst closes the incident report folder beside a terminal.',intent:'report-context'});

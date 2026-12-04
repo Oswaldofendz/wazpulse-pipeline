@@ -1,6 +1,8 @@
+import{drawDynamicReelFrame}from'./dynamic-reel-frame.js';
 // Self-contained, deterministic choreography in the isolated rendering page.
 // Text is a validated source summary. Decorative diagrams carry no quote data.
 export function drawStoryReelFrame(ctx,shot,o){
+ if(o.art?.version>=3)return drawDynamicReelFrame(ctx,shot,o);
  const{time=0,local=0,index=0,beat,scene,art={},hero,secondaryHero,heroKind='graphic',theme={},source,logo,cue,poster=false,cover=false,credit,moment={}}=o;
  const metricLayout=!cover&&art.version>=2&&(moment.metric||moment.focus)&&index%3===1,relationship=!cover&&art.version>=2&&hero&&secondaryHero&&!shot&&index%3===2;
  const W=1080,H=1920,accent=art.accent||'#68dcff',pi=Math.PI,random=n=>{const x=Math.sin(n*127.1+311.7)*43758.5453;return x-Math.floor(x);};

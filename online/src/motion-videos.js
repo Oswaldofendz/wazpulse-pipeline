@@ -1,3 +1,5 @@
+import{persistVideoChunks}from'./video-chunks.js';
+import{resourceClipCache}from'./resource-clip-cache.js';
 import{Buffer}from'node:buffer';
 import{prepareSpanishStory}from'./story-language.js';
 import{store}from'./store.js';
@@ -48,13 +50,13 @@ export function motionPlan(kit){
 export function createMotionVideos(env,{fetcher=fetch,now=Date.now,images,submit=submitMotion,poll=pollMotion,render=renderMotionVideo,resourceRender=renderResourceClip,connection=withHfConnection,continuous=true,narration}={}){
  const db=store(env.DB),bot=telegram(env,network(fetcher)),pictures=images||createCarouselImages(env,{fetcher,now}),storage=createStorage(env,{fetcher,now});
  const enabled=()=>env.VIDEO_ENABLED==='true'&&env.MEDIA_ENABLED==='true'&&env.PIPELINE_ENABLED==='true';
- const narrator=narration||createNarration(env,{now}),progress=videoProgress(env,bot);
+ const narrator=narration||createNarration(env,{now}),progress=videoProgress(env,bot),clipCache=resourceClipCache(env,{now});
  const narrated=()=>env.VIDEO_NARRATION_ENABLED==='true';
  const creator=()=>narrated()&&env.VIDEO_CREATOR_ENABLED==='true';
  const sourceReader=createVideoSource(env,{fetcher,now});
  async function switchToResources(parent,id){
   const row=await db.first("SELECT * FROM video_jobs WHERE story_id=? AND state IN ('motion-images','motion-clips','motion-wait') AND delivery='sent' AND file_id IS NULL AND message_id IS NULL AND approved_at IS NULL",id);if(!row)return null;
-  const old=JSON.parse(row.plan);if(!['news-motion-v5','news-motion-v6','news-motion-v7'].includes(old.version)||old.mediaPlan==='licensed-resources-v2')return null;
+  const old=JSON.parse(row.plan);if(!['news-motion-v5','news-motion-v6','news-motion-v7','news-motion-v8'].includes(old.version)||old.mediaPlan==='licensed-resources-v2')return null;
   const owner=crypto.randomUUID();if(!await db.lock('visual',owner,now(),180000))return null;
   try{
    const narration=await db.first("SELECT script FROM news_narration WHERE story_id=? AND state='ready'",id);if(!narration?.script)return null;
@@ -78,7 +80,7 @@ export function createMotionVideos(env,{fetcher=fetch,now=Date.now,images,submit
   }
   parent=parent||await db.first("SELECT * FROM stories WHERE id=? AND state='approved'",parentId);if(!parent)return{state:'approval-required'};
   const language=await prepareSpanishStory(env,parent,{fetcher,now,persist:false});if(language.state!=='ready'){await db.set('video_source_pending:'+parentId,{parentId,startedAt:now(),retryAt:language.until,reason:'translation-pending'});return{state:'source-fetch-pending',reason:'translation-pending'};}parent=language.story;
-  const id=(await digest(parentId+(creator()?'|news-motion-v7':narrated()?'|news-motion-v3':'|news-motion-v1'))).slice(0,32),existing=await db.first("SELECT state,delivery,error,lease_until,json_array_length(plan,'$.scenes') AS clips_total,(SELECT COUNT(*) FROM motion_clips c WHERE c.story_id=video_jobs.story_id AND c.state='ready') AS clips_ready FROM video_jobs WHERE story_id=?",id);
+  const id=(await digest(parentId+(creator()?'|news-motion-v8':narrated()?'|news-motion-v3':'|news-motion-v1'))).slice(0,32),existing=await db.first("SELECT state,delivery,error,lease_until,json_array_length(plan,'$.scenes') AS clips_total,(SELECT COUNT(*) FROM motion_clips c WHERE c.story_id=video_jobs.story_id AND c.state='ready') AS clips_ready FROM video_jobs WHERE story_id=?",id);
   if(existing){if(creator()){const switched=await switchToResources(parent,id);if(switched)return{id,...existing,...switched,error:null,resumed:true};}if(existing.state==='blocked'&&imageQueryFailure(existing.error)){const recovered=await retry(id);if(recovered.state!=='not-recoverable')return{id,...existing,...recovered,error:null,resumed:true};}return{id,...existing};}
   const saved=await db.first('SELECT value FROM runtime WHERE key IN (?,?) ORDER BY CASE WHEN key=? THEN 0 ELSE 1 END LIMIT 1','channel_social_kit:'+parentId+':tiktok','channel_social_kit:'+parentId,'channel_social_kit:'+parentId+':tiktok');
   let kit=saved?JSON.parse(saved.value):socialKitV2(parent,{platform:'tiktok'}),plan;
@@ -102,10 +104,17 @@ export function createMotionVideos(env,{fetcher=fetch,now=Date.now,images,submit
   if(!results[1].meta?.changes)return{id,state:'existing'};
   await db.run('DELETE FROM runtime WHERE key=?','video_source_pending:'+parentId);
   try{
-   const m=await bot.send('🎬 Preparando escenas de vídeo con IA\n\n'+plan.title+'\n\nMovimiento de personas y objetos, textos breves'+(plan.voice?', guion y narración natural.':' y sin narración.')+' Recibirás un MP4 para revisar. No publica en redes.');
+   const m=await bot.send('🎬 Vídeo · Preparando el guion\n\nFuente: '+parent.source+'.\n\nSe preparan el guion en español, la narración y el montaje. Recibirás un MP4 para revisar.');
    if(!Number.isSafeInteger(m?.message_id))throw Error('unconfirmed');
    const nextState=creator()?'motion-narration':'motion-images';await db.run("UPDATE video_jobs SET state=?,delivery='sent',draft_message=? WHERE story_id=?",nextState,String(m.message_id),id);await db.set('video_request:'+parentId,{at:now(),state:nextState,id,reason:null});return{id,state:nextState,scenes:plan.scenes.length};
   }catch{await db.run("UPDATE video_jobs SET state='blocked',delivery='uncertain',error='motion-draft-unconfirmed' WHERE story_id=?",id);return{id,state:'blocked'};}
+ }
+ async function markStarted(job,day){
+  if(job.audio_day)return;
+  await env.DB.batch([
+   env.DB.prepare("INSERT INTO motion_budget(day,used) SELECT ?,1 WHERE EXISTS(SELECT 1 FROM video_jobs WHERE story_id=? AND audio_day IS NULL) ON CONFLICT(day) DO UPDATE SET used=used+1").bind(day,job.story_id),
+   env.DB.prepare('UPDATE video_jobs SET audio_day=? WHERE story_id=? AND audio_day IS NULL').bind(day,job.story_id)
+  ]);job.audio_day=day;
  }
  async function saveClip(id,index,bytes){
   if(!validMp4(bytes))throw new ServiceError('motion-clip-format');
@@ -114,22 +123,14 @@ export function createMotionVideos(env,{fetcher=fetch,now=Date.now,images,submit
  }
  async function step(){
   if(!enabled())return{state:'disabled'};
-  await ensureMotionSchema(env.DB);const instant=now(),owner=crypto.randomUUID(),day=new Date(instant).toISOString().slice(0,10);
+  await ensureMotionSchema(env.DB);await ensureNarrationSchema(env.DB);const instant=now(),owner=crypto.randomUUID(),day=new Date(instant).toISOString().slice(0,10);
   if(!await db.lock('visual',owner,instant,180000))return{state:'busy'};
   let job;
   try{
-   // Local daily caps renew at UTC midnight, not 24 hours after the failure.
-   // Correct old overlong waits without shortening provider or uncertain-call waits.
-   await db.run("UPDATE video_jobs SET lease_until=? WHERE state IN ('motion-narration','motion-images','motion-wait') AND error IN ('script-budget','voice-budget','alignment-budget','motion-daily-cap') AND lease_until>? AND file_id IS NULL AND message_id IS NULL AND approved_at IS NULL",Date.parse(day+'T00:00:00Z')+DAY,Date.parse(day+'T00:00:00Z')+DAY);
-   const localWait=await db.first("SELECT 1 FROM video_jobs WHERE state IN ('motion-narration','motion-images','motion-wait') AND error IN ('script-budget','voice-budget','alignment-budget','motion-daily-cap') AND lease_until>? AND file_id IS NULL AND message_id IS NULL AND approved_at IS NULL LIMIT 1",instant);
-   if(localWait){
-    await ensureNarrationSchema(env.DB);
-    const cap=/^[0-2]$/.test(String(env.DAILY_VIDEO_LIMIT))?Number(env.DAILY_VIDEO_LIMIT):1;
-    // An old daily-cap notice can survive midnight with a late retry time.
-    // Recheck today's counters; never reset them or release a provider wait.
-    await db.run("UPDATE video_jobs SET lease_until=? WHERE state IN ('motion-narration','motion-images','motion-wait') AND lease_until>? AND file_id IS NULL AND message_id IS NULL AND approved_at IS NULL AND ((error='script-budget' AND COALESCE((SELECT scripts FROM narration_budget WHERE day=?),0)<6) OR (error='voice-budget' AND COALESCE((SELECT voice_calls FROM narration_budget WHERE day=?),0)<4 AND COALESCE((SELECT length(json_extract(n.script,'$.text')) FROM news_narration n WHERE n.story_id=video_jobs.story_id),1201)+COALESCE((SELECT characters FROM narration_budget WHERE day=?),0)<=1200) OR (error='alignment-budget' AND COALESCE((SELECT alignments FROM narration_budget WHERE day=?),0)<4) OR (error='motion-daily-cap' AND COALESCE((SELECT used FROM motion_budget WHERE day=?),0)<?))",instant,instant,day,day,day,day,day,cap);
-   }
-   job=await db.first("SELECT * FROM video_jobs WHERE state IN ('motion-images','motion-clips','motion-wait','motion-narration','motion-encoding','motion-rendering') AND lease_until<=? ORDER BY lease_until,created_at LIMIT 1",instant);
+   // Retired local ceilings are not provider quotas. Release only unfinished
+   // jobs; real provider cooldowns and uncertain deliveries remain untouched.
+   await db.run("UPDATE video_jobs SET lease_until=0,error=NULL WHERE state IN ('motion-narration','motion-images','motion-wait') AND error IN ('script-budget','voice-budget','alignment-budget','motion-daily-cap') AND delivery='sent' AND file_id IS NULL AND message_id IS NULL AND approved_at IS NULL");
+   job=await db.first("SELECT * FROM video_jobs WHERE state IN ('motion-images','motion-clips','motion-wait','motion-narration','motion-encoding','motion-rendering') AND lease_until<=? ORDER BY CASE WHEN state IN ('motion-encoding','motion-rendering') THEN 0 WHEN EXISTS(SELECT 1 FROM narration_requests n WHERE n.story_id=video_jobs.story_id AND n.state='generating') THEN 1 WHEN EXISTS(SELECT 1 FROM news_narration n WHERE n.story_id=video_jobs.story_id AND n.mp3 IS NOT NULL) THEN 2 WHEN state IN ('motion-clips','motion-wait') THEN 3 WHEN EXISTS(SELECT 1 FROM news_narration n WHERE n.story_id=video_jobs.story_id AND n.script IS NOT NULL) THEN 4 ELSE 5 END,lease_until,created_at LIMIT 1",instant);
    if(!job){
     const pending=await db.first("SELECT key,value FROM runtime WHERE key LIKE 'video_source_pending:%' AND json_extract(value,'$.retryAt')<=? ORDER BY json_extract(value,'$.retryAt') LIMIT 1",instant);
     if(pending){const claimed=await db.run("UPDATE runtime SET value=json_set(value,'$.retryAt',?) WHERE key=? AND value=?",instant+90000,pending.key,pending.value);if(claimed.meta?.changes){const result=await enqueue(JSON.parse(pending.value).parentId);if(!['source-fetch-pending','storage-paused'].includes(result.state))await db.run('DELETE FROM runtime WHERE key=?',pending.key);return{state:'motion-source-retry',outcome:result.state,id:result.id};}}
@@ -139,16 +140,12 @@ export function createMotionVideos(env,{fetcher=fetch,now=Date.now,images,submit
    }
    const mapping=await db.first('SELECT parent_id FROM motion_sources WHERE story_id=?',job.story_id),original=await db.first("SELECT * FROM stories WHERE id=? AND state='approved'",mapping?.parent_id||'');if(!original)throw new ServiceError('motion-source');
    const kit=JSON.parse(job.kit),plan=JSON.parse(job.plan),parent=videoSourceSnapshot(original,kit);
-   if(!job.audio_day&&!plan.reusedFrom&&['motion-images','motion-narration'].includes(job.state)){
-    const cap=/^[0-2]$/.test(String(env.DAILY_VIDEO_LIMIT))?Number(env.DAILY_VIDEO_LIMIT):1,used=await db.first('SELECT used FROM motion_budget WHERE day=?',day);
-    if(!cap||(used?.used||0)>=cap){const until=Date.parse(day+'T00:00:00Z')+DAY;await db.run("UPDATE video_jobs SET lease_until=?,error='motion-daily-cap' WHERE story_id=?",until,job.story_id);await progress.report(job,{phase:job.state==='motion-images'?'images':'script',reason:'motion-daily-cap',until});return{state:'motion-daily-cap'};}
-   }
    if(job.state==='motion-images'){
-    if(['news-motion-v5','news-motion-v6','news-motion-v7'].includes(plan.version)&&!plan.mediaPlan){
+    if(['news-motion-v5','news-motion-v6','news-motion-v7','news-motion-v8'].includes(plan.version)&&!plan.mediaPlan){
      if(plan.storyboardVersion!==VIDEO_STORYBOARD_VERSION){const spoken=await narrator.next(job.story_id,parent,plan);if(spoken.state!=='ready')throw Error('storyboard-narration-required');Object.assign(plan,videoStoryboard(parent,plan,spoken.script));}
      Object.assign(plan,selectResourceFootage(parent,plan));kit.videoStoryboard={version:VIDEO_STORYBOARD_VERSION,scenes:plan.scenes};await db.run('UPDATE video_jobs SET plan=?,kit=? WHERE story_id=?',JSON.stringify(plan),JSON.stringify(kit),job.story_id);
     }
-    const needed=plan.scenes.filter(s=>!s.resourceKey),imageKit=['news-motion-v5','news-motion-v6','news-motion-v7'].includes(plan.version)?{...kit,videoStyle:'creator-v1',videoStoryboard:{version:VIDEO_STORYBOARD_VERSION,scenes:needed}}:plan.edit==='creator-v1'?{...kit,videoStyle:'creator-v1'}:kit;
+    const needed=plan.scenes.filter(s=>!s.resourceKey),imageKit=['news-motion-v5','news-motion-v6','news-motion-v7','news-motion-v8'].includes(plan.version)?{...kit,videoStyle:'creator-v1',videoStoryboard:{version:VIDEO_STORYBOARD_VERSION,scenes:needed}}:plan.edit==='creator-v1'?{...kit,videoStyle:'creator-v1'}:kit;
     const result=needed.length?await pictures.next(parent,imageKit):{state:'ready',plan:{id:(await digest('resources:'+job.story_id)).slice(0,32)}};if(result.state!=='ready'){await db.run('UPDATE video_jobs SET lease_until=?,error=? WHERE story_id=?',Math.max(instant+60000,result.retryAt||0),'motion-images-'+(result.waitKind||result.state),job.story_id);await progress.report(job,{phase:'images',reason:result.state==='daily-limit'?result.waitKind:undefined,until:result.retryAt});return{state:'motion-images',provider:result.provider};}
     await env.DB.batch([
      env.DB.prepare("UPDATE video_jobs SET state='motion-clips',image_plan=?,error=NULL,lease_until=0 WHERE story_id=?").bind(result.plan.id,job.story_id),
@@ -162,13 +159,14 @@ export function createMotionVideos(env,{fetcher=fetch,now=Date.now,images,submit
     if(!clip){await db.run('UPDATE video_jobs SET state=?,lease_until=0,error=NULL WHERE story_id=?',plan.voice?'motion-narration':'motion-encoding',job.story_id);return{state:'motion-clips-ready'};}
     const resource=plan.scenes[clip.position]?.resourceKey;if(resource&&resourceFootage[resource]){
      const switchSource=async()=>{const used=new Set(plan.scenes.filter((s,i)=>i!==clip.position).map(s=>s.resourceKey&&resourceFootage[s.resourceKey]?.url)),alternative=plan.scenes[clip.position].resourceFallbacks?.find(key=>resourceFootage[key]&&!used.has(resourceFootage[key].url));if(!alternative)return false;plan.scenes[clip.position].resourceKey=alternative;plan.scenes[clip.position].resourceFallbacks=plan.scenes[clip.position].resourceFallbacks.filter(k=>k!==alternative);plan.resourceCredits=[...(plan.resourceCredits||[]).filter(c=>c.key!==alternative),resourceCredit(alternative)];await db.run("UPDATE video_jobs SET state='motion-clips',plan=?,error=NULL,lease_until=0 WHERE story_id=?",JSON.stringify(plan),job.story_id);return true;};
+     const cached=await clipCache.get(resource).catch(()=>null);if(cached){await markStarted(job,day);await saveClip(job.story_id,clip.position,cached);await db.run("UPDATE video_jobs SET state='motion-clips',error=NULL,lease_until=0 WHERE story_id=?",job.story_id);return{state:'motion-clip-ready',provider:'licensed-resource-cache',position:clip.position};}
      const blocked=await db.first('SELECT value FROM runtime WHERE key=?','resource_source:'+resource);if(blocked&&JSON.parse(blocked.value).until>instant&&await switchSource())return{state:'motion-resource-alternative'};
      const last=await db.first("SELECT value FROM runtime WHERE key='visual_last_browser'");if(last&&instant-JSON.parse(last.value)<25000)return{state:'browser-cooldown'};
-     if(!job.audio_day){const cap=/^[0-2]$/.test(String(env.DAILY_VIDEO_LIMIT))?Number(env.DAILY_VIDEO_LIMIT):1;if(!cap||!await db.first('INSERT INTO motion_budget(day,used) VALUES(?,1) ON CONFLICT(day) DO UPDATE SET used=used+1 WHERE used<? RETURNING used',day,cap)){await wait(job,'motion-daily-cap',Date.parse(day+'T00:00:00Z')+DAY);return{state:'motion-daily-cap'};}await db.run('UPDATE video_jobs SET audio_day=? WHERE story_id=?',day,job.story_id);}
+     await markStarted(job,day);
      if(!await storage.allow(5000000))return{state:'storage-paused'};
      const key='resource_attempt:'+job.story_id+':'+clip.position,row=await db.first('SELECT value FROM runtime WHERE key=?',key),attempts=row?JSON.parse(row.value).attempts:0;await db.set(key,{attempts:attempts+1});await db.set('visual_last_browser',instant);
-     try{const result=await resourceRender(env,resource);await saveClip(job.story_id,clip.position,result.bytes);await db.run("UPDATE video_jobs SET state='motion-clips',error=NULL,lease_until=0 WHERE story_id=?",job.story_id);return{state:'motion-clip-ready',provider:'licensed-resource',position:clip.position};}
-     catch(e){const detail=String(e?.message||e).split('\n')[0].replace(/https?:\/\/\S+/g,'[source]').slice(0,240);await db.set('resource_error:'+job.story_id+':'+clip.position,{key:resource,at:now(),detail});const limited=/resource-transfer:429:/.test(detail);if(limited)await db.set('resource_source:'+resource,{until:now()+DAY,reason:'source-rate-limit'});if((limited||attempts>=1)&&await switchSource())return{state:'motion-resource-alternative'};if(attempts>=1){delete plan.scenes[clip.position].resourceKey;await db.run("UPDATE video_jobs SET state='motion-images',plan=?,image_plan=NULL,lease_until=0,error='resource-fallback-to-generation' WHERE story_id=?",JSON.stringify(plan),job.story_id);return{state:'motion-resource-fallback'};}await db.run('UPDATE video_jobs SET lease_until=?,error=? WHERE story_id=?',instant+60000,'resource-retry',job.story_id);return{state:'motion-resource-retry'};}
+     try{const result=await resourceRender(env,resource);await clipCache.put(resource,result.bytes).catch(()=>null);await saveClip(job.story_id,clip.position,result.bytes);await db.run("UPDATE video_jobs SET state='motion-clips',error=NULL,lease_until=0 WHERE story_id=?",job.story_id);return{state:'motion-clip-ready',provider:'licensed-resource',position:clip.position};}
+     catch(e){const detail=String(e?.message||e).split('\n')[0].replace(/https?:\/\/\S+/g,'[source]').slice(0,240);await db.set('resource_error:'+job.story_id+':'+clip.position,{key:resource,at:now(),detail});if(/browser.*(?:daily|time limit|quota|limit exceeded)|daily.*browser/i.test(detail)){await db.run('UPDATE video_jobs SET lease_until=?,error=? WHERE story_id=?',Date.parse(day+'T00:00:00Z')+DAY,'browser-provider-quota',job.story_id);return{state:'browser-provider-quota'};}const limited=/resource-transfer:429:/.test(detail);if(limited)await db.set('resource_source:'+resource,{until:now()+DAY,reason:'source-rate-limit'});if((limited||attempts>=1)&&await switchSource())return{state:'motion-resource-alternative'};if(attempts>=1){delete plan.scenes[clip.position].resourceKey;await db.run("UPDATE video_jobs SET state='motion-images',plan=?,image_plan=NULL,lease_until=0,error='resource-fallback-to-generation' WHERE story_id=?",JSON.stringify(plan),job.story_id);return{state:'motion-resource-fallback'};}await db.run('UPDATE video_jobs SET lease_until=?,error=? WHERE story_id=?',instant+60000,'resource-retry',job.story_id);return{state:'motion-resource-retry'};}
     }
     const oldRequest=clip.request?JSON.parse(clip.request):null;
     if(oldRequest?.provider==='modelscope')return await independentClip(job,clip,parent,plan);
@@ -187,12 +185,7 @@ export function createMotionVideos(env,{fetcher=fetch,now=Date.now,images,submit
     if(globalPool){if(modelscopeEnabled(env,'video'))return await independentClip(job,clip,parent,plan);await wait(job,globalPool.reason,globalPool.until);return{state:'motion-wait',until:globalPool.until};}
     const primary=await hfPool(env,account.identity,instant,'wan-video');let provider;
     if(primary){const backup=env.VIDEO_MOTION_BACKUP_ENABLED==='true'?await hfPool(env,account.identity,instant,'wan-preview'):primary;if(backup){if(modelscopeEnabled(env,'video'))return await independentClip(job,clip,parent,plan);await wait(job,primary.reason,Math.min(primary.until,backup.until));return{state:'motion-wait'};}provider='wan-preview';}
-    if(!job.audio_day){
-     const cap=/^[0-2]$/.test(String(env.DAILY_VIDEO_LIMIT))?Number(env.DAILY_VIDEO_LIMIT):1;
-     const reserved=cap&&await db.first('INSERT INTO motion_budget(day,used) VALUES(?,1) ON CONFLICT(day) DO UPDATE SET used=used+1 WHERE used<? RETURNING used',day,cap);
-     if(!reserved){await wait(job,'motion-daily-cap',Date.parse(day+'T00:00:00Z')+DAY);return{state:'motion-daily-cap'};}
-     await db.run('UPDATE video_jobs SET audio_day=? WHERE story_id=?',day,job.story_id);
-    }
+    await markStarted(job,day);
     if(!await storage.allow(30000000))return{state:'storage-paused'};
     const scene=plan.scenes[clip.position],frame=await db.first('SELECT image FROM carousel_images WHERE parent_id=? AND plan_id=? AND position=?',parent.id,job.image_plan,scene.index);if(!frame?.image)throw new ServiceError('motion-reference');
     await db.run("UPDATE motion_clips SET state='calling',request=NULL,identity=?,updated_at=? WHERE story_id=? AND position=?",account.identity,instant,job.story_id,clip.position);
@@ -222,7 +215,7 @@ export function createMotionVideos(env,{fetcher=fetch,now=Date.now,images,submit
     // never turn a report about an old hack into a breaking attack claim.
     if(spoken.script?.beats){spoken.script=validateNarrative(parent,plan,spoken.script);await db.run('UPDATE news_narration SET script=? WHERE story_id=?',JSON.stringify(spoken.script),job.story_id);}
     if(job.state==='motion-narration'){
-     if(['news-motion-v5','news-motion-v6','news-motion-v7'].includes(plan.version)&&!plan.storyboardVersion){
+     if(['news-motion-v5','news-motion-v6','news-motion-v7','news-motion-v8'].includes(plan.version)&&!plan.storyboardVersion){
       const board=videoStoryboard(parent,plan,spoken.script);Object.assign(plan,board);kit.videoStoryboard={version:VIDEO_STORYBOARD_VERSION,scenes:board.scenes};
       plan.title=spoken.script.beats[0].headline;plan.caption=spoken.script.text+'\n\nFuente: '+plan.source.url;
       await db.run('UPDATE video_jobs SET plan=?,kit=? WHERE story_id=?',JSON.stringify(plan),JSON.stringify(kit),job.story_id);
@@ -237,8 +230,11 @@ export function createMotionVideos(env,{fetcher=fetch,now=Date.now,images,submit
    await progress.report(job,{phase:'encoding'});
    const result=await render(env,plan,clips,spoken);if(!validMp4(result.bytes)||result.duration<(plan.minSeconds||4)||result.duration>(plan.maxSeconds||18)||result.fps!==30||result.width!==1080||result.height!==1920||result.originalFrames<30||plan.voice&&result.audioCodec!=='aac')throw new ServiceError('motion-output');
    if(result.thumbnail){const thumb=Buffer.from(result.thumbnail,'base64');if(thumb.length<100||thumb.length>200000||thumb[0]!==255||thumb[1]!==216)throw new ServiceError('motion-thumbnail');plan.videoThumbnail=result.thumbnail;plan.coverTimestampMs=0;}if(result.coverImage){const cover=Buffer.from(result.coverImage,'base64');if(cover.length<100||cover.length>400000||cover[0]!==255||cover[1]!==216)throw new ServiceError('motion-cover');plan.videoCover=result.coverImage;}
-   const statements=[];for(let p=0,o=0;o<result.bytes.length;o+=CHUNK,p++)statements.push(env.DB.prepare('INSERT OR REPLACE INTO video_chunks(story_id,position,bytes) VALUES(?,?,?)').bind(job.story_id,p,result.bytes.slice(o,o+CHUNK).buffer));
-   statements.push(env.DB.prepare("UPDATE video_jobs SET state='ready',duration=?,plan=?,error=NULL,lease_until=0 WHERE story_id=?").bind(result.duration,JSON.stringify(plan),job.story_id));await env.DB.batch(statements);return{state:'motion-rendered',duration:result.duration,bytes:result.bytes.length};
+   const chunkCount=await persistVideoChunks(env.DB,job.story_id,result.bytes);
+   await env.DB.batch([
+    env.DB.prepare('DELETE FROM video_chunks WHERE story_id=? AND position>=?').bind(job.story_id,chunkCount),
+    env.DB.prepare("UPDATE video_jobs SET state='ready',duration=?,plan=?,error=NULL,lease_until=0 WHERE story_id=?").bind(result.duration,JSON.stringify(plan),job.story_id)
+   ]);return{state:'motion-rendered',duration:result.duration,bytes:result.bytes.length};
   }catch(error){
    if(job){
     const state=await db.first('SELECT state,attempts FROM video_jobs WHERE story_id=?',job.story_id);
@@ -248,6 +244,7 @@ export function createMotionVideos(env,{fetcher=fetch,now=Date.now,images,submit
      await wait(job,'motion-submission-unconfirmed',instant+DAY);return{state:'motion-wait'};
     }
     const detail=String(error?.message||'unavailable').replace(/hf_[a-zA-Z0-9]+/g,'[redacted]').replace(/[\u0000-\u001f<>]/g,' ').slice(0,260);
+    if(state?.state==='motion-rendering'&&/browser.*(?:daily|time limit|quota|limit exceeded)|daily.*browser/i.test(detail)){await db.run("UPDATE video_jobs SET state='motion-encoding',attempts=MAX(0,attempts-1),lease_until=?,error='browser-provider-quota' WHERE story_id=?",Date.parse(day+'T00:00:00Z')+DAY,job.story_id);return{state:'browser-provider-quota'};}
     if(state?.state==='motion-rendering'&&state.attempts<2){await db.run("UPDATE video_jobs SET state='motion-encoding',lease_until=?,error=? WHERE story_id=?",instant+60000,'motion-render-retry:'+detail,job.story_id);return{state:'motion-render-deferred'};}
     await db.run("UPDATE video_jobs SET state='blocked',error=? WHERE story_id=?",error instanceof ServiceError?error.service:'motion-preparation:'+detail,job.story_id);
    }
@@ -256,7 +253,7 @@ export function createMotionVideos(env,{fetcher=fetch,now=Date.now,images,submit
  }
  async function independentClip(job,clip,parent,plan){
   const instant=now(),day=new Date(instant).toISOString().slice(0,10);
-  if(!job.audio_day){const cap=/^[0-2]$/.test(String(env.DAILY_VIDEO_LIMIT))?Number(env.DAILY_VIDEO_LIMIT):1;if(!cap||!await db.first('INSERT INTO motion_budget(day,used) VALUES(?,1) ON CONFLICT(day) DO UPDATE SET used=used+1 WHERE used<? RETURNING used',day,cap)){await wait(job,'motion-daily-cap',Date.parse(day+'T00:00:00Z')+DAY);return{state:'motion-daily-cap'};}await db.run('UPDATE video_jobs SET audio_day=? WHERE story_id=?',day,job.story_id);}
+  await markStarted(job,day);
   if(!await storage.allow(10000000))return{state:'storage-paused'};
   const scene=plan.scenes[clip.position],id=job.story_id+'-'+clip.position;
   const result=await nextModelScope(env,'video',id,motionPrompt(parent,{...scene,body:scene.promptDetail}),{fetcher,now,duration:scene.duration||5,onReady:bytes=>saveClip(job.story_id,clip.position,bytes)});
@@ -268,7 +265,13 @@ export function createMotionVideos(env,{fetcher=fetch,now=Date.now,images,submit
  async function wait(job,reason,until){await db.run("UPDATE video_jobs SET state='motion-wait',lease_until=?,error=? WHERE story_id=?",until,reason,job.story_id);const ready=await db.first("SELECT COUNT(*) AS n FROM motion_clips WHERE story_id=? AND state='ready'",job.story_id);await progress.report(job,{phase:'clips',reason,until,ready:ready.n,total:JSON.parse(job.plan).scenes.length});}
  async function retry(id){
   await ensureMotionSchema(env.DB);
-  const row=await db.first("SELECT story_id,state,draft_message,error,image_plan FROM video_jobs WHERE story_id=? AND state IN ('blocked','motion-wait') AND delivery='sent' AND file_id IS NULL AND message_id IS NULL AND approved_at IS NULL AND json_extract(plan,'$.mode')='generative-motion'",id);if(!row)return{state:'not-recoverable'};
+  const row=await db.first("SELECT story_id,state,draft_message,error,image_plan,plan FROM video_jobs WHERE story_id=? AND state IN ('blocked','motion-wait') AND delivery='sent' AND file_id IS NULL AND message_id IS NULL AND approved_at IS NULL AND json_extract(plan,'$.mode')='generative-motion'",id);if(!row)return{state:'not-recoverable'};
+  if(row.state==='blocked'&&/D1_ERROR: Serialized RPC arguments or return values are limited to 32MiB/.test(row.error||'')){
+   const plan=JSON.parse(row.plan),clips=await db.first("SELECT COUNT(*) AS n FROM motion_clips WHERE story_id=? AND state='ready'",id),audio=plan.voice?await db.first("SELECT 1 AS ok FROM news_narration WHERE story_id=? AND state='ready' AND mp3 IS NOT NULL",id):{ok:1};
+   if(clips.n!==plan.scenes.length||!audio)return{state:'not-recoverable'};
+   const claim=await db.run('INSERT OR IGNORE INTO runtime(key,value) VALUES(?,?)','motion-blob-recovery:bounded-rpc-v1:'+id,JSON.stringify({at:now(),previousError:row.error}));if(!claim.meta?.changes)return{state:'not-recoverable'};
+   await db.run("UPDATE video_jobs SET state='motion-encoding',attempts=0,error=NULL,lease_until=0 WHERE story_id=? AND state='blocked' AND file_id IS NULL AND message_id IS NULL AND approved_at IS NULL",id);return{state:'motion-encoding',recovered:'bounded-video-persistence'};
+  }
   if(row.state==='blocked'&&imageQueryFailure(row.error)&&!row.image_plan){await db.run("UPDATE video_jobs SET state='motion-images',error=NULL,lease_until=0 WHERE story_id=?",id);return{state:'motion-images'};}
   if(row.state==='motion-wait'){
    const active=await db.first("SELECT position FROM motion_clips WHERE story_id=? AND state='generating' AND request IS NOT NULL",id);

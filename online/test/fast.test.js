@@ -99,6 +99,12 @@ test('scheduled intake of eight stories and editorial fit D1 Free with the fast 
   t.diagnostic('D1 API calls, monitor + intake of eight + editorial: '+calls.length+'/50');
 });
 
+test('the independent video schedule cannot be starved by news intake and fits its own D1 request budget',async t=>{
+ const s=fixture({VIDEO_ENABLED:'true'}),calls=meterQueries(s.db),tasks=[],originalFetch=globalThis.fetch,originalNow=Date.now;
+ try{globalThis.fetch=s.fetcher;Date.now=()=>s.fastState.clock;await worker.scheduled({cron:'*/2 * * * *',scheduledTime:s.fastState.clock},s.env,{waitUntil:p=>tasks.push(p)});await Promise.all(tasks);}finally{globalThis.fetch=originalFetch;Date.now=originalNow;}
+ assert.equal(s.fastState.calls.length,0);assert.ok(calls.length<=50,'D1 calls '+calls.length);t.diagnostic('D1 API calls, independent video lane: '+calls.length+'/50');
+});
+
 test('scheduled source-headline delivery after the analysis reservation fits D1 Free',async t=>{
  const s=fixture();await warm(s);s.fastState.clock=Date.parse('2026-11-05T16:25:00Z');
  const source=await normalizeStory(article({title:'Treasury yields rise as markets await employment data',source:'CNBC',url:'https://www.cnbc.com/markets/source-brief-fixture.html',priority:66,publishedAt:new Date(s.fastState.clock-60000).toISOString()}),s.fastState.clock);await store(s.env.DB).insert(source,s.fastState.clock);

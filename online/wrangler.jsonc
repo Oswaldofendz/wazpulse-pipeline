@@ -9,7 +9,7 @@
   "workers_dev": true,
   "assets": {"directory":"./public","binding":"ASSETS","run_worker_first":true},
   "observability": { "enabled": false },
-  "triggers": { "crons": ["* * * * *"] },
+  "triggers": { "crons": ["* * * * *", "*/2 * * * *"] },
   "vars": {
     "PIPELINE_ENABLED": "false",
     "AI_ENABLED": "false",

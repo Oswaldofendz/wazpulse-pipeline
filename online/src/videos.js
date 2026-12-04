@@ -1,3 +1,4 @@
+import{persistVideoChunks,readVideoChunks}from'./video-chunks.js';
 import {Buffer} from 'node:buffer';
 import {store} from './store.js';
 import {telegram,network,ServiceError} from './io.js';
@@ -131,14 +132,14 @@ export function createVideos(env,{fetcher=fetch,now=Date.now,generateVoice,rende
         await db.run("UPDATE video_jobs SET state='rendering',attempts=attempts+1,updated_at=? WHERE story_id=?",instant,job.story_id);await db.set('visual_last_browser',instant);
         const result=await render(env,plan,rows.map(r=>r.image),audio.map(r=>Buffer.from(r.mp3).toString('base64')));
         if(!validMp4(result.bytes)||!Number.isFinite(result.duration)||result.duration<5||result.duration>45||result.width!==1080||result.height!==1920||result.fps!==30||result.audioCodec!=='aac')throw new ServiceError('video-output');
-        const statements=[];
-        for(let offset=0,position=0;offset<result.bytes.length;offset+=CHUNK,position++){
-          const part=result.bytes.slice(offset,offset+CHUNK);statements.push(env.DB.prepare('INSERT OR REPLACE INTO video_chunks(story_id,position,bytes) VALUES(?,?,?)').bind(job.story_id,position,part.buffer));
-        }
-        statements.push(env.DB.prepare("UPDATE video_jobs SET state='ready',duration=?,error=NULL,updated_at=? WHERE story_id=?").bind(result.duration,instant,job.story_id));await env.DB.batch(statements);
+        const chunkCount=await persistVideoChunks(env.DB,job.story_id,result.bytes);
+        await env.DB.batch([
+          env.DB.prepare('DELETE FROM video_chunks WHERE story_id=? AND position>=?').bind(job.story_id,chunkCount),
+          env.DB.prepare("UPDATE video_jobs SET state='ready',duration=?,error=NULL,updated_at=? WHERE story_id=?").bind(result.duration,instant,job.story_id)
+        ]);
         return {state:'video-rendered',duration:result.duration,bytes:result.bytes.length};
       }
-      const chunks=await db.all('SELECT bytes FROM video_chunks WHERE story_id=? ORDER BY position',job.story_id),bytes=new Uint8Array(Buffer.concat(chunks.map(r=>Buffer.from(r.bytes))));
+      const bytes=await readVideoChunks(env.DB,job.story_id);
       if(!validMp4(bytes))throw new ServiceError('video-file');
       await db.run("UPDATE video_jobs SET state='sending',delivery='sending',send_attempts=send_attempts+1 WHERE story_id=?",job.story_id);
       const motion=plan.mode==='generative-motion';
@@ -184,8 +185,8 @@ export function createVideos(env,{fetcher=fetch,now=Date.now,generateVoice,rende
   }
   async function file(id){
     await ensureVideoSchema(env.DB);const job=await db.first('SELECT file_id FROM video_jobs WHERE story_id=?',id);if(!job)return null;
-    const rows=await db.all('SELECT bytes FROM video_chunks WHERE story_id=? ORDER BY position',id);
-    if(rows.length)return new Uint8Array(Buffer.concat(rows.map(r=>Buffer.from(r.bytes))));
+    const stored=await readVideoChunks(env.DB,id);
+    if(stored.length)return stored;
     if(job.file_id){const url=await bot.download(job.file_id),response=await fetcher(url,{redirect:'manual',signal:AbortSignal.timeout(30000)});if(!response.ok)throw new ServiceError('video-download');const bytes=new Uint8Array(await response.arrayBuffer());if(!validMp4(bytes))throw new ServiceError('video-download');return bytes;}
     return null;
   }

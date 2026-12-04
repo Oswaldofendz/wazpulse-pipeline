@@ -86,8 +86,8 @@ test('script, continuous voice and word alignment are saved independently and re
 test('uncertain voice completion preserves script and never repeats speech synthesis that day',async()=>{
  let calls=0;const s=fixture({speak:async()=>{calls++;throw Error('response lost');}});await s.voice.next(id,story,plan);assert.equal((await s.voice.next(id,story,plan)).state,'wait');await s.voice.next(id,story,plan);assert.equal(calls,1);const row=await s.voice.material(id);assert.ok(row.script);assert.equal(row.mp3,null);
 });
-test('confirmed invalid scripts can be repaired but the free daily text budget bounds attempts',async()=>{
- let calls=0;const s=fixture({script:async()=>{calls++;throw Error('script-evidence');}});for(let i=0;i<6;i++)assert.equal((await s.voice.next(id,story,plan)).state,'script-retry');assert.equal((await s.voice.next(id,story,plan)).reason,'script-budget');assert.equal(calls,6);
+test('invalid scripts are bounded per job and hour instead of consuming a shared daily allowance',async()=>{
+ let calls=0;const s=fixture({script:async()=>{calls++;throw Error('script-evidence');}});for(let i=0;i<3;i++)assert.equal((await s.voice.next(id,story,plan)).state,'script-retry');assert.equal((await s.voice.next(id,story,plan)).reason,'script-retry-cooldown');assert.equal(calls,3);
 });
 test('Spanish voice uses documented model fields and rejects unsupported voice and non-audio responses',async()=>{
  let input;const env={AI:{run:async(model,args)=>{input={model,args};return new Uint8Array([73,68,51,...Array(120).fill(0)]);}}};assert.ok((await synthesizeNarration(env,'Una explicación breve de la noticia.')).length>100);assert.equal(input.model,'@cf/deepgram/aura-2-es');assert.deepEqual(Object.keys(input.args).sort(),['encoding','speaker','text']);await assert.rejects(synthesizeNarration(env,'Texto','invented'),/input/);

@@ -82,3 +82,7 @@ La muestra de montaje reutiliza la narración ya creada para la noticia de Bitco
 ## Revisión 0.36.0
 
 Las nuevas ediciones v7 alternan tres composiciones: resumen con sujeto o metraje, cifra/fecha literal con contexto y relación entre sujetos originales. El nombre, importe o fecha procede del guion validado; no se fabrican cotizaciones. Las ediciones anteriores conservan compatibilidad. La muestra mantiene el audio anterior para comparar solo el montaje y ocupa 3.656.869 bytes a 1080 × 1920/30 fps. Se revisó un vídeo adicional de sectores cripto y otra portada del perfil solicitado; no se escuchó ni se imita la voz del creador. Véase [lista de correcciones y límites](spanish-and-visual-quality.md).
+
+## Revisión 0.37.0
+
+La edición v8 cambia las composiciones con el contenido y amplía el espacio para una explicación hablada. La producción moderna deja de estar limitada por dos vídeos diarios del bot; conserva los límites reales de los proveedores, el control por etapa y las solicitudes inciertas. Los clips licenciados preparados se reutilizan entre trabajos. Véase [diagnóstico, tareas realizadas y límites restantes](video-production-2026-12-04.md).
