@@ -1,10 +1,12 @@
 // Self-contained for the cloud encoder. Moderate WSOLA time compression keeps
 // the original voice pitch; all subtitle times follow the same tempo change.
 export const NEWS_VOICE_DELIVERY={version:'news-upbeat-v1',tempo:1.07};
+export const JORGE_VOICE_DELIVERY={version:'news-tempo-v1',tempo:1.25};
 export function energizeSpeech(samples,rate,timing,profile){
  if(!profile)return{samples,timing,delivery:null};
  const tempo=profile.tempo;
- if(profile.version!=='news-upbeat-v1'||!Number.isFinite(tempo)||tempo<1.03||tempo>1.12||!(samples instanceof Float32Array)||samples.length<rate||!Number.isFinite(rate)||rate<8000||rate>96000)throw Error('voice-delivery-input');
+ const tempoOnly=profile.version==='news-tempo-v1';
+ if(!['news-upbeat-v1','news-tempo-v1'].includes(profile.version)||!Number.isFinite(tempo)||tempo<(tempoOnly?1:1.03)||tempo>(tempoOnly?1.25:1.12)||!(samples instanceof Float32Array)||samples.length<rate||!Number.isFinite(rate)||rate<8000||rate>96000)throw Error('voice-delivery-input');
  const length=Math.round(samples.length/tempo),output=new Float32Array(length),window=Math.round(rate*.04),overlap=Math.round(rate*.016),hop=window-overlap,search=Math.round(rate*.012),coarse=Math.max(2,Math.round(rate*.001));
  output.set(samples.subarray(0,Math.min(window,length)));
  for(let position=hop;position<length;position+=hop){
@@ -19,6 +21,7 @@ export function energizeSpeech(samples,rate,timing,profile){
   const count=Math.min(window,remaining,samples.length-best);
   for(let i=0;i<count;i++){const fade=i<overlap?.5-.5*Math.cos(Math.PI*i/overlap):1;output[position+i]=output[position+i]*(1-fade)+samples[best+i]*fade;}
  }
+ if(!tempoOnly){
  // A low cut and a small presence lift, followed by gentle peak compression.
  // Loudness normalization remains in the encoder; this is not a volume boost.
  const filter=(type,hz,q,gain)=>{
@@ -37,6 +40,7 @@ export function energizeSpeech(samples,rate,timing,profile){
  // Soft peak control gives the quieter body of the voice more presence without
  // clipping. The encoder still sets the final output ceiling.
  for(let i=0;i<output.length;i++)output[i]=.92*Math.tanh(output[i]*drive/.92);
+ }
  const map=t=>t/tempo,word=w=>({...w,start:map(w.start),end:map(w.end)});
  return{samples:output,timing:{...timing,words:timing.words.map(word),cues:timing.cues.map(c=>({...c,start:map(c.start),end:map(c.end),words:c.words.map(word)})),beatStarts:timing.beatStarts.map(map),speechEnd:map(timing.speechEnd)},delivery:{version:profile.version,tempo,pitchPreserved:true}};
 }
