@@ -125,6 +125,20 @@ test('narrated revision reuses real footage, caches speech and creates a separat
  const row=s.db.native.prepare('SELECT approved_at,state FROM video_jobs WHERE story_id=?').get(revision.id);assert.equal(row.approved_at,null);assert.equal(row.state,'ready');assert.equal(s.st.submits,0);assert.equal(renders,1);assert.equal(narratedCalls,2);assert.equal(JSON.parse(s.db.native.prepare('SELECT plan FROM video_jobs WHERE story_id=?').get(old.id).plan).voice,null);
 });
 
+test('operator voice revisions preserve reviewed scenes and delivered editions and use the enabled voice policy',async()=>{
+ const s=await fixture(),old=await s.motion.enqueue(parent),original=JSON.parse(s.db.native.prepare('SELECT plan FROM video_jobs WHERE story_id=?').get(old.id).plan);
+ const previous={...original,version:'news-motion-v10',edit:'creator-v1',voice:'native-es-es',voiceDelivery:{version:'news-upbeat-v1',tempo:1.07},minSeconds:24/1.07,targetSeconds:42.5/1.07};
+ s.db.native.prepare('UPDATE stories SET snippet=? WHERE id=?').run('The reviewed video has the complete source article, not only the original RSS excerpt.',old.id);
+ s.db.native.prepare("UPDATE video_jobs SET plan=?,state='review',message_id='delivered' WHERE story_id=?").run(JSON.stringify(previous),old.id);
+ Object.assign(s.env,{VIDEO_NARRATION_ENABLED:'true',VIDEO_CREATOR_ENABLED:'true',EDGE_VOICE_ENABLED:'true',EDGE_VOICE_CLOUD_VERIFIED:'true'});
+ const controller=createMotionVideos(s.env,{now:()=>s.st.now,fetcher:s.fetcher}),edition=await controller.narratedEdition(old.id),saved=s.db.native.prepare('SELECT * FROM video_jobs WHERE story_id=?').get(edition.id),plan=JSON.parse(saved.plan);
+ assert.equal(edition.state,'motion-importing');assert.equal(plan.voice,'edge-jorge-es-mx');assert.equal(plan.voiceDelivery.tempo,1.25);assert.equal(plan.version,'news-motion-v10');assert.ok(Math.abs(plan.minSeconds-24/1.25)<1e-8);assert.ok(Math.abs(plan.targetSeconds-42.5/1.25)<1e-8);assert.equal(saved.approved_at,null);assert.equal(saved.message_id,null);
+ assert.deepEqual(plan.scenes,previous.scenes.map((shot,i)=>({...shot,clipPosition:i})));assert.equal(plan.reusedFrom,old.id);assert.equal((await controller.narratedEdition(old.id)).id,edition.id);assert.equal(s.st.submits,0);
+ assert.deepEqual(JSON.parse(s.db.native.prepare('SELECT plan FROM video_jobs WHERE story_id=?').get(old.id).plan),previous);
+ assert.equal(s.db.native.prepare('SELECT snippet FROM stories WHERE id=?').get(edition.id).snippet,s.db.native.prepare('SELECT snippet FROM stories WHERE id=?').get(old.id).snippet);
+ assert.equal((await controller.narratedEdition(edition.id)).state,'source-review-required');s.db.native.prepare("UPDATE video_jobs SET state='review' WHERE story_id=?").run(edition.id);assert.equal((await controller.narratedEdition(edition.id)).state,'not-recoverable');
+});
+
 test('creator jobs validate and prepare their expressive narration before spending quota on images or clips',async()=>{
  const s=await fixture(),order=[];await ensureNarrationSchema(s.env.DB);s.env.VIDEO_CREATOR_ENABLED='true';s.env.VIDEO_NARRATION_ENABLED='true';let spoken=0;
  const controller=createMotionVideos(s.env,{fetcher:s.fetcher,now:()=>s.st.now,narration:{next:async()=>{order.push('voice');return ++spoken===1?{state:'wait',reason:'pending',until:s.st.now+60000}:{state:'ready',script:{beats:[{voice:'Bybit mantiene reservado su informe forense completado sobre el ataque.',headline:'Bybit reserva su informe',evidenceIds:['source.t0']},{voice:'Los primeros informes forenses del caso datan del año 2025.',headline:'Los informes iniciales',evidenceIds:['source.e0']},{voice:'Según la fuente, revelar más detalles podría ayudar a los atacantes.',headline:'El motivo de la reserva',evidenceIds:['source.e1']},{voice:'Es una investigación sobre el ataque anterior, no un anuncio de otro hackeo.',headline:'Una investigación del ataque',evidenceIds:['source.t0']}]},audio:'cached',timing:{}};}},images:{next:async()=>{order.push('images');return{state:'preparing-images'};}},submit:async()=>{throw Error('GPU must not start before narration');}});

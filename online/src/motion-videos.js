@@ -313,12 +313,17 @@ export function createMotionVideos(env,{fetcher=fetch,now=Date.now,images,submit
  async function narratedEdition(sourceId){
   if(!enabled()||!narrated())return{state:'disabled'};await ensureMotionSchema(env.DB);
   const source=await db.first("SELECT j.*,m.parent_id FROM video_jobs j JOIN motion_sources m ON m.story_id=j.story_id JOIN stories s ON s.id=m.parent_id WHERE j.story_id=? AND j.delivery='sent' AND j.state IN ('review','approved') AND s.state='approved'",sourceId);
-  if(!source)return{state:'source-review-required'};const old=JSON.parse(source.plan);if(old.mode!=='generative-motion'||old.voice)return{state:'not-recoverable'};
-  const id=(await digest(sourceId+(creator()?'|creator-v4':'|narrated-v3'))).slice(0,32),existing=await db.first('SELECT state FROM video_jobs WHERE story_id=?',id);if(existing)return{id,...existing};
-  const parent=await db.first('SELECT * FROM stories WHERE id=?',source.parent_id),base=creator()?creatorPlan(parent,JSON.parse(source.kit),env):old;
-  const plan={...base,version:creator()?'news-motion-v4':'news-motion-v3',voice:creator()?'qwen-natural-es':'aquila',reusedFrom:sourceId,scenes:base.scenes.map((s,i)=>({...s,clipPosition:i}))},instant=now();
+  if(!source)return{state:'source-review-required'};const old=JSON.parse(source.plan);if(old.mode!=='generative-motion'||old.voice&&!creator())return{state:'not-recoverable'};
+  const parent=await db.first('SELECT * FROM stories WHERE id=?',source.parent_id),preferred=creator()?creatorPlan(parent,JSON.parse(source.kit),env):{...old,version:'news-motion-v3',voice:'aquila'};
+  if(old.voice===preferred.voice&&JSON.stringify(old.voiceDelivery)===JSON.stringify(preferred.voiceDelivery))return{state:'not-recoverable'};
+  // A voice revision keeps the reviewed writing and shot selection. Only a
+  // different voice/profile creates an edition; repeat clicks return its ID.
+  const ratio=(old.voiceDelivery?.tempo||1)/(preferred.voiceDelivery?.tempo||1),base=old.voice?{...old,voice:preferred.voice,voiceDelivery:preferred.voiceDelivery,...(old.minSeconds?{minSeconds:old.minSeconds*ratio}:{}),...(old.targetSeconds?{targetSeconds:old.targetSeconds*ratio}:{})}:preferred;
+  const identity=JSON.stringify({voice:base.voice,delivery:base.voiceDelivery||null});
+  const id=(await digest(sourceId+'|narrated-edition-v2|'+identity)).slice(0,32),existing=await db.first('SELECT state FROM video_jobs WHERE story_id=?',id);if(existing)return{id,...existing};
+  const plan={...base,reusedFrom:sourceId,scenes:base.scenes.map((s,i)=>({...s,clipPosition:i}))},instant=now();
   await env.DB.batch([
-   env.DB.prepare("INSERT INTO stories(id,event_key,title,source,source_url,published_at,priority,snippet,assets,state,notification,editorial,created_at,approved_at) SELECT ?,event_key||?,title,source,source_url,published_at,priority,snippet,assets,'approved','sent',editorial,?,approved_at FROM stories WHERE id=?").bind(id,':narrated:'+id,instant,source.parent_id),
+   env.DB.prepare("INSERT INTO stories(id,event_key,title,source,source_url,published_at,priority,snippet,assets,state,notification,editorial,created_at,approved_at) SELECT ?,event_key||?,title,source,source_url,published_at,priority,snippet,assets,'approved','sent',editorial,?,approved_at FROM stories WHERE id=?").bind(id,':narrated:'+id,instant,sourceId),
    env.DB.prepare("INSERT INTO video_jobs(story_id,state,delivery,kit,plan,created_at,updated_at) VALUES(?,'motion-importing','sent',?,?,?,?)").bind(id,source.kit,JSON.stringify(plan),instant,instant),
    env.DB.prepare('INSERT INTO motion_sources(story_id,parent_id) VALUES(?,?)').bind(id,source.parent_id),
    ...plan.scenes.map((s,i)=>env.DB.prepare('INSERT INTO motion_clips(story_id,position,updated_at) VALUES(?,?,?)').bind(id,i,instant))
