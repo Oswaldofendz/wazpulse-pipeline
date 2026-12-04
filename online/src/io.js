@@ -109,7 +109,7 @@ export function telegram(env, net) {
       if(keyboard)form.set('reply_markup',JSON.stringify(keyboard));form.set('video',new Blob([bytes],{type:'video/mp4'}),filename);
       if(thumbnail instanceof Uint8Array&&thumbnail.length>=100&&thumbnail.length<=200000&&thumbnail[0]===255&&thumbnail[1]===216)form.set('thumbnail',new Blob([thumbnail],{type:'image/jpeg'}),'cover.jpg');
       if(cover instanceof Uint8Array&&cover.length>=100&&cover.length<=400000&&cover[0]===255&&cover[1]===216)form.set('cover',new Blob([cover],{type:'image/jpeg'}),'cover-large.jpg');
-      const data=await net.json(url('sendVideo'),{method:'POST',body:form},45000,10000000);
+      const data=await net.json(url('sendVideo'),{method:'POST',body:form},120000,10000000);
       if(!data.ok)throw new ServiceError('telegram-video',data.error_code||0,{rejected:true,retryAfter:data.parameters?.retry_after});return data.result;
     },
     async album(assets, caption) {

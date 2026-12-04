@@ -42,3 +42,11 @@ El corrector produjo un candidato válido tras señalar la atribución que falta
 La voz nueva fue confirmada como `qwen-natural-es`, con sincronización de 117 palabras por reconocimiento del audio. La muestra verificada dura 47,552 segundos, usa H.264/AAC a 1080 × 1920 y 30 fps, y ocupa 7.191.880 bytes. El montaje alterna unos 21,7 segundos de metraje con 25,8 de gráficos nuevos. El primer sonido llega a 0,086 segundos; pico 0,819 y RMS 0,102. La miniatura mide 180 × 320. Se revisaron cinco momentos del vídeo y se corrigió un desbordamiento de texto que solo aparecía con la explicación larga.
 
 Las pruebas incluyen un archivo de más de siete megabytes, con límites explícitos de tamaño para las operaciones de lectura y escritura, además de la recuperación y la programación independiente. El control de publicación manual sigue vigente.
+
+## Resultado en producción
+
+Después de la corrección RPC, el bot generó y guardó el MP4 completo: 47,552 segundos, 1080 × 1920/30 fps, H.264/AAC y 5.730.136 bytes. Se descargó por el acceso de propietario y se verificaron de nuevo audio y cinco fotogramas. No se regeneraron el guion, la voz ni las escenas para recuperar el trabajo.
+
+Telegram no confirmó el envío directo dentro de los 45 segundos anteriores. El aviso alternativo con enlace de descarga sí quedó confirmado como enviado; el archivo permanece guardado y accesible. Los envíos siguientes disponen de una ventana acotada de 120 segundos, manteniendo el tamaño máximo de 10 MB. Una entrega incierta no se repite automáticamente. El estado de propietario muestra también si el aviso alternativo fue confirmado.
+
+Validación final: 493 pruebas superadas. Publicación de código 0.37.0, con las dos programaciones configuradas. No se han contratado servicios ni activado publicación automática en redes.

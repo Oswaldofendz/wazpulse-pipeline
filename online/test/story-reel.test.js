@@ -16,6 +16,11 @@ test('Telegram receives a bounded JPEG thumbnail with the MP4 without another me
  let calls=0,form;const net=network(async(url,o)=>{calls++;assert.ok(url.endsWith('/sendVideo'));form=await new Response(o.body,{headers:o.headers}).formData();return Response.json({ok:true,result:{message_id:1,video:{file_id:'fixture'}}});}),bot=telegram({TELEGRAM_BOT_TOKEN:'test-only',TELEGRAM_CHAT_ID:'123'},net),thumb=new Uint8Array([255,216,255,...Array(200).fill(0)]);
  await bot.video(new Uint8Array(100),'fixture.mp4','Fixture',{duration:40,thumbnail:thumb,cover:thumb});assert.equal(calls,1);assert.equal(form.get('thumbnail').type,'image/jpeg');assert.equal(form.get('thumbnail').size,thumb.length);assert.equal(form.get('cover').type,'image/jpeg');assert.equal(form.get('video').type,'video/mp4');assert.equal(form.get('duration'),'40');
 });
+
+test('a long video has a bounded two-minute upload window without increasing the upload size limit',async()=>{
+ let timeout,limit;const bot=telegram({TELEGRAM_CHAT_ID:'123',TELEGRAM_BOT_TOKEN:'test-only'},{json:async(u,o,t,max)=>{timeout=t;limit=max;return{ok:true,result:{message_id:1}};}});
+ await bot.video(new Uint8Array(100),'fixture.mp4','Fixture',{duration:48});assert.equal(timeout,120000);assert.equal(limit,10000000);
+});
 test('longer PCM narration fits its explicit input bound but cannot enlarge the existing narration cache',async()=>{
  const bytes=new Uint8Array(2400000);bytes.set([82,73,70,70],0);bytes.set([87,65,86,69],8);assert.equal(validSpeech(bytes),true);assert.equal(validSpeech(new Uint8Array(MAX_SPEECH_BYTES+1)),false);const c=narrationCache({DB:{prepare(){throw Error('Large narration must not enter the cache');}}});assert.equal(await c.put({},'qwen-natural-es','qwen-natural-es',bytes,{}),false);
 });

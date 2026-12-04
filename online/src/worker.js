@@ -125,7 +125,7 @@ export default {
           if(action==='compact'&&request.method==='POST')return json(await createMotionVideos(env).compact(id));
           if(action==='narrated'&&request.method==='POST')return json(await createMotionVideos(env).narratedEdition(id));
           if(action==='retry'&&request.method==='POST'){const motion=await createMotionVideos(env).retry(id);return json(motion.state==='not-recoverable'?await video.retry(id):motion);}
-          if(action==='file'&&request.method==='GET'){const bytes=await video.file(id);return bytes?new Response(bytes,{headers:{'Content-Type':'video/mp4','Cache-Control':'private, no-store'}}):json({error:'Not ready'},404);}
+          if(action==='file'&&request.method==='GET'){try{const bytes=await video.file(id);return bytes?new Response(bytes,{headers:{'Content-Type':'video/mp4','Cache-Control':'private, no-store'}}):json({error:'Not ready'},404);}catch(error){return json({error:'Video file unavailable',reason:String(error?.message||'unavailable').replace(/https?:\/\/\S+/g,'[service]').slice(0,240)},503);}}
           if(!action&&request.method==='GET')return json(await video.status(id));
         }
         if(path==='/admin/video-capabilities'&&request.method==='POST'){
