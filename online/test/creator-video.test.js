@@ -9,7 +9,17 @@ const story={title:'Bybit hack postmortem is ready. It will not be public.',snip
 const kit={source:{name:'Fixture',url:'https://example.test/report',publishedAt:'2026-11-28'},slides:[{title:'Bybit reserva el informe',body:'El informe del hackeo está listo y seguirá reservado.'},{title:'Los datos preliminares',body:'El relato público se basa en análisis de 2025.'},{title:'Riesgo de revelar detalles',body:'El director técnico cree que los detalles podrían ayudar a atacantes.'}]};
 const sample=()=>({beats:[{voice:'Bybit tiene listo el informe sobre su hackeo,',headline:'Bybit tiene listo el informe',evidence:'Bybit hack postmortem is ready.'},{voice:'pero no lo publicará. La información completa seguirá reservada.',headline:'Un documento reservado',evidence:'It will not be public.'},{voice:'Su director técnico cree que revelar los detalles podría ayudar a otros atacantes.',headline:'El motivo de la reserva',evidence:'The CTO believes details could help attackers.'},{voice:'La explicación pública todavía se basa en informes forenses preliminares de 2025.',headline:'Los datos que son públicos',evidence:'The public account rests on preliminary forensic reports from 2025.'},{voice:'Esta noticia se refiere al informe de la investigación, no anuncia un nuevo hackeo.',headline:'Un informe sobre el ataque',evidence:'Bybit hack postmortem is ready.'}]});
 const MP3=new Uint8Array([73,68,51,...Array(120).fill(0)]),WAV=new Uint8Array([82,73,70,70,120,0,0,0,87,65,86,69,...Array(120).fill(0)]),event='a'.repeat(32);
-test('creator plan budgets a longer reel with five source-linked moving shots and an expressive voice',()=>{const p=creatorPlan(story,kit);assert.equal(p.scenes.length,5);assert.equal(p.voice,'qwen-natural-es');assert.equal(p.presentation,'editorial-story-reel-v1');assert.equal(new Set(p.scenes.map(s=>s.shotType)).size,5);assert.ok(p.minSeconds>=20);assert.ok(p.maxSeconds<=52);assert.ok(p.scenes.every(s=>s.sourceIndex<kit.slides.length));assert.throws(()=>creatorPlan(story,{...kit,quality:{ready:false}}));});
+test('fresh Tesla scripts reject a wrong role and a synonymous repeated conclusion',()=>{
+ const source={title:"Tesla Chair Robyn Denholm says company hasn't reached merger agreement with SpaceX",snippet:"At Tesla's annual shareholders meeting, Chair Robyn Denholm said the automaker hasn't come to terms with SpaceX on a deal."};
+ const p={...creatorPlan(source,kit),scenes:kit.slides.map(s=>({title:s.title,detail:source.snippet}))};
+ const draft={beats:[{voice:'Tesla no ha llegado a un acuerdo de fusión con SpaceX.',headline:'Tesla y SpaceX',evidence:source.title},{voice:'La presidenta de Tesla, Robyn Denholm, habló en la reunión anual de accionistas.',headline:'La declaración de Denholm',evidence:source.snippet},{voice:'La empresa automotriz no ha llegado a un acuerdo con SpaceX.',headline:'Sin acuerdo cerrado',evidence:source.snippet}]};
+ assert.throws(()=>validateCreatorScript(source,p,draft,{fresh:true}),/script-repeated-fact/);
+ draft.beats[1].voice='El presidente de Tesla, Robyn Denholm, habló en la reunión anual de accionistas.';
+ assert.throws(()=>validateCreatorScript(source,p,draft,{fresh:true}),/script-person-role/);
+ // Already delivered editions remain readable during an upgrade.
+ assert.ok(validateCreatorScript(source,p,draft));
+});
+test('creator plan budgets a longer reel with five source-linked moving shots and an expressive voice',()=>{const p=creatorPlan(story,kit);assert.equal(p.scenes.length,5);assert.equal(p.voice,'native-es-es');assert.equal(p.presentation,'editorial-story-reel-v1');assert.equal(new Set(p.scenes.map(s=>s.shotType)).size,5);assert.ok(p.minSeconds>=20);assert.ok(p.maxSeconds<=52);assert.ok(p.scenes.every(s=>s.sourceIndex<kit.slides.length));assert.throws(()=>creatorPlan(story,{...kit,quality:{ready:false}}));});
 
 test('layered composition preserves the supplied motion crop and fits portrait and landscape panels inside the content area',()=>{
  for(const[width,height]of[[1080,1920],[768,512]]){
@@ -64,7 +74,7 @@ test('new creator scripts request varied spoken rhythm and protect the completed
  const p=creatorPlan(story,kit);let input;
  const env={AI:{run:async(model,args)=>{input=args;return{response:sample()};}}};
  const result=await generateCreatorScript(env,story,p),payload=JSON.parse(input.messages[1].content);
- assert.equal(result.writingPolicy,'conversational-news-v6');assert.deepEqual(payload.limits.rhythm.opening.targetWords,[4,12]);assert.deepEqual(payload.limits.rhythm.development.targetWords,[16,28]);assert.doesNotMatch(input.messages[0].content,/cada voice debe tener entre 11 y 15/);assert.match(input.messages[0].content,/No retrases el dato principal/);
+ assert.equal(result.writingPolicy,'conversational-news-v7');assert.deepEqual(payload.limits.rhythm.opening.targetWords,[4,12]);assert.deepEqual(payload.limits.rhythm.development.targetWords,[16,28]);assert.doesNotMatch(input.messages[0].content,/cada voice debe tener entre 11 y 15/);assert.match(input.messages[0].content,/No retrases el dato principal/);
  const intro=sample();intro.beats[0].voice='En este vídeo, Bybit tiene listo el informe sobre su hackeo.';
  assert.ok(validateCreatorScript(story,p,intro));await assert.rejects(generateCreatorScript({AI:{run:async()=>({response:intro})}},story,p),/script-empty-opening/);
 });

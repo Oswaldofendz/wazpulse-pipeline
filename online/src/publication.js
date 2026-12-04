@@ -1,3 +1,4 @@
+import{newswireXCopy,withoutSourceFooter}from'./x-newswire.js';
 import twitterText from 'twitter-text';
 import {artDirection} from './art-direction.js';
 import {composePortraits,portraitCredits} from './portraits.js';
@@ -74,10 +75,11 @@ const xTopics = [
   {match: /\b(?:empleo|desempleo|n[oó]minas)\b/iu, tag: 'Empleo'}
 ];
 
-export function xDraftOptions(story) {
+export function xDraftOptions(story,options={}) {
   if(!spanishEditorialReady(story))return [];
   const saved = typeof story.editorial === 'string' ? JSON.parse(story.editorial) : story.editorial;
-  const editorial = saved.marketSnapshot ? saved : {...saved, ...Object.fromEntries(['headline','tweet','instagram'].map(key => [key,newsSpanish(story.title,saved[key])]))};
+  const translated = saved.marketSnapshot ? saved : {...saved, ...Object.fromEntries(['headline','tweet','instagram'].map(key => [key,newsSpanish(story.title,saved[key])]))};
+  const editorial={...translated,tweet:withoutSourceFooter(translated.tweet)};
   story = {...story,editorial};
   const original = xPublication(story);
   if (!original.ready) return [];
@@ -127,7 +129,7 @@ export function xDraftOptions(story) {
     const text = direct + '\n\n#' + topic.tag;
     if (xPublication(story, text).ready) variants.push({code: 'h', label: 'Con etiqueta', text});
   }
-  return variants;
+  const seen=new Set();return variants.map(v=>({...v,text:newswireXCopy(story,v.text,options)})).filter(v=>v.text&&!seen.has(v.text)&&seen.add(v.text));
 }
 
 export function selectedXText(record) {

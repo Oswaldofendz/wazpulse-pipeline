@@ -1,4 +1,14 @@
 import test from'node:test';import assert from'node:assert/strict';import{storyReelTimeline}from'../src/story-reel-render.js';import{storyReelArt}from'../src/reel-art.js';import{drawStoryReelFrame}from'../src/story-reel-frame.js';import{telegram,network}from'../src/io.js';import{validSpeech,MAX_SPEECH_BYTES}from'../src/hf-speech.js';import{narrationCache}from'../src/narration-cache.js';import{alignNarrative}from'../src/news-narrative.js';
+import{drawDynamicReelFrame}from'../src/dynamic-reel-frame.js';
+
+test('a merger cover retains both named companies and percentages label their actual companies',()=>{
+ const art={...storyReelArt({title:'Tesla merger talks with SpaceX',snippet:''}),version:4};assert.equal(art.identity,'tesla');assert.equal(art.secondary.identity,'spacex');
+ const calls=[],ctx=new Proxy({font:'',measureText(s){return{width:String(s).length*parseFloat(this.font.match(/(\d+)px/)?.[1]||30)*.53};},createRadialGradient:()=>({addColorStop(){}}),createLinearGradient:()=>({addColorStop(){}})},{get:(target,key)=>target[key]||((...args)=>calls.push([key,...args]))}),hero={width:500,height:500},secondaryHero={width:600,height:200};
+ drawDynamicReelFrame(ctx,null,{art,hero,secondaryHero,cover:true,beat:{headline:'Tesla y SpaceX',voice:'Tesla y SpaceX no han cerrado un acuerdo.'}});
+ const images=calls.filter(c=>c[0]==='drawImage');assert.ok(images.some(c=>c[1]===hero));assert.ok(images.some(c=>c[1]===secondaryHero));calls.length=0;
+ drawDynamicReelFrame(ctx,null,{art,local:1,beat:{headline:'Participaciones de Musk',voice:'Musk posee el 80% de SpaceX y el 20% de Tesla.'},moment:{metric:'80%'}});
+ const text=calls.filter(c=>c[0]==='fillText').map(c=>c[1]).join(' ');assert.match(text,/SPACEX 80% TESLA 20%/);assert.doesNotMatch(text,/90%|50%/);
+});
 
 test('a longer explanation uses each source clip once at native pace and fills the remainder with new animated graphics',()=>{
  const s=storyReelTimeline(44,[0,7,16,25,35],[4,4,4,4,4]);assert.equal(s[0].start,0);assert.equal(s.at(-1).end,44);assert.ok(s.every((c,i)=>c.footageSeconds<=4&&c.footageSeconds<c.end-c.start&&(!i||c.start===s[i-1].end)));assert.ok(s.reduce((a,c)=>a+c.footageSeconds,0)<=20);assert.throws(()=>storyReelTimeline(44,[0,7,7,25,35],[4,4,4,4,4]),/timing/);assert.throws(()=>storyReelTimeline(44,[0,7,16,25,35],[4,4,4,4,1]),/scene-duration/);

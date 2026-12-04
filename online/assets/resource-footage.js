@@ -18,7 +18,7 @@ export function resourceAttribution(plan){
  return'\n\n'+lines.join('\n');
 }
 export function selectResourceFootage(story,plan){
- if(!['news-motion-v5','news-motion-v6','news-motion-v7','news-motion-v8'].includes(plan.version))return plan;
+ if(!['news-motion-v5','news-motion-v6','news-motion-v7','news-motion-v8','news-motion-v9','news-motion-v10'].includes(plan.version))return plan;
  const text=(story.title+' '+story.snippet).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase(),financial=/bitcoin|crypto|cripto|nasdaq|stocks?|markets?|mercados?|bolsa|financial|financier/.test(text),quantum=/quantum|cuantic/.test(text),keys={market:'market-desk',custody:'server-detail',servers:'network-ports',analyst:'market-analysis',upgrade:'data-centre',quantum:'ibm-quantum-2019'};
  const seed=[...String(story.source_url||plan.source?.url||story.id||'')].reduce((n,c)=>(n*31+c.charCodeAt(0))>>>0,0),pools={market:['market-desk','market-analysis'],analyst:['market-analysis','market-desk'],custody:['server-detail','network-ports'],servers:['network-ports','server-detail']},used=new Set();
  const scenes=plan.scenes.map((s,i)=>{const eligible=financial&&s.intent!=='quantum'||quantum&&s.intent==='quantum',options=pools[s.intent]||[keys[s.intent]],ordered=options.slice((seed+i)%options.length).concat(options.slice(0,(seed+i)%options.length)),resourceKey=eligible?ordered.find(key=>key&&!used.has(resourceFootage[key].url))||null:null;if(resourceKey)used.add(resourceFootage[resourceKey].url);return{...s,resourceKey,...(s.intent==='quantum'&&resourceKey?{resourceFallbacks:['processor-detail']}:{} )};}),credits=[...new Set(scenes.map(s=>s.resourceKey).filter(Boolean))].map(resourceCredit);

@@ -4,6 +4,19 @@ import{calibrateSpeech}from'../src/motion-render.js';
 import{ensureMotionSchema}from'../src/motion-videos.js';
 import{narrationCache}from'../src/narration-cache.js';
 const id='d'.repeat(32),story={title:'Bybit’s completed report will not be public',snippet:'The CTO believes details could help attackers. Preliminary reports date from 2025.'};
+test('native Spanish routing uses the documented Peninsular speaker without a GPU voice request',async()=>{
+ let args,selected;const env={AI:{run:async(model,input)=>{args=input;assert.equal(model,'@cf/deepgram/aura-2-es');return new Uint8Array([73,68,51,...Array(120).fill(0)]);}}};
+ await synthesizeNarration(env,'Esta noticia se explica con una voz nativa.','native-es-es',{onProvider:async v=>{selected=v;},connection:()=>{throw Error('No external voice request expected');}});
+ assert.equal(args.speaker,'nestor');assert.equal(selected,'nestor');
+});
+test('a confirmed Cloudflare quota failure falls back to the independent Spanish CPU voice and retains its task',async()=>{
+ const event='b'.repeat(32);let saved,voice;const env={AI:{run:async()=>{throw Object.assign(Error('neurons quota exhausted'),{code:3036});}}};
+ const result=await synthesizeNarration(env,'Esta noticia se explica en español.','native-es-es',{connection:async(env,run)=>run(async(url,options)=>{
+  if(url.endsWith('/predict')){voice=JSON.parse(options.body).data[1];return Response.json({event_id:event});}
+  return new Response('event: generating\ndata: null\n\n');
+ }),onSubmit:async r=>{saved=r;}}).catch(e=>e);
+ assert.equal(result.message,'speech-poll-deferred');assert.equal(voice,'ef_dora');assert.equal(saved.provider,'kokoro-cpu');assert.equal(saved.voice,'ef_dora');
+});
 const plan={voice:'aquila',source:{name:'Fixture'},scenes:[{title:'Bybit no publicará su informe',detail:'Bybit tiene listo el informe del ataque, pero no lo publicará.'},{title:'Riesgo de revelar detalles',detail:'Su director técnico cree que revelar más detalles podría ayudar a atacantes.'}]};
 const value=()=>({beats:[{voice:'Bybit tiene listo el informe. No lo publicará.',headline:'El informe seguirá reservado',evidence:plan.scenes[0].detail},{voice:'Su director técnico cree que los detalles podrían ayudar a atacantes.',headline:'El riesgo de revelar detalles',evidence:plan.scenes[1].detail}]});
 

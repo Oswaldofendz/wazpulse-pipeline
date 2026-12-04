@@ -11,7 +11,7 @@ export async function ensureNarrationCache(binding){
 }
 const keyFor=async(script,speaker)=>digest(JSON.stringify({version:'voice-alignment-v1',speaker,direction:speaker==='qwen-natural-es'?VOICE_DIRECTION:null,text:script.text,beats:script.beats.map(b=>b.voice)}));
 function validTiming(timing,script){
- if(timing?.kind!=='asr-aligned'||!Array.isArray(timing.words)||!Array.isArray(timing.cues)||!Array.isArray(timing.beatStarts)||timing.beatStarts.length!==script.beats.length||!Number.isFinite(timing.speechEnd)||timing.speechEnd<=0||timing.speechEnd>45)return false;
+ if(timing?.kind!=='asr-aligned'||!Array.isArray(timing.words)||!Array.isArray(timing.cues)||!Array.isArray(timing.beatStarts)||timing.beatStarts.length!==script.beats.length||!Number.isFinite(timing.speechEnd)||timing.speechEnd<=0||timing.speechEnd>55)return false;
  const words=script.beats.flatMap((b,beat)=>b.voice.trim().replace(/([\p{L}\p{N}])$/u,'$1.').split(/\s+/).map(text=>({text,beat})));
  const flat=timing.cues.flatMap(c=>Array.isArray(c.words)?c.words:[]);
  return words.length===timing.words.length&&timing.words.every((w,i)=>w.text===words[i].text&&w.beat===words[i].beat&&Number.isFinite(w.start)&&Number.isFinite(w.end)&&w.start>=0&&w.end>w.start&&w.end<=45)&&flat.length===words.length&&flat.every((w,i)=>w.text===timing.words[i].text&&w.start===timing.words[i].start&&w.end===timing.words[i].end&&w.beat===timing.words[i].beat)&&timing.cues.every(c=>Number.isFinite(c.start)&&Number.isFinite(c.end)&&c.end>c.start)&&timing.beatStarts.every(n=>Number.isFinite(n)&&n>=0&&n<=45);

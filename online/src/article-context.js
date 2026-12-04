@@ -1,6 +1,6 @@
 import{publicSourceUrl}from'./domain.js';
 import{store}from'./store.js';
-const MAX_BYTES=1200000,VERSION='public-article-v1';
+const MAX_BYTES=1200000,VERSION='public-article-v2';
 const decode=s=>String(s||'').replace(/&#(x[0-9a-f]+|\d+);/gi,(_,v)=>{const n=/^x/i.test(v)?parseInt(v.slice(1),16):Number(v);return n>0&&n<=0x10ffff?String.fromCodePoint(n):' ';}).replace(/&(?:amp|lt|gt|quot|apos|nbsp);/g,v=>({'&amp;':'&','&lt;':'<','&gt;':'>','&quot;':'"','&apos;':"'",'&nbsp;':' '})[v]);
 const clean=s=>decode(String(s||'').replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,' ').replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi,' ').replace(/<[^>]*>/g,' ')).replace(/[\u0000-\u001f]/g,' ').replace(/\s+/g,' ').trim();
 const norm=s=>clean(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
@@ -31,7 +31,9 @@ export function extractArticleContext(html,story,{at=Date.now(),url=story.source
  const modified=Date.parse(article?.dateModified||article?.datePublished||'');if(Number.isFinite(modified)&&modified>at+300000)throw Error('article-date-invalid');
  const description=clean(article?.description||meta.get('og:description')||meta.get('description'));
  const body=article?.articleBody?clean(article.articleBody).split(/(?<=[.!?])\s+/u):boundedParagraphs(html);
- const paragraphs=[...new Set([description,...body].filter(useful))],selected=[];let size=0;
+ // Metadata usually repeats the lead. Prefer the actual article when present;
+ // otherwise the script receives the same claim twice as separate evidence.
+ const prose=body.filter(useful),paragraphs=[...new Set(prose.length?prose:[description].filter(useful))],selected=[];let size=0;
  for(const paragraph of paragraphs){if(paragraph.length>1600)continue;if(size+paragraph.length+1>1800)break;if(selected.some(p=>norm(p).includes(norm(paragraph))))continue;selected.push(paragraph);size+=paragraph.length+1;}
  const snippet=selected.join(' ');if(snippet.length<35||(headline+' '+snippet).split(/\s+/).length<24)throw Error('article-source-insufficient');
  return{version:VERSION,title:headline,snippet,url:publicSourceUrl(url),fetchedAt:at,modifiedAt:Number.isFinite(modified)?modified:null,basis:body.length?'public-article-text':'public-article-description'};

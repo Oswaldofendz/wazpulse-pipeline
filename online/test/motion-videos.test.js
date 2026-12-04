@@ -21,6 +21,16 @@ test('default video creates real motion scenes with no narration and preserves t
  assert.equal((await s.videos.step()).state,'video-review');assert.equal(s.st.sends,1);const row=s.db.native.prepare('SELECT * FROM video_jobs WHERE story_id=?').get(id);assert.equal(row.approved_at,null);assert.equal(row.delivery,'sent');assert.equal(s.db.native.prepare('SELECT COUNT(*) AS n FROM motion_clip_chunks').get().n,0);
  assert.equal(s.db.native.prepare('SELECT state FROM stories WHERE id=?').get(parent).state,'approved');assert.equal((await s.next()).state,'idle');
 });
+test('waiting narration gets a turn despite a newer job with a higher normal clip priority',async()=>{
+ const s=await fixture(),first=await s.motion.enqueue(parent);await s.next();
+ const aged='a'.repeat(32),row=s.db.native.prepare('SELECT kit,plan FROM video_jobs WHERE story_id=?').get(first.id),plan={...JSON.parse(row.plan),voice:'aquila'};
+ s.db.native.prepare("INSERT INTO stories(id,event_key,title,source,source_url,published_at,priority,snippet,state,created_at) SELECT ?,?,title,source,source_url,published_at,priority,snippet,'approved',? FROM stories WHERE id=?").run(aged,aged,NOW-600000,parent);
+ s.db.native.prepare("INSERT INTO video_jobs(story_id,state,delivery,kit,plan,created_at,updated_at) VALUES(?,'motion-narration','sent',?,?,?,?)").run(aged,row.kit,JSON.stringify(plan),NOW-600000,NOW-600000);
+ s.db.native.prepare('INSERT INTO motion_sources(story_id,parent_id) VALUES(?,?)').run(aged,parent);
+ const seen=[],motion=createMotionVideos(s.env,{now:()=>s.st.now,fetcher:s.fetcher,narration:{next:async id=>{seen.push(id);return{state:'script-ready'};}}});
+ assert.equal((await motion.step()).stage,'script-ready');assert.deepEqual(seen,[aged]);assert.equal(s.st.submits,0);
+ assert.equal(s.db.native.prepare('SELECT updated_at FROM video_jobs WHERE story_id=?').get(aged).updated_at,s.st.now);
+});
 
 test('pressing create video again answers with its actual stage and cannot create another job or spam repeated notices',async()=>{
  const s=await fixture(),answers=[],messages=[];await s.motion.enqueue(parent,'123');

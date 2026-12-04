@@ -1,5 +1,7 @@
 const normal=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 const subjects=[
+  [/\bchainlink\b/,'Chainlink','LINK','company'],
+  [/\bgrayscale\b/,'Grayscale','GRAYSCALE','company'],
   [/\b(?:microstrategy|strategy)\b(?=.{0,220}(?:bitcoin|mstr|saylor))|\b(?:microstrategy|mstr)\b/,'Strategy','MSTR','company'],
   [/\bbitcoin\b|\bbtc\b/,'Bitcoin','BTC','coin'],[/\bethereum\b|\bether\b|\beth\b/,'Ethereum','ETH','coin'],
   [/\bsolana\b/,'Solana','SOL','coin'],[/\bxrp\b/,'XRP','XRP','coin'],[/\bnvidia\b|\bnvda\b/,'Nvidia','NVIDIA','chip'],

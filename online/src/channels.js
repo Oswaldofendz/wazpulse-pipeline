@@ -222,7 +222,7 @@ export function createChannels(env,{fetcher=fetch,now=Date.now,render,generate}=
     let sendStarted=false;
     try {
       const context=await createNewsContext(env,{fetcher,now}).prepare(story);if(context.state!=='ready'){await db.run("UPDATE channel_jobs SET state='draft',delivery='new',error='context-pending',lease_until=? WHERE story_id=? AND platform=?",context.until||now()+900000,id,platform);await pickNotice({story_id:id,platform,error:'context-pending'},messageId);return true;}if(context.editorial){story=context.story;await db.run('UPDATE stories SET editorial=?,snippet=? WHERE id=?',JSON.stringify(context.editorial),story.snippet,id);await bot.edit(story.message_id,newsCard(story),newsButtons(id)).catch(()=>{});}
-      const choices=platform==='x'?xDraftOptions(story):[];
+      const choices=platform==='x'?xDraftOptions(story,{now:now()}):[];
       if(platform==='x'&&!choices.length)throw Error('channel-copy-incomplete');
       const currentX=platform==='x'?await getJob(id,'x'):null,description=platform==='x'?await pairImages.describe({...story,visualRevision:xRevision(currentX)}):null;
       const xCopy=choices.length?{options:choices,selected:null,visualSubjects:description.plan.frames.map(f=>f.label)}:null;
@@ -350,7 +350,7 @@ export function createChannels(env,{fetcher=fetch,now=Date.now,render,generate}=
     if(assets.n)return {state:'not-editable'};
     const story=await db.first("SELECT * FROM stories WHERE id=? AND state='approved'",id);
     if(!story)return {state:'approval-required'};
-    if(platform==='x'){let copy=job.x_copy?JSON.parse(job.x_copy):{options:xDraftOptions(story),selected:null};if(!copy.visualSubjects){copy.visualSubjects=(await pairImages.describe({...story,visualRevision:xRevision(job)})).plan.frames.map(f=>f.label);await db.set(xCopyKey(id),copy);}await edit(job,draftText(story,'x',copy),{inline_keyboard:[...xPrepareButtons(id,copy.options),[{text:'Ver texto completo y fuente',callback_data:'infox:'+id}],[{text:'Cancelar este formato',callback_data:'cancelx:'+id}]]});return{state:'draft',ready:true,formats:['single','pair']};}
+    if(platform==='x'){let copy={...(job.x_copy?JSON.parse(job.x_copy):{}),options:xDraftOptions(story,{now:now()}),selected:null};await db.set(xCopyKey(id),copy);if(!copy.visualSubjects){copy.visualSubjects=(await pairImages.describe({...story,visualRevision:xRevision(job)})).plan.frames.map(f=>f.label);await db.set(xCopyKey(id),copy);}await edit(job,draftText(story,'x',copy),{inline_keyboard:[...xPrepareButtons(id,copy.options),[{text:'Ver texto completo y fuente',callback_data:'infox:'+id}],[{text:'Cancelar este formato',callback_data:'cancelx:'+id}]]});return{state:'draft',ready:true,formats:['single','pair']};}
     const source=JSON.parse(story.editorial);
     const script=source.marketSnapshot?null:await draftTikTok(story,env,db,now(),{retry:true});
     const kit=socialKitV2(script?{...story,editorial:JSON.stringify(script)}:story,{platform});

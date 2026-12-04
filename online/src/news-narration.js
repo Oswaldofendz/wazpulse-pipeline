@@ -1,3 +1,4 @@
+import{cloudflareQuotaError}from'./media-quota.js';
 import{reserveNarrationAttempt,narrationRetry}from'./video-work-policy.js';
 import{Buffer}from'node:buffer';
 import{store}from'./store.js';
@@ -17,11 +18,18 @@ const timeout=async(task,ms)=>{let t;try{return await Promise.race([task,new Pro
 export async function synthesizeNarration(env,text,speaker='aquila',{request,onSubmit,onFallback,onProvider,connection=withHfConnection,fetcher=fetch,age=0}={}){
  if(typeof text!=='string'||text.length>1100)throw Error('voice-input');
  const backup=async()=>{await onFallback?.();return synthesizeNarration(env,text,env.VIDEO_CPU_VOICE_ENABLED==='true'?'kokoro-alex-es':'estrella',{onSubmit,onFallback,onProvider,connection,fetcher});};
- if(speaker==='kokoro-alex-es'||request?.provider==='kokoro-cpu'){
+ if(speaker==='native-es-es'&&!request){
+  try{return await synthesizeNarration(env,text,'nestor',{onProvider,connection,fetcher});}catch(error){
+   if(!cloudflareQuotaError(error)&&!Number(error.code)&&!Number(error.status)&&!/capacity|temporar|cloudflare-shared|voice-response|voice-format|voice-size/i.test(error.message||''))throw error;
+   await onFallback?.();return synthesizeNarration(env,text,'kokoro-dora-es',{onSubmit,onFallback,onProvider,connection,fetcher});
+  }
+ }
+ if(['kokoro-alex-es','kokoro-dora-es'].includes(speaker)||request?.provider==='kokoro-cpu'){
+  const dora=speaker==='kokoro-dora-es'||request?.voice==='ef_dora';
   if(request&&age>180000){await onFallback?.();return synthesizeNarration(env,text,'estrella',{onProvider,connection,fetcher});}
   let result;
-  try{result=await connection(env,async apiFetch=>{const task=request||await submitSpeech(text,{backend:'kokoro-cpu',fetcher:apiFetch});if(!request)await onSubmit?.(task);return pollSpeech(task,{fetcher:apiFetch});},CPU_SPEECH_SPACE);}catch(e){if(e.service==='speech-submit'&&[403,429,503].includes(e.status)){await onFallback?.();return synthesizeNarration(env,text,'estrella',{onProvider,connection,fetcher});}throw e;}
-  if(result.state==='ready'){await onProvider?.('kokoro-alex-es');return result.bytes;}
+  try{result=await connection(env,async apiFetch=>{const task=request||await submitSpeech(text,{backend:'kokoro-cpu',voice:dora?'ef_dora':'em_alex',fetcher:apiFetch});if(!request)await onSubmit?.(task);return pollSpeech(task,{fetcher:apiFetch});},CPU_SPEECH_SPACE);}catch(e){if(e.service==='speech-submit'&&[403,429,503].includes(e.status)){await onFallback?.();return synthesizeNarration(env,text,'estrella',{onProvider,connection,fetcher});}throw e;}
+  if(result.state==='ready'){await onProvider?.(dora?'kokoro-dora-es':'kokoro-alex-es');return result.bytes;}
   if(result.state==='failed'){await onFallback?.();return synthesizeNarration(env,text,'estrella',{onProvider,connection,fetcher});}
   const error=Error('speech-poll-deferred');error.pending=true;throw error;
  }
@@ -53,10 +61,13 @@ export function createNarration(env,{now=Date.now,script=generateNarrative,speak
   return null;
  }
  async function next(id,story,plan){
-  await ensureNarrationSchema(env.DB);const instant=now(),day=new Date(instant).toISOString().slice(0,10),speaker=plan.voice||'aquila';
+  await ensureNarrationSchema(env.DB);const instant=now(),day=new Date(instant).toISOString().slice(0,10);let speaker=plan.voice||'aquila';
   await db.run('INSERT OR IGNORE INTO news_narration(story_id,speaker,updated_at) VALUES(?,?,?)',id,speaker,instant);
   let row=await db.first('SELECT * FROM news_narration WHERE story_id=?',id);if(row.state==='ready')return{state:'ready',script:JSON.parse(row.script),timing:JSON.parse(row.timing),audio:Buffer.from(row.mp3).toString('base64'),speaker:row.speaker};
   const request=await db.first("SELECT * FROM narration_requests WHERE story_id=? AND state='generating'",id);
+  // Do not reuse the criticized voice for new, unsubmitted speech. Preserve
+  // audio already produced and poll any accepted external request by its ID.
+  if(speaker==='qwen-natural-es'&&!row.mp3&&!request){speaker='native-es-es';await db.run('UPDATE news_narration SET speaker=? WHERE story_id=?',speaker,id);}
   const previous=!row.script&&!row.mp3?await db.first('SELECT value FROM runtime WHERE key=?','narration_script_feedback:'+id):null;
   // An upgrade may accept an already returned, factual response. Revalidate it
   // locally even after a text-budget wait; never reset or spend that budget.
@@ -82,7 +93,7 @@ export function createNarration(env,{now=Date.now,script=generateNarrative,speak
    if(stage==='voice'){
     if(!request){const reservation=await reserveNarrationAttempt(env,id,'voice',instant);if(!reservation.allowed)return{state:'wait',reason:reservation.reason,until:reservation.until};await db.run('UPDATE narration_budget SET voice_calls=voice_calls+1,characters=characters+? WHERE day=?',narration.text.length,day);}
     await db.run("UPDATE news_narration SET state='voice-calling',day=?,updated_at=? WHERE story_id=?",day,instant,id);
-    const bytes=await timeout(speak(env,narration.text,speaker,{request:request?JSON.parse(request.request):undefined,age:request?instant-request.updated_at:0,onProvider:value=>db.run('UPDATE news_narration SET speaker=? WHERE story_id=?',value,id),onFallback:()=>db.run("UPDATE narration_requests SET state='fallback' WHERE story_id=?",id),onSubmit:task=>db.run('INSERT OR REPLACE INTO narration_requests(story_id,request,updated_at) VALUES(?,?,?)',id,JSON.stringify(task),instant)}),speaker==='qwen-natural-es'?125000:25000);if(!validSpeech(bytes))throw Error('voice-format');await env.DB.batch([env.DB.prepare("UPDATE news_narration SET state='align',mp3=?,error=NULL WHERE story_id=?").bind(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),id),env.DB.prepare("UPDATE narration_requests SET state='complete' WHERE story_id=?").bind(id)]);return{state:'voice-ready'};
+    const bytes=await timeout(speak(env,narration.text,speaker,{request:request?JSON.parse(request.request):undefined,age:request?instant-request.updated_at:0,onProvider:value=>db.run('UPDATE news_narration SET speaker=? WHERE story_id=?',value,id),onFallback:()=>db.run("UPDATE narration_requests SET state='fallback' WHERE story_id=?",id),onSubmit:task=>db.run('INSERT OR REPLACE INTO narration_requests(story_id,request,updated_at) VALUES(?,?,?)',id,JSON.stringify(task),instant)}),['qwen-natural-es','native-es-es'].includes(speaker)?125000:25000);if(!validSpeech(bytes))throw Error('voice-format');await env.DB.batch([env.DB.prepare("UPDATE news_narration SET state='align',mp3=?,error=NULL WHERE story_id=?").bind(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),id),env.DB.prepare("UPDATE narration_requests SET state='complete' WHERE story_id=?").bind(id)]);return{state:'voice-ready'};
    }
    const audio=new Uint8Array(row.mp3),audioHash=Buffer.from(await crypto.subtle.digest('SHA-256',audio)).toString('hex'),asrKey='narration_asr:'+id,savedTranscript=await db.first('SELECT value FROM runtime WHERE key=?',asrKey),cachedTranscript=savedTranscript?JSON.parse(savedTranscript.value):null;
    let raw=cachedTranscript?.audioHash===audioHash&&instant-cachedTranscript.at<DAY?cachedTranscript.raw:null;

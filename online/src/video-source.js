@@ -20,7 +20,7 @@ export function creatorSourceKit(story,kit){
 }
 
 export function videoSourceSnapshot(parent,kit){
- const source=kit.videoSource;if(!source||source.version!=='public-article-v1'||source.url!==parent.source_url)return parent;
+ const source=kit.videoSource;if(!source||!['public-article-v1','public-article-v2'].includes(source.version)||source.url!==parent.source_url)return parent;
  // Never change a reviewed social post to reflect an updated article. A video
  // owns its evidence snapshot, used throughout scripting, images and motion.
  return{...parent,title:source.title,snippet:source.snippet,editorial:{headline:source.title}};
@@ -28,10 +28,11 @@ export function videoSourceSnapshot(parent,kit){
 export function createVideoSource(env,options={}){
  const articles=createArticleContext(env,options);
  return{async prepare(story,kit){
-  try{return{state:'ready',story,kit:creatorSourceKit(story,kit)};}catch(e){if(e.message!=='video-source-insufficient')throw e;}
-  const result=await articles.load(story);if(result.state!=='ready')return result;
+  let brief;try{brief={state:'ready',story,kit:creatorSourceKit(story,kit)};}catch(e){if(e.message!=='video-source-insufficient')throw e;}
+  if(brief&&(clean(story.snippet).split(/\s+/).length>=90||kit.videoSource))return brief;
+  const result=await articles.load(story);if(result.state!=='ready')return brief||result;
   const context=result.context,base={title:context.title,quality:{ready:false,issues:['source-enriched']},slides:[],tiktok:{caption:context.title+'\n\nFuente: '+story.source_url},source:{name:story.source,url:story.source_url,publishedAt:new Date(story.published_at).toISOString(),basis:context.basis,checkedAt:context.fetchedAt},videoSource:{...context,url:story.source_url}};
   const enriched=videoSourceSnapshot(story,base);
-  try{const sourceKit=creatorSourceKit(enriched,base);sourceKit.videoEvidence.basis=context.basis;return{state:'ready',story:enriched,kit:sourceKit};}catch{return{state:'waiting',reason:'article-source-insufficient',until:(options.now||Date.now)()+900000};}
+  try{const sourceKit=creatorSourceKit(enriched,base);sourceKit.videoEvidence.basis=context.basis;return{state:'ready',story:enriched,kit:sourceKit};}catch{return brief||{state:'waiting',reason:'article-source-insufficient',until:(options.now||Date.now)()+900000};}
  }};
 }

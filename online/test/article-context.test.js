@@ -14,6 +14,10 @@ const blocked={title:'Bitcoin cae',quality:{ready:false},slides:[]};
 test('public article extraction uses the matching story and excludes sidebar and subscriptions',()=>{
  const c=extractArticleContext(page(),story,{at:NOW});assert.equal(c.title,updated);assert.match(c.snippet,/without reporting a successful attack/);assert.doesNotMatch(c.snippet,/999999|Subscribe/);assert.equal(c.basis,'public-article-text');assert.equal(c.modifiedAt,NOW);
 });
+test('article prose takes priority over a duplicate metadata lead, with description retained only as a fallback',()=>{
+ const c=extractArticleContext(page(),story,{at:NOW});assert.doesNotMatch(c.snippet,/Cryptocurrencies are built/);assert.match(c.snippet,/CoinMetrics/);
+ const descriptionOnly=page().replace(/<div class="ArticleBody[^]*<\/html>/,'</html>');assert.equal(extractArticleContext(descriptionOnly,story,{at:NOW}).snippet,description);
+});
 test('a different article, unrelated headline and future evidence cannot be substituted',()=>{
  for(const html of[page({url:url+'/other',headline:'Apple announces its new smartphone model'}),page().replace('content="'+url+'"','content="'+url+'/other"'),page({dateModified:new Date(NOW+86400000).toISOString()})])assert.throws(()=>extractArticleContext(html,story,{at:NOW}),/article-/);
 });
