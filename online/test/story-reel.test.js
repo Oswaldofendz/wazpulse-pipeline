@@ -13,6 +13,13 @@ test('a merger cover retains both named companies and percentages label their ac
 test('a longer explanation uses each source clip once at native pace and fills the remainder with new animated graphics',()=>{
  const s=storyReelTimeline(44,[0,7,16,25,35],[4,4,4,4,4]);assert.equal(s[0].start,0);assert.equal(s.at(-1).end,44);assert.ok(s.every((c,i)=>c.footageSeconds<=4&&c.footageSeconds<c.end-c.start&&(!i||c.start===s[i-1].end)));assert.ok(s.reduce((a,c)=>a+c.footageSeconds,0)<=20);assert.throws(()=>storyReelTimeline(44,[0,7,7,25,35],[4,4,4,4,4]),/timing/);assert.throws(()=>storyReelTimeline(44,[0,7,16,25,35],[4,4,4,4,1]),/scene-duration/);
 });
+test('new visual pace shows more real motion without repeating frames or lengthening licensed source clips',()=>{
+ const starts=[0,5,11,17,23],clips=[4.8,4.8,4.8,4.8,4.8],old=storyReelTimeline(29,starts,clips),fresh=storyReelTimeline(29,starts,clips,'news-visual-v2');
+ assert.equal(fresh[0].footageStart,.35);assert.ok(fresh.reduce((t,s)=>t+s.footageSeconds,0)>old.reduce((t,s)=>t+s.footageSeconds,0)*1.5);
+ for(const[s,i]of fresh.map((s,i)=>[s,i])){assert.ok(s.footageSeconds<=clips[i]);assert.ok(s.footageStart+s.footageSeconds<s.end-s.start);if(i)assert.equal(s.start,fresh[i-1].end);}
+ assert.equal(fresh.at(-1).end,29);assert.throws(()=>storyReelTimeline(29,starts,clips,'unknown'),/visual-pace/);
+});
+
 test('the hero is an identified subject and a technology announcement cannot acquire a bullish price direction',()=>{
  const s=storyReelArt({title:'Michael Saylor discusses Strategy and Bitcoin',snippet:''});assert.equal(s.portrait,'saylor');assert.equal(s.subject,'Michael Saylor');
  const n=storyReelArt({title:'Solana announces post-quantum security improvements',snippet:''});assert.equal(n.identity,'solana');assert.equal(n.direction,null);

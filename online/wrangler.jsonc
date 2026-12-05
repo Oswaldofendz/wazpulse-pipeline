@@ -21,6 +21,8 @@
     "VIDEO_CPU_VOICE_ENABLED": "true",
     "EDGE_VOICE_ENABLED": "false",
     "EDGE_VOICE_CLOUD_VERIFIED": "false",
+    "EDGE_VOICE_SPEAKER": "edge-jorge-es-mx",
+    "VIDEO_REFERENCE_DELIVERY_ENABLED": "false",
     "VIDEO_MOTION_BACKUP_ENABLED": "true",
     "DAILY_VIDEO_LIMIT": "2",
     "DAILY_VISUAL_LIMIT": "30",

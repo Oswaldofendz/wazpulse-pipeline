@@ -2,9 +2,11 @@ import{energizeSpeech}from'./voice-delivery.js';
 import{drawDynamicReelFrame}from'./dynamic-reel-frame.js';
 import{Buffer}from'node:buffer';import{VIDEO_LIBRARIES}from'./video-render.js';import{calibrateSpeech}from'./motion-render.js';import{tightenSpeech}from'./speech-edit.js';import{drawStoryReelFrame}from'./story-reel-frame.js';import{storyReelAssets,storyReelMoment}from'./reel-art.js';import{waCapitalLogo}from'../assets/brand-logo-transparent.js';
 
-export function storyReelTimeline(total,beatStarts,clipLengths){
+export function storyReelTimeline(total,beatStarts,clipLengths,visualPace){
  if(!Number.isFinite(total)||total<10||total>55||beatStarts.length!==clipLengths.length||beatStarts.length<3||beatStarts.some((v,i)=>!Number.isFinite(v)||v<0||i&&v<=beatStarts[i-1]))throw Error('story-reel-timing');
- return beatStarts.map((start,i)=>{const a=i?Math.round((start+.08)*30)/30:0,b=i===beatStarts.length-1?total:Math.round((beatStarts[i+1]+.08)*30)/30,native=clipLengths[i];if(!Number.isFinite(native)||native<2||native>6||b-a<1.5||b-a>18)throw Error('story-reel-scene-duration');const footageStart=i===0?.8:.32;return{start:a,end:b,footageStart,footageSeconds:Math.max(0,Math.min(native,(b-a-footageStart)*.48))};});
+ if(visualPace&&visualPace!=='news-visual-v2')throw Error('story-reel-visual-pace');
+ const dynamic=visualPace==='news-visual-v2';
+ return beatStarts.map((start,i)=>{const a=i?Math.round((start+.08)*30)/30:0,b=i===beatStarts.length-1?total:Math.round((beatStarts[i+1]+.08)*30)/30,native=clipLengths[i];if(!Number.isFinite(native)||native<2||native>6||b-a<1.5||b-a>18)throw Error('story-reel-scene-duration');const footageStart=dynamic?(i===0?.35:.1):(i===0?.8:.32);return{start:a,end:b,footageStart,footageSeconds:Math.max(0,Math.min(native,(b-a-footageStart)*(dynamic?.8:.48)))};});
 }
 // The footage plays once at its actual speed. Remaining scene time is a newly
 // drawn animated illustration, never a frozen/reversed/repeated source clip.
@@ -21,7 +23,7 @@ export async function encodeStoryReel(payload){
   const mixed=ac.createBuffer(1,Math.ceil(duration*48000),48000),samples=mixed.getChannelData(0);let peak=0,sum=0;for(const x of polished.samples){peak=Math.max(peak,Math.abs(x));sum+=x*x;}const rms=Math.sqrt(sum/polished.samples.length);if(rms<.001)throw Error('story-reel-silent-voice');
   const gain=Math.min(3,.82/peak,.15/rms);for(let i=0;i<polished.samples.length;i++)samples[i+Math.round(lead*48000)]=polished.samples[i]*gain;
   const lengths=[];for(const clip of payload.clips){const input=new M.Input({source:new M.BlobSource(new Blob([decode(clip)],{type:'video/mp4'})),formats:M.ALL_FORMATS});try{lengths.push(await input.computeDuration());}finally{input.dispose();}}
-  const schedule=globalThis.storyReelTimeline(duration,timing.beatStarts,lengths),canvas=document.createElement('canvas');canvas.width=1080;canvas.height=1920;document.body.style.margin='0';document.body.appendChild(canvas);const ctx=canvas.getContext('2d',{alpha:false});
+  const schedule=globalThis.storyReelTimeline(duration,timing.beatStarts,lengths,plan.visualPace),canvas=document.createElement('canvas');canvas.width=1080;canvas.height=1920;document.body.style.margin='0';document.body.appendChild(canvas);const ctx=canvas.getContext('2d',{alpha:false});
   const base={art:plan.reelArt,hero,secondaryHero,heroKind:payload.assets.kind,theme:payload.assets.theme,source:plan.source,logo,credit:payload.assets.credit,contextBeat:payload.spoken.script.beats[1]};
   globalThis.drawStoryReelFrame(ctx,null,{...base,time:0,local:0,index:0,beat:payload.spoken.script.beats[0],scene:plan.scenes[0],cover:true,poster:true});
   const coverImage=canvas.toDataURL('image/jpeg',.9).split(',')[1],thumb=document.createElement('canvas');thumb.width=180;thumb.height=320;thumb.getContext('2d').drawImage(canvas,0,0,180,320);const thumbnail=thumb.toDataURL('image/jpeg',.88).split(',')[1];
@@ -31,7 +33,7 @@ export async function encodeStoryReel(payload){
    const s=schedule[i],input=new M.Input({source:new M.BlobSource(new Blob([decode(payload.clips[i])],{type:'video/mp4'})),formats:M.ALL_FORMATS});
    try{const track=await input.getPrimaryVideoTrack();if(!track)throw Error('story-reel-no-video-track');const sink=new M.CanvasSink(track,{poolSize:1}),frames=Math.round((s.end-s.start)*30),first=Math.round(s.footageStart*30),count=Math.min(frames-first,Math.floor(s.footageSeconds*30)),times=Array.from({length:Math.max(0,count)},(_,n)=>n/30),iterator=sink.canvasesAtTimestamps(times)[Symbol.asyncIterator]();let last=-1;
     for(let n=0;n<frames;n++){
-     const time=s.start+n/30,local=n/30,cover=i===0&&local<.8;let shot=null;
+     const time=s.start+n/30,local=n/30,cover=i===0&&local<s.footageStart;let shot=null;
      if(n>=first&&n<first+count){const value=await iterator.next();if(!value.value)throw Error('story-reel-missing-frame');shot=value.value.canvas;if(value.value.timestamp!==last){sourceFrames++;last=value.value.timestamp;}}
      if(shot)footageSeconds+=1/30;else graphicSeconds+=1/30;
      const t=time-lead,cue=timing.cues.find((c,k)=>t>=c.start-.035&&t<Math.min(timing.cues[k+1]?.start??c.end+.15,c.end+.18)),resource=shot?plan.resourceCredits?.find(c=>c.key===plan.scenes[i].resourceKey):null;

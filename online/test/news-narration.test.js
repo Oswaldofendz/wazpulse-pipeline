@@ -105,6 +105,15 @@ test('a reviewed script can replace unsubmitted speech, but cannot race a render
  await store(s.db).lock('visual','fixture',NOW,60000);assert.equal((await s.voice.editScript(id,next)).state,'busy');await store(s.db).unlock('visual','fixture');
  s.db.native.prepare("INSERT INTO narration_requests(story_id,request,updated_at) VALUES(?,'{}',?)").run(id,NOW);assert.equal((await s.voice.editScript(id,next)).state,'not-editable');assert.equal(s.count.speak,0);
 });
+test('script editing uses the frozen complete article only when its source URL matches the approved news',async()=>{
+ const s=fixture();await ensureMotionSchema(s.env.DB);await s.voice.next(id,story,plan);
+ const snapshot={videoSource:{version:'public-article-v2',url:'https://example.test',title:story.title,snippet:'Bybit completó el informe en 2026. Seguirá reservado.'}};
+ s.db.native.prepare("INSERT INTO video_jobs(story_id,state,delivery,kit,plan,created_at,updated_at) VALUES(?,'motion-narration','sent',?,?,?,?)").run(id,JSON.stringify(snapshot),JSON.stringify(plan),NOW,NOW);s.db.native.prepare('INSERT INTO motion_sources(story_id,parent_id) VALUES(?,?)').run(id,id);
+ const next=value();Object.assign(next.beats[0],{voice:'Bybit completó el informe en 2026. Seguirá reservado.',evidence:snapshot.videoSource.snippet});
+ assert.equal((await s.voice.editScript(id,next)).state,'script-ready');assert.match((await s.voice.material(id)).script.text,/2026/);assert.equal(s.count.speak,0);
+ snapshot.videoSource.url='https://unrelated.test';s.db.native.prepare('UPDATE video_jobs SET kit=? WHERE story_id=?').run(JSON.stringify(snapshot),id);assert.equal((await s.voice.editScript(id,next)).state,'invalid-script');
+});
+
 test('uncertain voice completion preserves script and never repeats speech synthesis that day',async()=>{
  let calls=0;const s=fixture({speak:async()=>{calls++;throw Error('response lost');}});await s.voice.next(id,story,plan);assert.equal((await s.voice.next(id,story,plan)).state,'wait');await s.voice.next(id,story,plan);assert.equal(calls,1);const row=await s.voice.material(id);assert.ok(row.script);assert.equal(row.mp3,null);
 });

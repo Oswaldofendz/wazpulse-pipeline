@@ -3,18 +3,25 @@ import {store} from './store.js';
 import {EDGE_PUBLIC_CLIENT,EDGE_CLIENT_VERSION,edgeClientToken} from './vendor/edge-client-v2.js';
 
 export const EDGE_JORGE_SPEAKER='edge-jorge-es-mx';
+export const EDGE_ALVARO_SPEAKER='edge-alvaro-es-es';
+const VOICES={
+ [EDGE_JORGE_SPEAKER]:{name:'Jorge',locale:'es-MX',routeId:'edge-speech-jorge',service:'Microsoft Server Speech Text to Speech Voice (es-MX, JorgeNeural)',shortName:'es-MX-JorgeNeural'},
+ [EDGE_ALVARO_SPEAKER]:{name:'Álvaro',locale:'es-ES',routeId:'edge-speech-alvaro',service:'Microsoft Server Speech Text to Speech Voice (es-ES, AlvaroNeural)',shortName:'es-ES-AlvaroNeural'}
+};
+export const isEdgeSpeaker=speaker=>Object.hasOwn(VOICES,speaker);
+export const edgeVoicePreference=env=>{const speaker=isEdgeSpeaker(env.EDGE_VOICE_SPEAKER)?env.EDGE_VOICE_SPEAKER:EDGE_JORGE_SPEAKER;return{speaker,...VOICES[speaker]};};
 export const edgeSpeechEnabled=env=>env.EDGE_VOICE_ENABLED==='true'&&env.EDGE_VOICE_CLOUD_VERIFIED==='true';
 const failure=(reason,{status,sent=false,retryAt,canFallback=true}={})=>Object.assign(Error(reason),{provider:'edge-speech',canFallback,sent,...(status?{status}:{}),...(retryAt?{retryAt}:{})});
 const escape=value=>value.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
 const validText=text=>typeof text==='string'&&text.trim().length>=15&&text.length<=1100&&!/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(text);
-export function edgeSsml(text){
- if(!validText(text))throw Error('voice-input');
- return "<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='en-US'><voice name='Microsoft Server Speech Text to Speech Voice (es-MX, JorgeNeural)'><prosody pitch='+0Hz' rate='+0%' volume='+0%'>"+escape(text)+'</prosody></voice></speak>';
+export function edgeSsml(text,speaker=EDGE_JORGE_SPEAKER){
+ if(!validText(text)||!isEdgeSpeaker(speaker))throw Error('voice-input');
+ return "<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='en-US'><voice name='"+VOICES[speaker].service+"'><prosody pitch='+0Hz' rate='+0%' volume='+0%'>"+escape(text)+'</prosody></voice></speak>';
 }
 const timestamp=now=>{const d=new Date(now),parts=d.toUTCString().split(' ');return parts[0].slice(0,-1)+' '+parts[2]+' '+parts[1]+' '+parts[3]+' '+parts[4]+' GMT+0000 (Coordinated Universal Time)';};
 const header=(raw,name)=>new RegExp('(?:^|\\r\\n)'+name+':([^\\r\\n]*)','i').exec(raw)?.[1]?.trim();
-export async function requestEdgeAudio(text,{fetcher=fetch,now=Date.now,timeoutMs=25000,id=()=>crypto.randomUUID().replaceAll('-','')}={}){
- const ssml=edgeSsml(text),instant=now(),connectionId=id(),requestId=id();
+export async function requestEdgeAudio(text,{speaker=EDGE_JORGE_SPEAKER,fetcher=fetch,now=Date.now,timeoutMs=25000,id=()=>crypto.randomUUID().replaceAll('-','')}={}){
+ const ssml=edgeSsml(text,speaker),instant=now(),connectionId=id(),requestId=id();
  const url='https://speech.platform.bing.com/consumer/speech/synthesize/readaloud/edge/v1?TrustedClientToken='+EDGE_PUBLIC_CLIENT+'&ConnectionId='+connectionId+'&Sec-MS-GEC='+edgeClientToken(instant)+'&Sec-MS-GEC-Version=2-'+EDGE_CLIENT_VERSION;
  let response;
  try{response=await fetcher(url,{headers:{Upgrade:'websocket','User-Agent':'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36 Edg/143.0.0.0',Origin:'chrome-extension://jdiccldimpdaibmpdkjnbmckianbfold','Cache-Control':'no-cache',Pragma:'no-cache','Sec-WebSocket-Version':'13',Cookie:'muid='+id().toUpperCase()+';'},redirect:'manual',signal:AbortSignal.timeout(10000)});}
@@ -71,8 +78,8 @@ export async function edgeSpeechStatus(env,instant=Date.now()){
  const saved=await store(env.DB).first('SELECT value FROM runtime WHERE key=?','edge_voice_circuit'),circuit=saved?JSON.parse(saved.value):null;
  return{enabled:edgeSpeechEnabled(env),cloudVerified:env.EDGE_VOICE_CLOUD_VERIFIED==='true',accountRequired:false,officialAzureApi:false,remaining:null,remainingStatus:'consumer-service-balance-not-published',minimumIntervalSeconds:15,circuit:circuit?.until>instant?circuit:null};
 }
-export async function synthesizeEdgeSpeech(env,text,{fetcher=fetch,now=Date.now,onProvider,onTranscript,attemptId}={}){
- if(!edgeSpeechEnabled(env))throw failure('edge-voice-disabled');if(!validText(text))throw Error('voice-input');
+export async function synthesizeEdgeSpeech(env,text,{speaker=edgeVoicePreference(env).speaker,fetcher=fetch,now=Date.now,onProvider,onTranscript,attemptId}={}){
+ if(!edgeSpeechEnabled(env))throw failure('edge-voice-disabled');if(!validText(text)||!isEdgeSpeaker(speaker))throw Error('voice-input');
  const db=store(env.DB),instant=now(),saved=await db.first('SELECT value FROM runtime WHERE key=?','edge_voice_circuit'),circuit=saved?JSON.parse(saved.value):null;
  if(circuit?.until>instant)throw failure(circuit.reason,{retryAt:circuit.until});
  if(attemptId){if(!/^[a-f0-9]{32}$/.test(attemptId))throw Error('voice-input');const previous=await db.first('SELECT value FROM runtime WHERE key=?','edge_voice_request:'+attemptId);if(previous&&JSON.parse(previous.value).until>instant)throw failure('edge-voice-unconfirmed',{retryAt:JSON.parse(previous.value).until});}
@@ -80,7 +87,7 @@ export async function synthesizeEdgeSpeech(env,text,{fetcher=fetch,now=Date.now,
  if(!slot)throw failure('edge-voice-throttle',{retryAt:instant+15000,canFallback:false});
  if(attemptId)await db.set('edge_voice_request:'+attemptId,{state:'calling',until:instant+86400000});
  let result;
- try{result=await requestEdgeAudio(text,{fetcher,now});}
+ try{result=await requestEdgeAudio(text,{speaker,fetcher,now});}
  catch(error){
   const reason=error.provider==='edge-speech'?error.message:'edge-voice-unavailable',until=instant+([403,429].includes(error.status)?300000:60000);
   await db.set('edge_voice_circuit',{reason,until,observedAt:instant});
@@ -89,5 +96,5 @@ export async function synthesizeEdgeSpeech(env,text,{fetcher=fetch,now=Date.now,
  }
  if(attemptId)await db.set('edge_voice_request:'+attemptId,{state:'complete',until:instant+86400000}).catch(()=>{});
  if(result.transcript)await onTranscript?.(result.transcript);
- await onProvider?.(EDGE_JORGE_SPEAKER);return result.bytes;
+ await onProvider?.(speaker);return result.bytes;
 }

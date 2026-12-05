@@ -1,6 +1,6 @@
 import{cloudflareQuotaError}from'./media-quota.js';
 import{synthesizeAzureSpeech,JORGE_SPEAKER}from'./azure-speech.js';
-import{synthesizeEdgeSpeech,EDGE_JORGE_SPEAKER}from'./edge-speech.js';
+import{synthesizeEdgeSpeech,isEdgeSpeaker}from'./edge-speech.js';
 import{reserveNarrationAttempt,narrationRetry}from'./video-work-policy.js';
 import{Buffer}from'node:buffer';
 import{store}from'./store.js';
@@ -11,6 +11,7 @@ import{SPEECH_SPACE,CPU_SPEECH_SPACE,submitSpeech,pollSpeech,validSpeech,audioMi
 import{hfPool,hfFailure,nextUtcDay}from'./media-quota.js';
 import{digest}from'./domain.js';
 import{narrationCache}from'./narration-cache.js';
+import{videoSourceSnapshot}from'./video-source.js';
 import{validateCreatorScript,CREATOR_WRITING_VERSION}from'./creator-script.js';
 const DAY=86400000;
 const schemas=[`CREATE TABLE IF NOT EXISTS news_narration(story_id TEXT PRIMARY KEY REFERENCES stories(id),state TEXT NOT NULL DEFAULT 'script',script TEXT,mp3 BLOB,timing TEXT,speaker TEXT NOT NULL DEFAULT 'aquila',day TEXT,error TEXT,updated_at INTEGER NOT NULL)`,`CREATE TABLE IF NOT EXISTS narration_budget(day TEXT PRIMARY KEY,scripts INTEGER NOT NULL DEFAULT 0,voice_calls INTEGER NOT NULL DEFAULT 0,characters INTEGER NOT NULL DEFAULT 0,alignments INTEGER NOT NULL DEFAULT 0)`,`CREATE TABLE IF NOT EXISTS narration_requests(story_id TEXT PRIMARY KEY,request TEXT NOT NULL,state TEXT NOT NULL DEFAULT 'generating',updated_at INTEGER NOT NULL)`];
@@ -20,8 +21,8 @@ const timeout=async(task,ms)=>{let t;try{return await Promise.race([task,new Pro
 export async function synthesizeNarration(env,text,speaker='aquila',{request,onSubmit,onFallback,onProvider,onTranscript,attemptId,connection=withHfConnection,fetcher=fetch,age=0}={}){
  if(typeof text!=='string'||text.length>1100)throw Error('voice-input');
  const backup=async()=>{await onFallback?.();return synthesizeNarration(env,text,env.VIDEO_CPU_VOICE_ENABLED==='true'?'kokoro-alex-es':'estrella',{onSubmit,onFallback,onProvider,connection,fetcher});};
- if(speaker===EDGE_JORGE_SPEAKER&&!request){
-  try{return await synthesizeEdgeSpeech(env,text,{fetcher,onProvider,onTranscript,attemptId});}
+ if(isEdgeSpeaker(speaker)&&!request){
+  try{return await synthesizeEdgeSpeech(env,text,{speaker,fetcher,onProvider,onTranscript,attemptId});}
   catch(error){if(error.provider!=='edge-speech'||!error.canFallback)throw error;await onFallback?.();return synthesizeNarration(env,text,'native-es-es',{onSubmit,onFallback,onProvider,connection,fetcher});}
  }
  if(speaker===JORGE_SPEAKER&&!request){
@@ -104,7 +105,7 @@ export function createNarration(env,{now=Date.now,script=generateNarrative,speak
     if(!request){const reservation=await reserveNarrationAttempt(env,id,'voice',instant);if(!reservation.allowed)return{state:'wait',reason:reservation.reason,until:reservation.until};await db.run('UPDATE narration_budget SET voice_calls=voice_calls+1,characters=characters+? WHERE day=?',narration.text.length,day);}
     await db.run("UPDATE news_narration SET state='voice-calling',day=?,updated_at=? WHERE story_id=?",day,instant,id);
     let suppliedTranscript;
-    const bytes=await timeout(speak(env,narration.text,speaker,{attemptId:id,request:request?JSON.parse(request.request):undefined,age:request?instant-request.updated_at:0,onTranscript:raw=>{suppliedTranscript=raw;},onProvider:value=>db.run('UPDATE news_narration SET speaker=? WHERE story_id=?',value,id),onFallback:()=>db.run("UPDATE narration_requests SET state='fallback' WHERE story_id=?",id),onSubmit:task=>db.run('INSERT OR REPLACE INTO narration_requests(story_id,request,updated_at) VALUES(?,?,?)',id,JSON.stringify(task),instant)}),['qwen-natural-es','native-es-es',JORGE_SPEAKER,EDGE_JORGE_SPEAKER].includes(speaker)?145000:25000);
+    const bytes=await timeout(speak(env,narration.text,speaker,{attemptId:id,request:request?JSON.parse(request.request):undefined,age:request?instant-request.updated_at:0,onTranscript:raw=>{suppliedTranscript=raw;},onProvider:value=>db.run('UPDATE news_narration SET speaker=? WHERE story_id=?',value,id),onFallback:()=>db.run("UPDATE narration_requests SET state='fallback' WHERE story_id=?",id),onSubmit:task=>db.run('INSERT OR REPLACE INTO narration_requests(story_id,request,updated_at) VALUES(?,?,?)',id,JSON.stringify(task),instant)}),isEdgeSpeaker(speaker)||['qwen-natural-es','native-es-es',JORGE_SPEAKER].includes(speaker)?145000:25000);
     if(!validSpeech(bytes))throw Error('voice-format');
     // Validate provider word boundaries against the exact saved script. Invalid
     // metadata falls back to ASR without losing or synthesizing the audio again.
@@ -138,7 +139,10 @@ export function createNarration(env,{now=Date.now,script=generateNarrative,speak
  }
  async function material(id){await ensureNarrationSchema(env.DB);const row=await db.first("SELECT state,script,timing,speaker,error,mp3,(SELECT value FROM runtime WHERE key='narration_script_feedback:'||news_narration.story_id) AS validation_feedback,(SELECT value FROM runtime WHERE key='narration_asr:'||news_narration.story_id) AS alignment_feedback FROM news_narration WHERE story_id=?",id);if(!row)return null;const{validation_feedback,alignment_feedback,...value}=row;return{...value,script:row.script?JSON.parse(row.script):null,timing:row.timing?JSON.parse(row.timing):null,...(validation_feedback?{validationFeedback:JSON.parse(validation_feedback)}:{}),...(alignment_feedback?{alignmentFeedback:JSON.parse(alignment_feedback)}:{})};}
  async function editScript(id,value){
-  await ensureNarrationSchema(env.DB);const job=await db.first("SELECT j.plan,v.title,v.snippet,m.parent_id AS source_id FROM video_jobs j JOIN motion_sources m ON m.story_id=j.story_id JOIN stories s ON s.id=m.parent_id JOIN stories v ON v.id=j.story_id WHERE j.story_id=? AND s.state='approved' AND (?=1 OR (j.state IN ('motion-importing','motion-narration','motion-encoding') AND j.message_id IS NULL AND j.file_id IS NULL AND j.approved_at IS NULL))",id,value?.action==='draft'?1:0);if(!job)return{state:'not-editable'};
+  await ensureNarrationSchema(env.DB);const saved=await db.first("SELECT j.plan,j.kit,v.title,v.snippet,v.source_url,m.parent_id AS source_id FROM video_jobs j JOIN motion_sources m ON m.story_id=j.story_id JOIN stories s ON s.id=m.parent_id JOIN stories v ON v.id=j.story_id WHERE j.story_id=? AND s.state='approved' AND (?=1 OR (j.state IN ('motion-importing','motion-narration','motion-encoding') AND j.message_id IS NULL AND j.file_id IS NULL AND j.approved_at IS NULL))",id,value?.action==='draft'?1:0);if(!saved)return{state:'not-editable'};
+  // Editing and generation must use the same frozen article, not a shorter
+  // parent RSS excerpt that can no longer support the reviewed script.
+  const job=videoSourceSnapshot(saved,JSON.parse(saved.kit));
   if(value?.action==='align'){const audio=await db.first("SELECT state,error FROM news_narration WHERE story_id=? AND mp3 IS NOT NULL AND (state IN ('align','ready') OR (state='align-wait' AND error IN ('alignment-time','alignment-empty','alignment-transcript-mismatch')))",id);if(!audio)return{state:'voice-required'};if(audio.state==='align-wait')await env.DB.batch([env.DB.prepare("UPDATE news_narration SET state='align',error=NULL WHERE story_id=?").bind(id),env.DB.prepare('DELETE FROM runtime WHERE key=?').bind('narration_retry:'+id)]);const result=await next(id,job,JSON.parse(job.plan));if(['alignment-ready','ready'].includes(result.state))await db.run("UPDATE video_jobs SET lease_until=0,error=NULL WHERE story_id=? AND state='motion-narration' AND file_id IS NULL AND message_id IS NULL AND approved_at IS NULL",id);return result;}
   if(value?.action==='draft'){
    if(!value.feedback){const cached=await cachedScript(job,JSON.parse(job.plan));if(cached)return{state:'candidate',script:cached,reused:true};}

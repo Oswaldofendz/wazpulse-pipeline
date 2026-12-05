@@ -2,11 +2,19 @@
 // the original voice pitch; all subtitle times follow the same tempo change.
 export const NEWS_VOICE_DELIVERY={version:'news-upbeat-v1',tempo:1.07};
 export const JORGE_VOICE_DELIVERY={version:'news-tempo-v1',tempo:1.25};
+// Match the reference's approximate spoken pace, not an arbitrary multiplier
+// for every voice. Applied after editing pauses; original pitch stays intact.
+export const REFERENCE_VOICE_DELIVERY={version:'news-reference-v1',targetWpm:195,minTempo:.9,maxTempo:1.25};
 export function energizeSpeech(samples,rate,timing,profile){
  if(!profile)return{samples,timing,delivery:null};
- const tempo=profile.tempo;
- const tempoOnly=profile.version==='news-tempo-v1';
- if(!['news-upbeat-v1','news-tempo-v1'].includes(profile.version)||!Number.isFinite(tempo)||tempo<(tempoOnly?1:1.03)||tempo>(tempoOnly?1.25:1.12)||!(samples instanceof Float32Array)||samples.length<rate||!Number.isFinite(rate)||rate<8000||rate>96000)throw Error('voice-delivery-input');
+ const adaptive=profile.version==='news-reference-v1',tempoOnly=profile.version==='news-tempo-v1'||adaptive;
+ if(!(samples instanceof Float32Array)||!Number.isFinite(rate)||rate<8000||rate>96000||samples.length<rate)throw Error('voice-delivery-input');
+ const count=timing.words?.length,measuredWpm=count*60/(samples.length/rate);
+ if(adaptive&&(!Number.isInteger(count)||count<1||!Number.isFinite(profile.targetWpm)||profile.targetWpm<170||profile.targetWpm>210||!Number.isFinite(profile.minTempo)||profile.minTempo<.9||profile.minTempo>1||!Number.isFinite(profile.maxTempo)||profile.maxTempo<1||profile.maxTempo>1.25))throw Error('voice-delivery-input');
+ const tempo=adaptive?Math.max(profile.minTempo,Math.min(profile.maxTempo,profile.targetWpm/measuredWpm)):profile.tempo;
+ if(!['news-upbeat-v1','news-tempo-v1','news-reference-v1'].includes(profile.version)||!Number.isFinite(tempo)||tempo<(adaptive?profile.minTempo:tempoOnly?1:1.03)||tempo>(tempoOnly?1.25:1.12))throw Error('voice-delivery-input');
+ const delivery={version:profile.version,tempo,pitchPreserved:true,...(adaptive?{targetWpm:profile.targetWpm,measuredWpm,outputWpm:measuredWpm*tempo}:{})};
+ if(tempo===1&&tempoOnly)return{samples,timing,delivery};
  const length=Math.round(samples.length/tempo),output=new Float32Array(length),window=Math.round(rate*.04),overlap=Math.round(rate*.016),hop=window-overlap,search=Math.round(rate*.012),coarse=Math.max(2,Math.round(rate*.001));
  output.set(samples.subarray(0,Math.min(window,length)));
  for(let position=hop;position<length;position+=hop){
@@ -42,5 +50,5 @@ export function energizeSpeech(samples,rate,timing,profile){
  for(let i=0;i<output.length;i++)output[i]=.92*Math.tanh(output[i]*drive/.92);
  }
  const map=t=>t/tempo,word=w=>({...w,start:map(w.start),end:map(w.end)});
- return{samples:output,timing:{...timing,words:timing.words.map(word),cues:timing.cues.map(c=>({...c,start:map(c.start),end:map(c.end),words:c.words.map(word)})),beatStarts:timing.beatStarts.map(map),speechEnd:map(timing.speechEnd)},delivery:{version:profile.version,tempo,pitchPreserved:true}};
+ return{samples:output,timing:{...timing,words:timing.words.map(word),cues:timing.cues.map(c=>({...c,start:map(c.start),end:map(c.end),words:c.words.map(word)})),beatStarts:timing.beatStarts.map(map),speechEnd:map(timing.speechEnd)},delivery};
 }

@@ -132,7 +132,17 @@ export function createMotionVideos(env,{fetcher=fetch,now=Date.now,images,submit
    // Retired local ceilings are not provider quotas. Release only unfinished
    // jobs; real provider cooldowns and uncertain deliveries remain untouched.
    await db.run("UPDATE video_jobs SET lease_until=0,error=NULL WHERE state IN ('motion-narration','motion-images','motion-wait') AND error IN ('script-budget','voice-budget','alignment-budget','motion-daily-cap') AND delivery='sent' AND file_id IS NULL AND message_id IS NULL AND approved_at IS NULL");
-   job=await db.first("SELECT * FROM video_jobs WHERE state IN ('motion-images','motion-clips','motion-wait','motion-narration','motion-encoding','motion-rendering') AND lease_until<=? ORDER BY CASE WHEN updated_at<? THEN 0 ELSE 1 END,CASE WHEN state IN ('motion-encoding','motion-rendering') THEN 0 WHEN EXISTS(SELECT 1 FROM narration_requests n WHERE n.story_id=video_jobs.story_id AND n.state='generating') THEN 1 WHEN EXISTS(SELECT 1 FROM news_narration n WHERE n.story_id=video_jobs.story_id AND n.mp3 IS NOT NULL) THEN 2 WHEN state IN ('motion-clips','motion-wait') THEN 3 WHEN EXISTS(SELECT 1 FROM news_narration n WHERE n.story_id=video_jobs.story_id AND n.script IS NOT NULL) THEN 4 ELSE 5 END,lease_until,created_at LIMIT 1",instant,instant-300000);
+   // Alternate a ready-material turn with the ordinary aging queue. A stream
+   // of failing GPU jobs must not hold up an edition whose clips are complete;
+   // a stream of fresh editions must not starve older work either. The visual
+   // lock serializes this flag, and provider leases/uncertain speech still hold.
+   const completedTurn=await db.first('SELECT value FROM runtime WHERE key=?','video_ready_material_turn');
+   if(completedTurn?.value!=='true')job=await db.first("SELECT j.* FROM video_jobs j JOIN news_narration n ON n.story_id=j.story_id WHERE j.state IN ('motion-narration','motion-encoding','motion-rendering') AND j.delivery='sent' AND j.file_id IS NULL AND j.message_id IS NULL AND j.approved_at IS NULL AND j.lease_until<=? AND n.state IN ('voice','align','ready') AND n.script IS NOT NULL AND json_array_length(j.plan,'$.scenes')>=3 AND (SELECT COUNT(*) FROM motion_clips c WHERE c.story_id=j.story_id AND c.state='ready')=json_array_length(j.plan,'$.scenes') AND NOT EXISTS(SELECT 1 FROM narration_requests r WHERE r.story_id=j.story_id AND r.state='generating') ORDER BY j.created_at LIMIT 1",instant);
+   if(job)await db.set('video_ready_material_turn',true);
+   else{
+    if(completedTurn)await db.run('DELETE FROM runtime WHERE key=?','video_ready_material_turn');
+    job=await db.first("SELECT * FROM video_jobs WHERE state IN ('motion-images','motion-clips','motion-wait','motion-narration','motion-encoding','motion-rendering') AND lease_until<=? ORDER BY CASE WHEN updated_at<? THEN 0 ELSE 1 END,CASE WHEN state IN ('motion-encoding','motion-rendering') THEN 0 WHEN EXISTS(SELECT 1 FROM narration_requests n WHERE n.story_id=video_jobs.story_id AND n.state='generating') THEN 1 WHEN EXISTS(SELECT 1 FROM news_narration n WHERE n.story_id=video_jobs.story_id AND n.mp3 IS NOT NULL) THEN 2 WHEN state IN ('motion-clips','motion-wait') THEN 3 WHEN EXISTS(SELECT 1 FROM news_narration n WHERE n.story_id=video_jobs.story_id AND n.script IS NOT NULL) THEN 4 ELSE 5 END,lease_until,created_at LIMIT 1",instant,instant-300000);
+   }
    if(!job){
     const pending=await db.first("SELECT key,value FROM runtime WHERE key LIKE 'video_source_pending:%' AND json_extract(value,'$.retryAt')<=? ORDER BY json_extract(value,'$.retryAt') LIMIT 1",instant);
     if(pending){const claimed=await db.run("UPDATE runtime SET value=json_set(value,'$.retryAt',?) WHERE key=? AND value=?",instant+90000,pending.key,pending.value);if(claimed.meta?.changes){const result=await enqueue(JSON.parse(pending.value).parentId);if(!['source-fetch-pending','storage-paused'].includes(result.state))await db.run('DELETE FROM runtime WHERE key=?',pending.key);return{state:'motion-source-retry',outcome:result.state,id:result.id};}}
@@ -315,11 +325,11 @@ export function createMotionVideos(env,{fetcher=fetch,now=Date.now,images,submit
   const source=await db.first("SELECT j.*,m.parent_id FROM video_jobs j JOIN motion_sources m ON m.story_id=j.story_id JOIN stories s ON s.id=m.parent_id WHERE j.story_id=? AND j.delivery='sent' AND j.state IN ('review','approved') AND s.state='approved'",sourceId);
   if(!source)return{state:'source-review-required'};const old=JSON.parse(source.plan);if(old.mode!=='generative-motion'||old.voice&&!creator())return{state:'not-recoverable'};
   const parent=await db.first('SELECT * FROM stories WHERE id=?',source.parent_id),preferred=creator()?creatorPlan(parent,JSON.parse(source.kit),env):{...old,version:'news-motion-v3',voice:'aquila'};
-  if(old.voice===preferred.voice&&JSON.stringify(old.voiceDelivery)===JSON.stringify(preferred.voiceDelivery))return{state:'not-recoverable'};
+  if(old.voice===preferred.voice&&JSON.stringify(old.voiceDelivery)===JSON.stringify(preferred.voiceDelivery)&&old.visualPace===preferred.visualPace)return{state:'not-recoverable'};
   // A voice revision keeps the reviewed writing and shot selection. Only a
   // different voice/profile creates an edition; repeat clicks return its ID.
-  const ratio=(old.voiceDelivery?.tempo||1)/(preferred.voiceDelivery?.tempo||1),base=old.voice?{...old,voice:preferred.voice,voiceDelivery:preferred.voiceDelivery,...(old.minSeconds?{minSeconds:old.minSeconds*ratio}:{}),...(old.targetSeconds?{targetSeconds:old.targetSeconds*ratio}:{})}:preferred;
-  const identity=JSON.stringify({voice:base.voice,delivery:base.voiceDelivery||null});
+  const ratio=(old.voiceDelivery?.tempo||old.voiceDelivery?.maxTempo||1)/(preferred.voiceDelivery?.tempo||preferred.voiceDelivery?.maxTempo||1),base=old.voice?{...old,voice:preferred.voice,voiceDelivery:preferred.voiceDelivery,...(preferred.visualPace?{visualPace:preferred.visualPace}:{}),...(old.minSeconds?{minSeconds:old.minSeconds*ratio}:{}),...(old.targetSeconds?{targetSeconds:old.targetSeconds*ratio}:{})}:preferred;
+  const identity=JSON.stringify({voice:base.voice,delivery:base.voiceDelivery||null,...(base.visualPace?{visualPace:base.visualPace}:{})});
   const id=(await digest(sourceId+'|narrated-edition-v2|'+identity)).slice(0,32),existing=await db.first('SELECT state FROM video_jobs WHERE story_id=?',id);if(existing)return{id,...existing};
   const plan={...base,reusedFrom:sourceId,scenes:base.scenes.map((s,i)=>({...s,clipPosition:i}))},instant=now();
   await env.DB.batch([

@@ -32,6 +32,18 @@ test('waiting narration gets a turn despite a newer job with a higher normal cli
  assert.equal(s.db.native.prepare('SELECT updated_at FROM video_jobs WHERE story_id=?').get(aged).updated_at,s.st.now);
 });
 
+test('completed clips alternate with aged work while provider leases still prevent a new voice attempt',async()=>{
+ const s=await fixture(),old=await s.motion.enqueue(parent);await ensureNarrationSchema(s.env.DB);const fresh='f'.repeat(32),row=s.db.native.prepare('SELECT kit,plan FROM video_jobs WHERE story_id=?').get(old.id),plan={...JSON.parse(row.plan),voice:'native-es-es'};
+ s.db.native.prepare('UPDATE video_jobs SET updated_at=? WHERE story_id=?').run(NOW-600000,old.id);
+ s.db.native.prepare("INSERT INTO stories(id,event_key,title,source,source_url,published_at,priority,snippet,state,created_at) SELECT ?,?,title,source,source_url,published_at,priority,snippet,'approved',? FROM stories WHERE id=?").run(fresh,fresh,NOW,parent);
+ s.db.native.prepare("INSERT INTO video_jobs(story_id,state,delivery,kit,plan,created_at,updated_at) VALUES(?,'motion-narration','sent',?,?,?,?)").run(fresh,row.kit,JSON.stringify(plan),NOW,NOW);s.db.native.prepare('INSERT INTO motion_sources(story_id,parent_id) VALUES(?,?)').run(fresh,parent);
+ s.db.native.prepare("INSERT INTO news_narration(story_id,state,script,updated_at) VALUES(?,'voice','{}',?)").run(fresh,NOW);for(let i=0;i<plan.scenes.length;i++)s.db.native.prepare("INSERT INTO motion_clips(story_id,position,state,updated_at) VALUES(?,?,'ready',?)").run(fresh,i,NOW);
+ const voiced=[];let ordinary=0;const controller=createMotionVideos(s.env,{now:()=>s.st.now,fetcher:s.fetcher,narration:{next:async id=>{voiced.push(id);return{state:'script-ready'};}},images:{next:async()=>{ordinary++;return{state:'preparing-images'};}}});
+ await controller.step();assert.deepEqual(voiced,[fresh]);assert.equal(ordinary,0);await controller.step();assert.equal(ordinary,1);assert.equal(voiced.length,1);
+ s.db.native.prepare('UPDATE video_jobs SET lease_until=? WHERE story_id=?').run(NOW+60000,fresh);await controller.step();assert.equal(voiced.length,1);assert.equal(ordinary,1);assert.ok(s.db.native.prepare('SELECT lease_until FROM video_jobs WHERE story_id=?').get(old.id).lease_until>NOW);
+ s.st.now=NOW+60001;await controller.step();assert.deepEqual(voiced,[fresh,fresh]);assert.equal(s.st.submits,0);
+});
+
 test('pressing create video again answers with its actual stage and cannot create another job or spam repeated notices',async()=>{
  const s=await fixture(),answers=[],messages=[];await s.motion.enqueue(parent,'123');
  const fetcher=async(url,o={})=>{if(url.endsWith('/answerCallbackQuery'))answers.push(JSON.parse(o.body).text);if(url.endsWith('/sendMessage'))messages.push(JSON.parse(o.body));return s.fetcher(url,o);};
