@@ -1,5 +1,6 @@
 import test from'node:test';import assert from'node:assert/strict';
-import{creatorPlan,validateCreatorScript,creatorPhotographPrompt,normalizeCreatorNumbers,composeCreatorSpeech,generateCreatorScript}from'../src/creator-script.js';
+import{creatorPlan,validateCreatorScript,creatorPhotographPrompt,normalizeCreatorNumbers,composeCreatorSpeech,generateCreatorScript,CREATOR_WRITING_VERSION}from'../src/creator-script.js';
+import{digest}from'../src/domain.js';
 import{submitSpeech,pollSpeech,validSpeech,audioMime,SPEECH_SPACE}from'../src/hf-speech.js';
 import{synthesizeNarration,createNarration}from'../src/news-narration.js';
 import{setup,NOW}from'./helpers.js';import{motionPrompt}from'../src/hf-motion.js';
@@ -80,9 +81,21 @@ test('new creator scripts request varied spoken rhythm and protect the completed
  const p=creatorPlan(story,kit);let input;
  const env={AI:{run:async(model,args)=>{input=args;return{response:sample()};}}};
  const result=await generateCreatorScript(env,story,p),payload=JSON.parse(input.messages[1].content);
- assert.equal(result.writingPolicy,'conversational-news-v8');assert.deepEqual(payload.limits.rhythm.opening.targetWords,[4,12]);assert.deepEqual(payload.limits.rhythm.development.targetWords,[16,28]);assert.doesNotMatch(input.messages[0].content,/cada voice debe tener entre 11 y 15/);assert.match(input.messages[0].content,/No retrases el dato principal/);
+ assert.equal(result.writingPolicy,'conversational-news-v9');assert.deepEqual(payload.limits.rhythm.opening.targetWords,[4,12]);assert.deepEqual(payload.limits.rhythm.development.targetWords,[16,28]);assert.doesNotMatch(input.messages[0].content,/cada voice debe tener entre 11 y 15/);assert.match(input.messages[0].content,/No retrases el dato principal/);
  const intro=sample();intro.beats[0].voice='En este vídeo, Bybit tiene listo el informe sobre su hackeo.';
  assert.ok(validateCreatorScript(story,p,intro));await assert.rejects(generateCreatorScript({AI:{run:async()=>({response:intro})}},story,p),/script-empty-opening/);
+});
+
+test('new narration replaces an obsolete writing cache once, reuses the current policy and leaves completed audio intact',async()=>{
+ const s=setup(),p=creatorPlan(story,kit),ids=['3'.repeat(32),'4'.repeat(32),'5'.repeat(32)];
+ for(const id of ids)s.db.native.prepare("INSERT INTO stories(id,event_key,title,source,source_url,published_at,priority,snippet,state,created_at) VALUES(?,?,?,'Fixture','https://example.test',?,100,?,'approved',?)").run(id,id,story.title,NOW,story.snippet,NOW);
+ const key='news_script_cache:'+await digest(JSON.stringify({title:story.title,excerpt:story.snippet,source:p.source,version:p.version,edit:p.edit,writingPolicy:CREATOR_WRITING_VERSION,scenes:p.scenes.map(x=>({title:x.title,detail:x.promptDetail||x.detail}))})),obsolete={...validateCreatorScript(story,p,sample()),writingPolicy:'conversational-news-v8'};
+ s.db.native.prepare('INSERT INTO runtime(key,value) VALUES(?,?)').run(key,JSON.stringify(obsolete));let scripts=0;
+ const narrator=createNarration(s.env,{now:()=>NOW,script:async()=>{scripts++;return{...validateCreatorScript(story,p,sample()),writingPolicy:CREATOR_WRITING_VERSION};},speak:async()=>{throw Error('No speech request expected');}});
+ assert.equal((await narrator.next(ids[0],story,p)).state,'script-ready');assert.equal(scripts,1);
+ assert.deepEqual(await narrator.next(ids[1],story,p),{state:'script-ready',reused:true});assert.equal(scripts,1);assert.equal((await narrator.material(ids[1])).script.writingPolicy,CREATOR_WRITING_VERSION);
+ s.db.native.prepare("INSERT INTO news_narration(story_id,state,script,mp3,timing,speaker,updated_at) VALUES(?,'ready',?,?,?,'edge-jorge-es-mx',?)").run(ids[2],JSON.stringify(obsolete),WAV,JSON.stringify({kind:'asr-aligned'}),NOW);
+ const completed=await narrator.next(ids[2],story,p);assert.equal(completed.state,'ready');assert.equal(completed.script.writingPolicy,'conversational-news-v8');assert.equal(scripts,1);
 });
 
 test('a named expert can lead an attributed story without being replaced by the asset, while uncertainty and Spanish labels stay enforced',()=>{

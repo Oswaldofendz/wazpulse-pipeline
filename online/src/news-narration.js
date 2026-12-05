@@ -61,14 +61,17 @@ export async function synthesizeNarration(env,text,speaker='aquila',{request,onS
 }
 export function createNarration(env,{now=Date.now,script=generateNarrative,speak=synthesizeNarration,transcribe}={}){
  const db=store(env.DB),cache=narrationCache(env,{now});
- const scriptKey=async(story,plan)=>'news_script_cache:'+await digest(JSON.stringify({title:story.title,excerpt:story.snippet,source:plan.source,version:plan.version||'legacy',edit:plan.edit,scenes:plan.scenes.map(s=>({title:s.title,detail:s.promptDetail||s.detail}))}));
+ const scriptKey=async(story,plan)=>'news_script_cache:'+await digest(JSON.stringify({title:story.title,excerpt:story.snippet,source:plan.source,version:plan.version||'legacy',edit:plan.edit,...(plan.edit==='creator-v1'?{writingPolicy:CREATOR_WRITING_VERSION}:{}),scenes:plan.scenes.map(s=>({title:s.title,detail:s.promptDetail||s.detail}))}));
  async function cachedScript(story,plan){
   const key=await scriptKey(story,plan),saved=await db.first('SELECT value FROM runtime WHERE key=?',key);
-  if(saved){try{return validateNarrative(story,plan,JSON.parse(saved.value));}catch{await db.run('DELETE FROM runtime WHERE key=?',key);}}
+  // New requests follow the current writing policy. Audio/scripts already
+  // accepted by a job are handled before this cache and remain untouched.
+  const validateCached=value=>{if(plan.edit==='creator-v1'&&value.writingPolicy!==CREATOR_WRITING_VERSION)throw Error('script-writing-policy');const checked=validateNarrative(story,plan,value);return plan.edit==='creator-v1'?{...checked,writingPolicy:CREATOR_WRITING_VERSION}:checked;};
+  if(saved){try{return validateCached(JSON.parse(saved.value));}catch{await db.run('DELETE FROM runtime WHERE key=?',key);}}
   const parent=story.id||story.source_id;if(!parent)return null;
   let rows;
   try{rows=await db.all("SELECT n.script FROM news_narration n JOIN motion_sources m ON m.story_id=n.story_id JOIN video_jobs j ON j.story_id=n.story_id WHERE m.parent_id=? AND n.script IS NOT NULL AND json_extract(j.plan,'$.version')=? ORDER BY n.updated_at DESC LIMIT 3",parent,plan.version||'legacy');}catch(error){if(/no such table/i.test(error.message))return null;throw error;}
-  for(const row of rows){try{const value=validateNarrative(story,plan,JSON.parse(row.script));await db.set(key,value);return value;}catch{}}
+  for(const row of rows){try{const value=validateCached(JSON.parse(row.script));await db.set(key,value);return value;}catch{}}
   return null;
  }
  async function next(id,story,plan){

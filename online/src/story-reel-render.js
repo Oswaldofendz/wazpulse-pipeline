@@ -21,7 +21,7 @@ export async function encodeStoryReel(payload){
  try{
   const raw=await ac.decodeAudioData(decode(payload.spoken.audio).buffer),plan=payload.plan;
   if(raw.duration<plan.minSeconds-1||raw.duration>plan.maxSeconds)throw Error('story-reel-voice-duration');
-  const calibrated=globalThis.calibrateSpeech(raw.getChannelData(0),48000,payload.spoken.timing),cut=Math.round(calibrated.trim*48000),edited=globalThis.tightenSpeech(raw.getChannelData(0).subarray(cut),48000,calibrated.timing),polished=plan.voiceDelivery?{...edited,...globalThis.energizeSpeech(edited.samples,48000,edited.timing,plan.voiceDelivery)}:edited,timing=polished.timing,lead=.08,duration=Math.ceil((polished.samples.length/48000+lead+.22)*30)/30;
+  const calibrated=globalThis.calibrateSpeech(raw.getChannelData(0),48000,payload.spoken.timing),cut=Math.round(calibrated.trim*48000),edited=globalThis.tightenSpeech(raw.getChannelData(0).subarray(cut),48000,calibrated.timing,plan.speechPauses),polished=plan.voiceDelivery?{...edited,...globalThis.energizeSpeech(edited.samples,48000,edited.timing,plan.voiceDelivery)}:edited,timing=polished.timing,lead=.08,duration=Math.ceil((polished.samples.length/48000+lead+.22)*30)/30;
   if(duration<plan.minSeconds||duration>plan.maxSeconds)throw Error('story-reel-duration');
   const mixed=ac.createBuffer(1,Math.ceil(duration*48000),48000),samples=mixed.getChannelData(0);let peak=0,sum=0;for(const x of polished.samples){peak=Math.max(peak,Math.abs(x));sum+=x*x;}const rms=Math.sqrt(sum/polished.samples.length);if(rms<.001)throw Error('story-reel-silent-voice');
   const gain=Math.min(3,.82/peak,.15/rms);for(let i=0;i<polished.samples.length;i++)samples[i+Math.round(lead*48000)]=polished.samples[i]*gain;
@@ -47,7 +47,7 @@ export async function encodeStoryReel(payload){
   video.close();await audioTask;await out.finalize();if(sourceFrames<30||Math.abs(renderedFrames/30-duration)>.05||target.buffer.byteLength>8500000)throw Error('story-reel-output');
   const base64=await new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result.split(',')[1]);f.readAsDataURL(new Blob([target.buffer],{type:'video/mp4'}));});
   if(payload.stageOutput)globalThis.__waEncodedVideo=base64;
-  return{base64:payload.stageOutput?undefined:base64,...(payload.stageOutput?{encodedChars:base64.length,encodedBytes:target.buffer.byteLength}:{}),thumbnail,coverImage,coverTimestampMs:0,duration,width:1080,height:1920,fps:30,codec:'h264',audioCodec:'aac',originalFrames:sourceFrames,renderedFrames,footageSeconds,graphicSeconds,shots:schedule.length,presentation:plan.presentation,speechTiming:{trim:calibrated.trim,removedSilence:polished.removedSeconds,delivery:polished.delivery||null}};
+  return{base64:payload.stageOutput?undefined:base64,...(payload.stageOutput?{encodedChars:base64.length,encodedBytes:target.buffer.byteLength}:{}),thumbnail,coverImage,coverTimestampMs:0,duration,width:1080,height:1920,fps:30,codec:'h264',audioCodec:'aac',originalFrames:sourceFrames,renderedFrames,footageSeconds,graphicSeconds,shots:schedule.length,presentation:plan.presentation,speechTiming:{trim:calibrated.trim,removedSilence:polished.removedSeconds,...(plan.speechPauses?{pausePolicy:plan.speechPauses,pauseCuts:edited.cuts}:{}),delivery:polished.delivery||null}};
  }finally{await ac.close();}
 }
 export async function renderStoryReel(env,plan,clips,spoken){

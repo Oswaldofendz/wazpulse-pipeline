@@ -1,8 +1,9 @@
 // Remove only measured near-silence BETWEEN aligned words. Never speed up,
 // synthesize, cut or rearrange a spoken word to manufacture a faster delivery.
-export function tightenSpeech(samples,rate,timing){
+export function tightenSpeech(samples,rate,timing,policy){
  if(!(samples instanceof Float32Array)||!Number.isFinite(rate)||rate<8000||!timing.words?.length)throw Error('speech-edit-input');
- const cuts=[],hop=Math.max(1,Math.round(rate*.01)),budget=Math.min(2.4,samples.length/rate*.1);let removed=0;
+ if(policy&&policy!=='news-pauses-v2')throw Error('speech-edit-policy');
+ const balanced=policy==='news-pauses-v2',candidates=[],cuts=[],hop=Math.max(1,Math.round(rate*.01)),budget=balanced?Math.min(4,samples.length/rate*.15):Math.min(2.4,samples.length/rate*.1);let removed=0;
  for(let i=0;i<timing.words.length-1;i++){
   const left=timing.words[i],right=timing.words[i+1],a=Math.max(0,Math.ceil((left.end+.07)*rate)),b=Math.min(samples.length,Math.floor((right.start-.07)*rate));
   if((b-a)/rate<.45||removed>=budget)continue;
@@ -11,9 +12,20 @@ export function tightenSpeech(samples,rate,timing){
    if(quiet&&start<0)start=n;if((!quiet||end===b)&&start>=0){const last=quiet?end:n;if(!best||last-start>best.end-best.start)best={start,end:last};start=-1;}
   }
   if(!best||(best.end-best.start)/rate<.4)continue;
-  const keep=/[.!?]$/.test(left.text)?0.28:0.20,max=Math.min((best.end-best.start)/rate-keep,budget-removed);if(max<.12)continue;
+  // A quiet interval is not automatically dead air. Keep short breaths intact,
+  // respect punctuation and collect every candidate before sharing the budget.
+  // The legacy edit consumed it at the start, leaving later pauses untouched.
+  if(balanced&&right.start-left.end<=.65)continue;
+  const quietSeconds=(best.end-best.start)/rate,kind=/[!?]["”')]*$/.test(left.text)?'question':/[.]["”')]*$/.test(left.text)?'sentence':/[,;:]["”')]*$/.test(left.text)?'clause':'unmarked';
+  const keep=balanced?Math.max(quietSeconds*.45,kind==='question'?.34:kind==='sentence'?.30:kind==='clause'?.20:.27):/[.!?]$/.test(left.text)?0.28:0.20;
+  const max=balanced?quietSeconds-keep:Math.min(quietSeconds-keep,budget-removed);if(max<.12)continue;
+  if(balanced){candidates.push({...best,seconds:max,kind});continue;}
   const frames=Math.floor(max*rate),middle=Math.floor((best.start+best.end)/2),from=middle-Math.floor(frames/2),to=from+frames;
   cuts.push({from:from/rate,to:to/rate});removed+=frames/rate;
+ }
+ if(balanced){
+  const requested=candidates.reduce((n,c)=>n+c.seconds,0),share=requested?Math.min(1,budget/requested):0;
+  for(const candidate of candidates){const frames=Math.floor(candidate.seconds*share*rate);if(frames<Math.ceil(.04*rate))continue;const middle=Math.floor((candidate.start+candidate.end)/2),from=middle-Math.floor(frames/2);cuts.push({from:from/rate,to:(from+frames)/rate,kind:candidate.kind});removed+=frames/rate;}
  }
  if(!cuts.length)return{samples,timing,removedSeconds:0,cuts:[]};
  const output=new Float32Array(samples.length-Math.round(removed*rate));let source=0,target=0;

@@ -151,6 +151,15 @@ test('operator voice revisions preserve reviewed scenes and delivered editions a
  assert.equal((await controller.narratedEdition(edition.id)).state,'source-review-required');s.db.native.prepare("UPDATE video_jobs SET state='review' WHERE story_id=?").run(edition.id);assert.equal((await controller.narratedEdition(edition.id)).state,'not-recoverable');
 });
 
+test('a pause-only revision gets its own deduplicated edition without altering the delivered video',async()=>{
+ const s=await fixture(),old=await s.motion.enqueue(parent),original=JSON.parse(s.db.native.prepare('SELECT plan FROM video_jobs WHERE story_id=?').get(old.id).plan),previous={...original,version:'news-motion-v10',edit:'creator-v1',voice:'edge-jorge-es-mx',voiceDelivery:{version:'news-reference-v1',targetWpm:195,minTempo:.9,maxTempo:1.25},visualPace:'news-visual-v2'};
+ s.db.native.prepare("UPDATE video_jobs SET plan=?,state='review',message_id='delivered' WHERE story_id=?").run(JSON.stringify(previous),old.id);
+ Object.assign(s.env,{VIDEO_NARRATION_ENABLED:'true',VIDEO_CREATOR_ENABLED:'true',EDGE_VOICE_ENABLED:'true',EDGE_VOICE_CLOUD_VERIFIED:'true',VIDEO_REFERENCE_DELIVERY_ENABLED:'true'});
+ const controller=createMotionVideos(s.env,{now:()=>s.st.now,fetcher:s.fetcher}),edition=await controller.narratedEdition(old.id);assert.equal(edition.state,'motion-importing');assert.equal((await controller.narratedEdition(old.id)).id,edition.id);
+ const saved=JSON.parse(s.db.native.prepare('SELECT plan FROM video_jobs WHERE story_id=?').get(edition.id).plan);assert.equal(saved.speechPauses,'news-pauses-v2');assert.equal(saved.voice,previous.voice);assert.deepEqual(saved.voiceDelivery,previous.voiceDelivery);assert.equal(s.st.submits,0);
+ assert.deepEqual(JSON.parse(s.db.native.prepare('SELECT plan FROM video_jobs WHERE story_id=?').get(old.id).plan),previous);
+});
+
 test('creator jobs validate and prepare their expressive narration before spending quota on images or clips',async()=>{
  const s=await fixture(),order=[];await ensureNarrationSchema(s.env.DB);s.env.VIDEO_CREATOR_ENABLED='true';s.env.VIDEO_NARRATION_ENABLED='true';let spoken=0;
  const controller=createMotionVideos(s.env,{fetcher:s.fetcher,now:()=>s.st.now,narration:{next:async()=>{order.push('voice');return ++spoken===1?{state:'wait',reason:'pending',until:s.st.now+60000}:{state:'ready',script:{beats:[{voice:'Bybit mantiene reservado su informe forense completado sobre el ataque.',headline:'Bybit reserva su informe',evidenceIds:['source.t0']},{voice:'Los primeros informes forenses del caso datan del año 2025.',headline:'Los informes iniciales',evidenceIds:['source.e0']},{voice:'Según la fuente, revelar más detalles podría ayudar a los atacantes.',headline:'El motivo de la reserva',evidenceIds:['source.e1']},{voice:'Es una investigación sobre el ataque anterior, no un anuncio de otro hackeo.',headline:'Una investigación del ataque',evidenceIds:['source.t0']}]},audio:'cached',timing:{}};}},images:{next:async()=>{order.push('images');return{state:'preparing-images'};}},submit:async()=>{throw Error('GPU must not start before narration');}});

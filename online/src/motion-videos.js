@@ -325,11 +325,11 @@ export function createMotionVideos(env,{fetcher=fetch,now=Date.now,images,submit
   const source=await db.first("SELECT j.*,m.parent_id FROM video_jobs j JOIN motion_sources m ON m.story_id=j.story_id JOIN stories s ON s.id=m.parent_id WHERE j.story_id=? AND j.delivery='sent' AND j.state IN ('review','approved') AND s.state='approved'",sourceId);
   if(!source)return{state:'source-review-required'};const old=JSON.parse(source.plan);if(old.mode!=='generative-motion'||old.voice&&!creator())return{state:'not-recoverable'};
   const parent=await db.first('SELECT * FROM stories WHERE id=?',source.parent_id),preferred=creator()?creatorPlan(parent,JSON.parse(source.kit),env):{...old,version:'news-motion-v3',voice:'aquila'};
-  if(old.voice===preferred.voice&&JSON.stringify(old.voiceDelivery)===JSON.stringify(preferred.voiceDelivery)&&old.visualPace===preferred.visualPace)return{state:'not-recoverable'};
+  if(old.voice===preferred.voice&&JSON.stringify(old.voiceDelivery)===JSON.stringify(preferred.voiceDelivery)&&old.visualPace===preferred.visualPace&&old.speechPauses===preferred.speechPauses)return{state:'not-recoverable'};
   // A voice revision keeps the reviewed writing and shot selection. Only a
   // different voice/profile creates an edition; repeat clicks return its ID.
-  const ratio=(old.voiceDelivery?.tempo||old.voiceDelivery?.maxTempo||1)/(preferred.voiceDelivery?.tempo||preferred.voiceDelivery?.maxTempo||1),base=old.voice?{...old,voice:preferred.voice,voiceDelivery:preferred.voiceDelivery,...(preferred.visualPace?{visualPace:preferred.visualPace}:{}),...(old.minSeconds?{minSeconds:old.minSeconds*ratio}:{}),...(old.targetSeconds?{targetSeconds:old.targetSeconds*ratio}:{})}:preferred;
-  const identity=JSON.stringify({voice:base.voice,delivery:base.voiceDelivery||null,...(base.visualPace?{visualPace:base.visualPace}:{})});
+  const ratio=(old.voiceDelivery?.tempo||old.voiceDelivery?.maxTempo||1)/(preferred.voiceDelivery?.tempo||preferred.voiceDelivery?.maxTempo||1),base=old.voice?{...old,voice:preferred.voice,voiceDelivery:preferred.voiceDelivery,...(preferred.visualPace?{visualPace:preferred.visualPace}:{}),...(preferred.speechPauses?{speechPauses:preferred.speechPauses}:{}),...(old.minSeconds?{minSeconds:old.minSeconds*ratio}:{}),...(old.targetSeconds?{targetSeconds:old.targetSeconds*ratio}:{})}:preferred;
+  const identity=JSON.stringify({voice:base.voice,delivery:base.voiceDelivery||null,...(base.visualPace?{visualPace:base.visualPace}:{}),...(base.speechPauses?{speechPauses:base.speechPauses}:{})});
   const id=(await digest(sourceId+'|narrated-edition-v2|'+identity)).slice(0,32),existing=await db.first('SELECT state FROM video_jobs WHERE story_id=?',id);if(existing)return{id,...existing};
   const plan={...base,reusedFrom:sourceId,scenes:base.scenes.map((s,i)=>({...s,clipPosition:i}))},instant=now();
   await env.DB.batch([
