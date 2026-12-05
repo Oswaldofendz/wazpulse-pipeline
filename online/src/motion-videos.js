@@ -1,4 +1,5 @@
 import{persistVideoChunks}from'./video-chunks.js';
+import{EDGE_JORGE_FLOW_SPEAKER}from'./edge-speech.js';
 import{NEWS_VOICE_DELIVERY}from'./voice-delivery.js';
 import{resourceClipCache}from'./resource-clip-cache.js';
 import{Buffer}from'node:buffer';
@@ -328,7 +329,10 @@ export function createMotionVideos(env,{fetcher=fetch,now=Date.now,images,submit
   if(old.voice===preferred.voice&&JSON.stringify(old.voiceDelivery)===JSON.stringify(preferred.voiceDelivery)&&old.visualPace===preferred.visualPace&&old.speechPauses===preferred.speechPauses)return{state:'not-recoverable'};
   // A voice revision keeps the reviewed writing and shot selection. Only a
   // different voice/profile creates an edition; repeat clicks return its ID.
-  const ratio=(old.voiceDelivery?.tempo||old.voiceDelivery?.maxTempo||1)/(preferred.voiceDelivery?.tempo||preferred.voiceDelivery?.maxTempo||1),base=old.voice?{...old,voice:preferred.voice,voiceDelivery:preferred.voiceDelivery,...(preferred.visualPace?{visualPace:preferred.visualPace}:{}),...(preferred.speechPauses?{speechPauses:preferred.speechPauses}:{}),...(old.minSeconds?{minSeconds:old.minSeconds*ratio}:{}),...(old.targetSeconds?{targetSeconds:old.targetSeconds*ratio}:{})}:preferred;
+  const ratio=(old.voiceDelivery?.nativeRate||old.voiceDelivery?.tempo||old.voiceDelivery?.maxTempo||1)/(preferred.voiceDelivery?.nativeRate||preferred.voiceDelivery?.tempo||preferred.voiceDelivery?.maxTempo||1),base=old.voice?{...old,voice:preferred.voice,voiceDelivery:preferred.voiceDelivery,...(preferred.visualPace?{visualPace:preferred.visualPace}:{}),...(preferred.speechPauses?{speechPauses:preferred.speechPauses}:{}),...(old.minSeconds?{minSeconds:old.minSeconds*ratio}:{}),...(old.targetSeconds?{targetSeconds:old.targetSeconds*ratio}:{})}:preferred;
+  // A requested continuous Jorge edition also brings legacy layouts up to the
+  // current renderer. Preserve the reviewed shot selection/source unchanged.
+  if(preferred.voice===EDGE_JORGE_FLOW_SPEAKER&&old.presentation!==preferred.presentation)Object.assign(base,{version:preferred.version,presentation:preferred.presentation,format:preferred.format,reelArt:preferred.reelArt,evidenceScenes:old.evidenceScenes||old.scenes});
   const identity=JSON.stringify({voice:base.voice,delivery:base.voiceDelivery||null,...(base.visualPace?{visualPace:base.visualPace}:{}),...(base.speechPauses?{speechPauses:base.speechPauses}:{})});
   const id=(await digest(sourceId+'|narrated-edition-v2|'+identity)).slice(0,32),existing=await db.first('SELECT state FROM video_jobs WHERE story_id=?',id);if(existing)return{id,...existing};
   const plan={...base,reusedFrom:sourceId,scenes:base.scenes.map((s,i)=>({...s,clipPosition:i}))},instant=now();

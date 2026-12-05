@@ -1,5 +1,10 @@
 import test from'node:test';import assert from'node:assert/strict';import{energizeSpeech,JORGE_VOICE_DELIVERY,REFERENCE_VOICE_DELIVERY}from'../src/voice-delivery.js';
+import{NATIVE_JORGE_DELIVERY}from'../src/voice-delivery.js';
 const profile={version:'news-upbeat-v1',tempo:1.07},timing={words:[{text:'Tesla',start:.2,end:.6},{text:'SpaceX',start:1,end:1.5}],cues:[{start:.2,end:1.5,words:[{text:'Tesla',start:.2,end:.6}]}],beatStarts:[0,1],speechEnd:1.5};
+test('native Jorge delivery keeps every sample and timestamp intact instead of applying another tempo effect',()=>{
+ const samples=Float32Array.from({length:16000},(_,i)=>Math.sin(i/15)*.2),r=energizeSpeech(samples,8000,timing,NATIVE_JORGE_DELIVERY);assert.equal(r.samples,samples);assert.equal(r.timing,timing);assert.equal(r.delivery.postStretch,false);assert.equal(r.delivery.tempo,1);assert.equal(r.delivery.nativeRate,1.2);
+ assert.throws(()=>energizeSpeech(samples,8000,timing,{...NATIVE_JORGE_DELIVERY,tempo:1.1}),/input/);
+});
 test('moderate tempo changes duration and captions together while retaining the original voice pitch',()=>{
  const rate=48000,input=Float32Array.from({length:rate*3},(_,i)=>.3*Math.sin(2*Math.PI*220*i/rate)),r=energizeSpeech(input,rate,timing,profile);
  assert.equal(r.samples.length,Math.round(input.length/1.07));assert.equal(r.timing.words[1].text,'SpaceX');assert.equal(r.timing.words[1].start,1/1.07);assert.equal(r.timing.cues[0].words[0].end,.6/1.07);assert.equal(r.timing.beatStarts[1],1/1.07);assert.equal(r.timing.speechEnd,1.5/1.07);

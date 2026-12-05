@@ -12,13 +12,16 @@ export async function persistVideoChunks(binding,id,bytes){
  }
  if(pending.length)await binding.batch(pending);return count;
 }
-import{store}from'./store.js';
+import{store}from'./store.js';import{Buffer}from'node:buffer';
 export async function readVideoChunks(binding,id){
  if(!/^[a-f0-9]{32}$/.test(id))throw Error('video-persistence-input');const db=store(binding),parts=[];let position=0,size=0;
  for(;;){
-  const rows=await db.all('SELECT position,bytes FROM video_chunks WHERE story_id=? AND position>=? ORDER BY position LIMIT 2',id,position);if(!rows.length)break;
-  for(const row of rows){const bytes=new Uint8Array(row.bytes);if(row.position!==position++||bytes.length>VIDEO_CHUNK_BYTES||!bytes.length)throw Error('video-chunk-incomplete');size+=bytes.length;if(size>20000000)throw Error('video-file-large');parts.push(bytes);}
-  if(rows.length<2)break;
+  // JSON BLOB results expand every byte into a JS number. Read one hex string
+  // instead, then decode natively: bounded temporary memory and identical data,
+  // including files written before this reader version. No storage migration.
+  const rows=await db.all('SELECT position,hex(bytes) AS encoded FROM video_chunks WHERE story_id=? AND position>=? ORDER BY position LIMIT 1',id,position);if(!rows.length)break;
+  const row=rows[0];if(row.position!==position++||typeof row.encoded!=='string'||!row.encoded.length||row.encoded.length%2||row.encoded.length>VIDEO_CHUNK_BYTES*2)throw Error('video-chunk-incomplete');
+  const bytes=Buffer.from(row.encoded,'hex');if(bytes.length*2!==row.encoded.length)throw Error('video-chunk-incomplete');size+=bytes.length;if(size>20000000)throw Error('video-file-large');parts.push(bytes);
  }
  const bytes=new Uint8Array(size);let offset=0;for(const part of parts){bytes.set(part,offset);offset+=part.length;}return bytes;
 }

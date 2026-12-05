@@ -3,9 +3,13 @@ import {store} from './store.js';
 import {EDGE_PUBLIC_CLIENT,EDGE_CLIENT_VERSION,edgeClientToken} from './vendor/edge-client-v2.js';
 
 export const EDGE_JORGE_SPEAKER='edge-jorge-es-mx';
+// Separate synthesis identity prevents a cached +0% recording from masquerading
+// as the continuous native-rate version. Both share the same service/circuit.
+export const EDGE_JORGE_FLOW_SPEAKER='edge-jorge-flow-es-mx';
 export const EDGE_ALVARO_SPEAKER='edge-alvaro-es-es';
 const VOICES={
  [EDGE_JORGE_SPEAKER]:{name:'Jorge',locale:'es-MX',routeId:'edge-speech-jorge',service:'Microsoft Server Speech Text to Speech Voice (es-MX, JorgeNeural)',shortName:'es-MX-JorgeNeural'},
+ [EDGE_JORGE_FLOW_SPEAKER]:{name:'Jorge',locale:'es-MX',routeId:'edge-speech-jorge',service:'Microsoft Server Speech Text to Speech Voice (es-MX, JorgeNeural)',shortName:'es-MX-JorgeNeural',rate:'+20%'},
  [EDGE_ALVARO_SPEAKER]:{name:'Álvaro',locale:'es-ES',routeId:'edge-speech-alvaro',service:'Microsoft Server Speech Text to Speech Voice (es-ES, AlvaroNeural)',shortName:'es-ES-AlvaroNeural'}
 };
 export const isEdgeSpeaker=speaker=>Object.hasOwn(VOICES,speaker);
@@ -16,7 +20,7 @@ const escape=value=>value.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&g
 const validText=text=>typeof text==='string'&&text.trim().length>=15&&text.length<=1100&&!/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(text);
 export function edgeSsml(text,speaker=EDGE_JORGE_SPEAKER){
  if(!validText(text)||!isEdgeSpeaker(speaker))throw Error('voice-input');
- return "<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='en-US'><voice name='"+VOICES[speaker].service+"'><prosody pitch='+0Hz' rate='+0%' volume='+0%'>"+escape(text)+'</prosody></voice></speak>';
+ return "<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='en-US'><voice name='"+VOICES[speaker].service+"'><prosody pitch='+0Hz' rate='"+(VOICES[speaker].rate||'+0%')+"' volume='+0%'>"+escape(text)+'</prosody></voice></speak>';
 }
 const timestamp=now=>{const d=new Date(now),parts=d.toUTCString().split(' ');return parts[0].slice(0,-1)+' '+parts[2]+' '+parts[1]+' '+parts[3]+' '+parts[4]+' GMT+0000 (Coordinated Universal Time)';};
 const header=(raw,name)=>new RegExp('(?:^|\\r\\n)'+name+':([^\\r\\n]*)','i').exec(raw)?.[1]?.trim();

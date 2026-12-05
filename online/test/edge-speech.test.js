@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {setup,NOW} from './helpers.js';
 import {edgeClientToken} from '../src/vendor/edge-client-v2.js';
-import {edgeSsml,requestEdgeAudio,synthesizeEdgeSpeech,edgeSpeechEnabled,EDGE_JORGE_SPEAKER,EDGE_ALVARO_SPEAKER} from '../src/edge-speech.js';
+import {edgeSsml,requestEdgeAudio,synthesizeEdgeSpeech,edgeSpeechEnabled,EDGE_JORGE_SPEAKER,EDGE_ALVARO_SPEAKER,EDGE_JORGE_FLOW_SPEAKER} from '../src/edge-speech.js';
 import {synthesizeNarration,createNarration} from '../src/news-narration.js';
 import {validateNarrative} from '../src/news-narrative.js';
 import {creatorPlan} from '../src/creator-script.js';
@@ -21,6 +21,14 @@ class Socket extends EventTarget{
 const metadata=(words=[{word:'Tesla',start:.05,end:.4}])=>'Path:audio.metadata\r\nContent-Type:application/json\r\n\r\n'+JSON.stringify({Metadata:words.map(w=>({Type:'WordBoundary',Data:{Offset:w.start*1e7,Duration:(w.end-w.start)*1e7,text:{Text:w.word}}}))});
 const ready=socket=>{socket.message(metadata());socket.message(frame());socket.message('Path:turn.end\r\n\r\n');};
 const transport=(run=ready)=>{const ws=new Socket(run),calls=[];return{ws,calls,fetcher:async(url,options)=>{calls.push({url,options});return{status:101,webSocket:ws};}};};
+
+test('continuous Jorge uses the same service with a distinct cached voice identity and no second acceleration',async()=>{
+ const s=setup({...config,EDGE_VOICE_SPEAKER:EDGE_JORGE_FLOW_SPEAKER,VIDEO_REFERENCE_DELIVERY_ENABLED:'true'}),t=transport(),selected=[];
+ await synthesizeNarration(s.env,text,EDGE_JORGE_FLOW_SPEAKER,{fetcher:t.fetcher,onProvider:v=>selected.push(v)});assert.deepEqual(selected,[EDGE_JORGE_FLOW_SPEAKER]);assert.match(t.ws.sent.at(-1),/JorgeNeural/);assert.match(t.ws.sent.at(-1),/pitch='\+0Hz' rate='\+20%'/);
+ assert.match(edgeSsml(text,EDGE_JORGE_SPEAKER),/rate='\+0%'/);assert.notEqual(EDGE_JORGE_FLOW_SPEAKER,EDGE_JORGE_SPEAKER);
+ const kit={source:{name:'Fixture'},slides:[{title:'La noticia',body:'Una noticia verificada.'},{title:'El contexto',body:'Un dato concreto.'}]},p=creatorPlan({title:text,snippet:'La presidenta de Tesla dirige las negociaciones.'},kit,s.env);assert.equal(p.voice,EDGE_JORGE_FLOW_SPEAKER);assert.equal(p.voiceDelivery.version,'news-native-v1');assert.equal(p.voiceDelivery.tempo,1);assert.equal(p.speechPauses,'news-flow-v3');assert.ok(Number.isFinite(p.minSeconds));
+ const quota=await mediaQuotaStatus(s.env);assert.equal(quota.routes.voice[0],'edge-speech-jorge');assert.equal(quota.independentResources.voice[0].pool,'edge-consumer');assert.equal(quota.voicePreference.nativeRatePercent,20);assert.equal(quota.voicePreference.postStretch,false);assert.equal(quota.voicePreference.tempo,1);assert.equal(quota.voicePreference.targetWpm,undefined);
+});
 
 test('reference voice selection is bounded, truthful in status and retains the actual saved speaker',async()=>{
  const s=setup({...config,EDGE_VOICE_SPEAKER:EDGE_ALVARO_SPEAKER,VIDEO_REFERENCE_DELIVERY_ENABLED:'true'}),t=transport(),selected=[];

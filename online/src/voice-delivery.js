@@ -5,8 +5,13 @@ export const JORGE_VOICE_DELIVERY={version:'news-tempo-v1',tempo:1.25};
 // Match the reference's approximate spoken pace, not an arbitrary multiplier
 // for every voice. Applied after editing pauses; original pitch stays intact.
 export const REFERENCE_VOICE_DELIVERY={version:'news-reference-v1',targetWpm:195,minTempo:.9,maxTempo:1.25};
+export const NATIVE_JORGE_DELIVERY={version:'news-native-v1',tempo:1,nativeRate:1.2};
 export function energizeSpeech(samples,rate,timing,profile){
  if(!profile)return{samples,timing,delivery:null};
+ if(profile.version==='news-native-v1'){
+  if(!(samples instanceof Float32Array)||!Number.isFinite(rate)||rate<8000||rate>96000||samples.length<rate||profile.tempo!==1||profile.nativeRate!==1.2)throw Error('voice-delivery-input');
+  return{samples,timing,delivery:{version:profile.version,tempo:1,nativeRate:profile.nativeRate,pitchPreserved:true,postStretch:false}};
+ }
  const adaptive=profile.version==='news-reference-v1',tempoOnly=profile.version==='news-tempo-v1'||adaptive;
  if(!(samples instanceof Float32Array)||!Number.isFinite(rate)||rate<8000||rate>96000||samples.length<rate)throw Error('voice-delivery-input');
  const count=timing.words?.length,measuredWpm=count*60/(samples.length/rate);

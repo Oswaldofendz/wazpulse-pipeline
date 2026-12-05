@@ -160,6 +160,16 @@ test('a pause-only revision gets its own deduplicated edition without altering t
  assert.deepEqual(JSON.parse(s.db.native.prepare('SELECT plan FROM video_jobs WHERE story_id=?').get(old.id).plan),previous);
 });
 
+test('a continuous Jorge edition upgrades a legacy layout but preserves source, footage and prior review',async()=>{
+ const s=await fixture(),old=await s.motion.enqueue(parent),original=JSON.parse(s.db.native.prepare('SELECT plan FROM video_jobs WHERE story_id=?').get(old.id).plan),previous={...original,version:'news-motion-v5',edit:'creator-v1',voice:'qwen-natural-es',presentation:'full-frame-news-v2',minSeconds:24,targetSeconds:40};
+ s.db.native.prepare("UPDATE video_jobs SET plan=?,state='review',message_id='delivered' WHERE story_id=?").run(JSON.stringify(previous),old.id);
+ Object.assign(s.env,{VIDEO_NARRATION_ENABLED:'true',VIDEO_CREATOR_ENABLED:'true',EDGE_VOICE_ENABLED:'true',EDGE_VOICE_CLOUD_VERIFIED:'true',EDGE_VOICE_SPEAKER:'edge-jorge-flow-es-mx',VIDEO_REFERENCE_DELIVERY_ENABLED:'true'});
+ const c=createMotionVideos(s.env,{now:()=>s.st.now,fetcher:s.fetcher}),edition=await c.narratedEdition(old.id),saved=s.db.native.prepare('SELECT * FROM video_jobs WHERE story_id=?').get(edition.id),p=JSON.parse(saved.plan);
+ assert.equal(p.version,'news-motion-v10');assert.equal(p.presentation,'editorial-story-reel-v1');assert.equal(p.voice,'edge-jorge-flow-es-mx');assert.equal(p.voiceDelivery.tempo,1);assert.equal(p.speechPauses,'news-flow-v3');assert.ok(Math.abs(p.minSeconds-20)<1e-8);
+ assert.deepEqual(p.scenes,previous.scenes.map((shot,i)=>({...shot,clipPosition:i})));assert.deepEqual(p.evidenceScenes,previous.scenes);assert.deepEqual(p.source,previous.source);assert.equal(saved.message_id,null);assert.equal(saved.approved_at,null);assert.equal((await c.narratedEdition(old.id)).id,edition.id);assert.equal(s.st.submits,0);
+ assert.deepEqual(JSON.parse(s.db.native.prepare('SELECT plan FROM video_jobs WHERE story_id=?').get(old.id).plan),previous);
+});
+
 test('creator jobs validate and prepare their expressive narration before spending quota on images or clips',async()=>{
  const s=await fixture(),order=[];await ensureNarrationSchema(s.env.DB);s.env.VIDEO_CREATOR_ENABLED='true';s.env.VIDEO_NARRATION_ENABLED='true';let spoken=0;
  const controller=createMotionVideos(s.env,{fetcher:s.fetcher,now:()=>s.st.now,narration:{next:async()=>{order.push('voice');return ++spoken===1?{state:'wait',reason:'pending',until:s.st.now+60000}:{state:'ready',script:{beats:[{voice:'Bybit mantiene reservado su informe forense completado sobre el ataque.',headline:'Bybit reserva su informe',evidenceIds:['source.t0']},{voice:'Los primeros informes forenses del caso datan del año 2025.',headline:'Los informes iniciales',evidenceIds:['source.e0']},{voice:'Según la fuente, revelar más detalles podría ayudar a los atacantes.',headline:'El motivo de la reserva',evidenceIds:['source.e1']},{voice:'Es una investigación sobre el ataque anterior, no un anuncio de otro hackeo.',headline:'Una investigación del ataque',evidenceIds:['source.t0']}]},audio:'cached',timing:{}};}},images:{next:async()=>{order.push('images');return{state:'preparing-images'};}},submit:async()=>{throw Error('GPU must not start before narration');}});
