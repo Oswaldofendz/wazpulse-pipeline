@@ -1,0 +1,3 @@
+// A verified documentary resource may illustrate a technology. It never proves
+// a specific reported event or a successful attack. Rights travel with the file.
+export const quantumArchive={path:'/news-scenes/ibm-quantum-archive.jpg',label:'IBM Q · archivo 2019',credit:{author:'IBM Research',license:'CC BY 3.0',licenseUrl:'https://creativecommons.org/licenses/by/3.0/',sourceUrl:'https://commons.wikimedia.org/wiki/File:The_World%E2%80%99s_First_Integrated_Quantum_Computing_System.webm',sourceShort:'youtu.be/LAA0-vjTaNY',changes:'Fotograma y recorte del sistema de refrigeración',label:'IBM Q · archivo 2019'}};
