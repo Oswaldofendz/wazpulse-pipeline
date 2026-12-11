@@ -603,7 +603,7 @@
       {
         "order": 3,
         "task": "Conectar y verificar la cuenta gratuita de Groq autorizada",
-        "status": "waiting-user-login"
+        "status": "waiting-key-confirmation"
       },
       {
         "order": 4,
