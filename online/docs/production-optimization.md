@@ -93,3 +93,6 @@ Activación verificada: 7885eccf-f662-4306-a021-ac93599af349. La propuesta priva
 ## 0.36.0 — español y pertinencia visual
 
 El titular original en inglés queda como referencia, sin habilitar textos o imágenes en ese idioma. La traducción tiene memoria, un modelo dedicado de calidad en el mismo cupo Cloudflare, un respaldo independiente y comprobaciones de nombres, cifras y modalidad. Las tarjetas existentes se corrigen por edición y las imágenes no aprobadas por revisión archivada. Amazon/Blue Origin usan originales; el contexto cuántico usa archivo científico identificado. La disponibilidad gratuita no se presenta como ilimitada; el fallo de transporte observado de MyMemory queda diferenciado de una cuota agotada. Ver [tareas realizadas, procedencia y operación](spanish-and-visual-quality.md).
+## Producción, calidad y D1 · 11/12/2026
+
+Ver [lista de tareas, hallazgos y validación de esta revisión](production-audit-2026-12-11.md). Se conserva Jorge aprobado y se prepara Groq gratuito como vía independiente de guiones, pendiente de conexión de cuenta. La revisión corrige el contexto visual de informes financieros, hace más visible el metraje y evita lecturas completas del historial en comprobaciones de capacidad. El aviso de D1 pertenece a un ciclo anterior; no se presenta como el saldo actual.

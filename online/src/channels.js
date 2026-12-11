@@ -433,7 +433,7 @@ export function createChannels(env,{fetcher=fetch,now=Date.now,render,generate}=
   }
   async function step() {
     if(!enabled())return {state:'disabled'};
-    const repair=await db.first("SELECT key,value FROM runtime WHERE key LIKE 'channel_language_repair:%' AND json_extract(value,'$.retryAt')<=? ORDER BY json_extract(value,'$.retryAt') LIMIT 1",now());
+    const repair=await db.first("SELECT key,value FROM runtime WHERE key GLOB 'channel_language_repair:*' AND json_extract(value,'$.retryAt')<=? ORDER BY json_extract(value,'$.retryAt') LIMIT 1",now());
     if(repair){const claim=await db.run("UPDATE runtime SET value=json_set(value,'$.retryAt',?) WHERE key=? AND value=?",now()+90000,repair.key,repair.value);if(claim.meta?.changes){const pending=JSON.parse(repair.value),result=await repairX(pending.id,{format:pending.format});if(result.state==='not-repairable')await db.run('DELETE FROM runtime WHERE key=?',repair.key);return{state:'language-recovery',outcome:result.state};}}
     const owner=crypto.randomUUID(),instant=now();
     if(!await db.lock('visual',owner,instant,180_000))return {state:'busy'};

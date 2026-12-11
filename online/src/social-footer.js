@@ -10,7 +10,7 @@ export function withSocialFooter(html,{platform='x',width=1080,height=1350,credi
  if(!['x','instagram','tiktok'].includes(platform)||html.includes('data-wa-social="1"'))return html;
  const pair=html.includes('data-x-pair="'),cleaned=removeFooters(html);html=cleaned.html;
  const tall=height>width,vertical=platform==='tiktok',left=pair?116:platform==='x'&&tall?164:vertical?76:56,right=vertical?178:pair?30:56,footerTop=vertical?1555:null;
- const required=credit&&credit.license!=='Public domain';
+ const required=credit&&!['Public domain','Pexels'].includes(credit.license);
  const attribution=required?'Foto de archivo (recorte): '+credit.author+(credit.sourceShort?' · '+credit.sourceShort:'')+' · '+credit.license+(credit.licenseUrl?' · '+credit.licenseUrl.replace('https://','').replace(/\/$/,''):''):'';
  // A news publisher and date belong in the post's source details. Keep actual
  // quote timestamps and synthetic-image labels distinct from that attribution.

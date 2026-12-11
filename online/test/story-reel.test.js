@@ -1,6 +1,16 @@
 import test from'node:test';import assert from'node:assert/strict';import{storyReelTimeline}from'../src/story-reel-render.js';import{storyReelArt}from'../src/reel-art.js';import{drawStoryReelFrame}from'../src/story-reel-frame.js';import{telegram,network}from'../src/io.js';import{validSpeech,MAX_SPEECH_BYTES}from'../src/hf-speech.js';import{narrationCache}from'../src/narration-cache.js';import{alignNarrative}from'../src/news-narrative.js';
 import{drawDynamicReelFrame}from'../src/dynamic-reel-frame.js';
 
+test('the clean edit uses more native footage without adding a repeated frame or delaying the news',()=>{
+ const starts=[0,5,11,17,23],clips=[5,5,5,5,5],previous=storyReelTimeline(29,starts,clips,'news-visual-v2'),next=storyReelTimeline(29,starts,clips,'news-visual-v3');
+ assert.equal(next[0].footageStart,.18);assert.ok(next.reduce((n,s)=>n+s.footageSeconds,0)>previous.reduce((n,s)=>n+s.footageSeconds,0));for(const[s,i]of next.map((s,i)=>[s,i]))assert.ok(s.footageSeconds<=clips[i]);
+});
+test('the clean edit highlights only the measured active word and removes the duplicated large footage headline',()=>{
+ const calls=[],ctx=new Proxy({font:'',measureText(s){return{width:String(s).length*parseFloat(this.font.match(/(\d+)px/)?.[1]||30)*.53};},createRadialGradient:()=>({addColorStop(){}}),createLinearGradient:()=>({addColorStop(){}})},{get:(target,key)=>target[key]||((...args)=>calls.push([key,...args]))});
+ const result=drawDynamicReelFrame(ctx,{width:720,height:1280},{art:{version:5},wordTime:1.5,beat:{headline:'Tesla busca crecimiento'},cue:{words:[{text:'Tesla',start:1,end:1.7},{text:'busca',start:1.7,end:2.1}]}});
+ assert.equal(result.footageShown,true);assert.ok(calls.some(c=>c[0]==='strokeText'&&c[1]==='TESLA'));assert.ok(calls.some(c=>c[0]==='fillText'&&c[1]==='TESLA BUSCA CRECIMIENTO'));assert.equal(calls.filter(c=>c[0]==='save').length,calls.filter(c=>c[0]==='restore').length);
+});
+
 test('a merger cover retains both named companies and percentages label their actual companies',()=>{
  const art={...storyReelArt({title:'Tesla merger talks with SpaceX',snippet:''}),version:4};assert.equal(art.identity,'tesla');assert.equal(art.secondary.identity,'spacex');
  const calls=[],ctx=new Proxy({font:'',measureText(s){return{width:String(s).length*parseFloat(this.font.match(/(\d+)px/)?.[1]||30)*.53};},createRadialGradient:()=>({addColorStop(){}}),createLinearGradient:()=>({addColorStop(){}})},{get:(target,key)=>target[key]||((...args)=>calls.push([key,...args]))}),hero={width:500,height:500},secondaryHero={width:600,height:200};

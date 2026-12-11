@@ -2,6 +2,16 @@ import test from'node:test';import assert from'node:assert/strict';
 import{entityPyramid}from'../src/entity-pyramid.js';import{xPairPlan,createXPairImages,xPairHtml}from'../src/x-pair.js';import{setup,NOW}from'./helpers.js';
 import worker from'../src/worker.js';
 const story=(title,snippet='')=>({id:'c'.repeat(32),title,snippet,source:'Fixture',source_url:'https://example.test/fixture',published_at:NOW,editorial:{headline:title}});
+
+test('a geographical location does not displace a named opponent in a monetary-policy story',()=>{
+ const p=entityPyramid(story('Por qué la Reserva Federal subió de nuevo las tasas de interés en EE.UU. pese a la firme oposición de Trump'));
+ assert.deepEqual([p.primary.name,p.secondary.name],['Reserva Federal','Donald Trump']);assert.ok(p.ranked.find(n=>n.id==='estados-unidos').reasons.includes('event-location'));
+});
+test('a financial filing uses an identified financial resource instead of generating servers or a humanoid robot',()=>{
+ const p=xPairPlan(story('Nvidia files delayed 10-Q report after missing last week’s deadline'));
+ assert.equal(p.frames[0].identity,'nvidia');assert.equal(p.frames[1].kind,'archive');assert.equal(p.frames[1].archive,'financial');assert.equal(p.frames[1].credit.author,'Tima Miroshnichenko');assert.match(p.frames[1].credit.label,/no es el informe/);
+ const other=xPairPlan(story('Nvidia unveils new computing chips'));assert.notEqual(other.frames[1].archive,'financial');
+});
 test('the event hierarchy records evidence and selects Binance plus North Korea above Teng',()=>{
  const p=entityPyramid(story('Binance CEO Teng apologizes for North Korea hack'));
  assert.deepEqual([p.primary.name,p.secondary.name],['Binance','Corea del Norte']);assert.equal(p.primary.role,'affected-entity');assert.equal(p.ranked.find(n=>n.id==='teng').role,'spokesperson');assert.match(p.primary.mentions[0].evidence,/Binance/);

@@ -2,6 +2,7 @@ import{store}from'./store.js';
 import{telegram,network}from'./io.js';
 import{NEWS_CADENCE}from'./news-delivery.js';
 import{TRANSLATION_LIMITS}from'./fast-editorial.js';
+import{queryCosts}from'./query-cost.js';
 
 // Owner-only, fixed queries. No raw updates, credentials or arbitrary SQL.
 export async function operationsStatus(env,{fetcher=fetch,now=Date.now}={}){
@@ -15,7 +16,7 @@ export async function operationsStatus(env,{fetcher=fetch,now=Date.now}={}){
   db.all('SELECT name,until_ms FROM job_lock WHERE until_ms>?',instant),
   db.first('SELECT used FROM daily_budget WHERE day=?','source-brief:'+new Date(instant).toISOString().slice(0,10)),
   db.first("SELECT value FROM runtime WHERE key='source_brief_last'"),optionalImages(),
-  db.all("SELECT key,json_extract(value,'$.state') AS state,json_extract(value,'$.kind') AS kind,json_extract(value,'$.attempts') AS attempts,json_extract(value,'$.retryAt') AS retryAt FROM runtime WHERE key LIKE 'image_primary:%' ORDER BY rowid DESC LIMIT 8")
+  db.all("SELECT key,json_extract(value,'$.state') AS state,json_extract(value,'$.kind') AS kind,json_extract(value,'$.attempts') AS attempts,json_extract(value,'$.retryAt') AS retryAt FROM runtime WHERE key GLOB 'image_primary:*' ORDER BY rowid DESC LIMIT 8")
  ]);
  let webhook={configured:Boolean(env.TELEGRAM_BOT_TOKEN&&env.TELEGRAM_CHAT_ID),checked:false};
  if(webhook.configured){try{
@@ -23,7 +24,7 @@ export async function operationsStatus(env,{fetcher=fetch,now=Date.now}={}){
   webhook={...webhook,checked:true,hasUrl:Boolean(url),pathMatches:url?.pathname==='/telegram/webhook',pendingUpdates:info.pending_update_count||0,lastErrorAt:info.last_error_date?new Date(info.last_error_date*1000).toISOString():null,lastError:String(info.last_error_message||'').replace(/https?:\/\/\S+/g,'[url]').replace(/\b\d+:[A-Za-z0-9_-]{20,}/g,'[redacted]').slice(0,180)};
  }catch(error){webhook={...webhook,error:error.service||'unavailable',status:error.status||0};}}
  const translationBudgets=await db.all("SELECT day,used FROM daily_budget WHERE day IN (?,?)",'fast-translation:'+new Date(instant).toISOString().slice(0,10),'translation-chars:mymemory:'+new Date(instant).toISOString().slice(0,10));
- const translationRoutes=await db.all("SELECT key,value FROM runtime WHERE key LIKE 'translation_last:%' OR key LIKE 'translation_circuit:%'");
+ const translationRoutes=await db.all("SELECT key,value FROM runtime WHERE key GLOB 'translation_last:*' OR key GLOB 'translation_circuit:*'");
  const waiting=await db.first("SELECT COUNT(*) AS count FROM stories WHERE state IN ('ready','pending','approved') AND json_extract(editorial,'$.provider')='source-original'");
- return{at:new Date(instant).toISOString(),webhook,inbox,updates,stories,eligibility,locks,images,primaryAttempts,translation:{policy:'spanish-before-copy-and-media-v2',providers:['cloudflare','mymemory'],limits:TRANSLATION_LIMITS,budgets:translationBudgets,routes:translationRoutes.map(r=>({key:r.key,...JSON.parse(r.value)})),waiting:waiting.count},sourceBriefs:{enabled:env.FAST_ENABLED==='true'&&env.FAST_ALERTS_ENABLED==='true'&&env.SOURCE_BRIEFS_ENABLED!=='false',dailyLimit:null,minimumIntervalMinutes:NEWS_CADENCE.routineMinutes,urgentIntervalMinutes:NEWS_CADENCE.urgentMinutes,translationFallback:'independent-provider-then-durable-retry',reservedToday:briefBudget?.used||0,lastPrepared:briefLast?JSON.parse(briefLast.value):null}};
+ return{at:new Date(instant).toISOString(),database:await queryCosts(env.DB),webhook,inbox,updates,stories,eligibility,locks,images,primaryAttempts,translation:{policy:'spanish-before-copy-and-media-v2',providers:['cloudflare','mymemory'],limits:TRANSLATION_LIMITS,budgets:translationBudgets,routes:translationRoutes.map(r=>({key:r.key,...JSON.parse(r.value)})),waiting:waiting.count},sourceBriefs:{enabled:env.FAST_ENABLED==='true'&&env.FAST_ALERTS_ENABLED==='true'&&env.SOURCE_BRIEFS_ENABLED!=='false',dailyLimit:null,minimumIntervalMinutes:NEWS_CADENCE.routineMinutes,urgentIntervalMinutes:NEWS_CADENCE.urgentMinutes,translationFallback:'independent-provider-then-durable-retry',reservedToday:briefBudget?.used||0,lastPrepared:briefLast?JSON.parse(briefLast.value):null}};
 }

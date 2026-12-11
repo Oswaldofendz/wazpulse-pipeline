@@ -1,4 +1,4 @@
-import{persistVideoChunks}from'./video-chunks.js';
+import{persistVideoChunks,persistMotionChunks,readMotionChunks}from'./video-chunks.js';
 import{EDGE_JORGE_FLOW_SPEAKER}from'./edge-speech.js';
 import{NEWS_VOICE_DELIVERY}from'./voice-delivery.js';
 import{resourceClipCache}from'./resource-clip-cache.js';
@@ -10,6 +10,7 @@ import{telegram,network,ServiceError}from'./io.js';
 import{socialKitV2}from'./social.js';
 import{createCarouselImages}from'./carousel-images.js';
 import{ensureVideoSchema,validMp4}from'./videos.js';
+import{resumeIndependentScripts}from'./editorial-text.js';
 import{createStorage}from'./storage.js';
 import{hfAccount}from'./hf-images.js';
 import{hfPool,hfFailure}from'./media-quota.js';
@@ -25,13 +26,14 @@ import{resourceFootage,resourceCredit,selectResourceFootage,RESOURCE_FOOTAGE_VER
 import{renderResourceClip}from'./resource-clips.js';
 import{nextModelScope,modelscopeEnabled}from'./modelscope.js';
 import{creatorSourceKit,createVideoSource,videoSourceSnapshot}from'./video-source.js';
-const CHUNK=1400000,DAY=86400000;
+const DAY=86400000;
 const imageQueryFailure=error=>/^motion-preparation:D1_ERROR: LIKE or GLOB pattern too complex/.test(error||'');
 const schemas=[
  `CREATE TABLE IF NOT EXISTS motion_sources(story_id TEXT PRIMARY KEY REFERENCES video_jobs(story_id),parent_id TEXT NOT NULL REFERENCES stories(id))`,
  `CREATE TABLE IF NOT EXISTS motion_clips(story_id TEXT REFERENCES video_jobs(story_id),position INTEGER,state TEXT NOT NULL DEFAULT 'new',request TEXT,identity TEXT,error TEXT,updated_at INTEGER NOT NULL,PRIMARY KEY(story_id,position))`,
  `CREATE TABLE IF NOT EXISTS motion_clip_chunks(story_id TEXT,clip INTEGER,position INTEGER,bytes BLOB NOT NULL,PRIMARY KEY(story_id,clip,position))`,
- `CREATE TABLE IF NOT EXISTS motion_budget(day TEXT PRIMARY KEY,used INTEGER NOT NULL DEFAULT 0)`
+ `CREATE TABLE IF NOT EXISTS motion_budget(day TEXT PRIMARY KEY,used INTEGER NOT NULL DEFAULT 0)`,
+ `CREATE INDEX IF NOT EXISTS motion_sources_parent ON motion_sources(parent_id,story_id)`
 ];
 const initialized=new WeakMap();
 export async function ensureMotionSchema(binding){await ensureVideoSchema(binding);if(!initialized.has(binding))initialized.set(binding,binding.batch(schemas.map(sql=>binding.prepare(sql).bind())).catch(e=>{initialized.delete(binding);throw e;}));await initialized.get(binding);}
@@ -121,8 +123,8 @@ export function createMotionVideos(env,{fetcher=fetch,now=Date.now,images,submit
  }
  async function saveClip(id,index,bytes){
   if(!validMp4(bytes))throw new ServiceError('motion-clip-format');
-  const statements=[];for(let p=0,o=0;o<bytes.length;o+=CHUNK,p++)statements.push(env.DB.prepare('INSERT OR REPLACE INTO motion_clip_chunks(story_id,clip,position,bytes) VALUES(?,?,?,?)').bind(id,index,p,bytes.slice(o,o+CHUNK).buffer));
-  statements.push(env.DB.prepare("UPDATE motion_clips SET state='ready',request=NULL,error=NULL,updated_at=? WHERE story_id=? AND position=?").bind(now(),id,index));await env.DB.batch(statements);
+  await persistMotionChunks(env.DB,id,index,bytes);
+  await db.run("UPDATE motion_clips SET state='ready',request=NULL,error=NULL,updated_at=? WHERE story_id=? AND position=?",now(),id,index);
  }
  async function step(){
   if(!enabled())return{state:'disabled'};
@@ -130,6 +132,7 @@ export function createMotionVideos(env,{fetcher=fetch,now=Date.now,images,submit
   if(!await db.lock('visual',owner,instant,180000))return{state:'busy'};
   let job;
   try{
+   await resumeIndependentScripts(env,instant);
    // Retired local ceilings are not provider quotas. Release only unfinished
    // jobs; real provider cooldowns and uncertain deliveries remain untouched.
    await db.run("UPDATE video_jobs SET lease_until=0,error=NULL WHERE state IN ('motion-narration','motion-images','motion-wait') AND error IN ('script-budget','voice-budget','alignment-budget','motion-daily-cap') AND delivery='sent' AND file_id IS NULL AND message_id IS NULL AND approved_at IS NULL");
@@ -145,7 +148,7 @@ export function createMotionVideos(env,{fetcher=fetch,now=Date.now,images,submit
     job=await db.first("SELECT * FROM video_jobs WHERE state IN ('motion-images','motion-clips','motion-wait','motion-narration','motion-encoding','motion-rendering') AND lease_until<=? ORDER BY CASE WHEN updated_at<? THEN 0 ELSE 1 END,CASE WHEN state IN ('motion-encoding','motion-rendering') THEN 0 WHEN EXISTS(SELECT 1 FROM narration_requests n WHERE n.story_id=video_jobs.story_id AND n.state='generating') THEN 1 WHEN EXISTS(SELECT 1 FROM news_narration n WHERE n.story_id=video_jobs.story_id AND n.mp3 IS NOT NULL) THEN 2 WHEN state IN ('motion-clips','motion-wait') THEN 3 WHEN EXISTS(SELECT 1 FROM news_narration n WHERE n.story_id=video_jobs.story_id AND n.script IS NOT NULL) THEN 4 ELSE 5 END,lease_until,created_at LIMIT 1",instant,instant-300000);
    }
    if(!job){
-    const pending=await db.first("SELECT key,value FROM runtime WHERE key LIKE 'video_source_pending:%' AND json_extract(value,'$.retryAt')<=? ORDER BY json_extract(value,'$.retryAt') LIMIT 1",instant);
+    const pending=await db.first("SELECT key,value FROM runtime WHERE key GLOB 'video_source_pending:*' AND json_extract(value,'$.retryAt')<=? ORDER BY json_extract(value,'$.retryAt') LIMIT 1",instant);
     if(pending){const claimed=await db.run("UPDATE runtime SET value=json_set(value,'$.retryAt',?) WHERE key=? AND value=?",instant+90000,pending.key,pending.value);if(claimed.meta?.changes){const result=await enqueue(JSON.parse(pending.value).parentId);if(!['source-fetch-pending','storage-paused'].includes(result.state))await db.run('DELETE FROM runtime WHERE key=?',pending.key);return{state:'motion-source-retry',outcome:result.state,id:result.id};}}
     const waiting=await db.first("SELECT j.* FROM video_jobs j JOIN motion_sources m ON m.story_id=j.story_id JOIN stories s ON s.id=m.parent_id WHERE j.state IN ('motion-narration','motion-images','motion-wait') AND j.lease_until>? AND j.delivery='sent' AND s.state='approved' AND NOT EXISTS(SELECT 1 FROM runtime r WHERE r.key='video_progress:'||j.story_id AND json_extract(r.value,'$.reason')=COALESCE(j.error,'generation-pending') AND json_extract(r.value,'$.until')=j.lease_until) ORDER BY j.created_at LIMIT 1",instant);
     if(waiting){await progress.report(waiting,{phase:videoPhase(waiting.error,waiting.state),reason:waiting.error||'generation-pending',until:waiting.lease_until});return{state:'motion-wait-notice'};}
@@ -245,7 +248,7 @@ export function createMotionVideos(env,{fetcher=fetch,now=Date.now,images,submit
     await db.run('UPDATE video_jobs SET plan=? WHERE story_id=?',JSON.stringify(plan),job.story_id);
    }
    const last=await db.first("SELECT value FROM runtime WHERE key='visual_last_browser'");if(last&&instant-JSON.parse(last.value)<25000)return{state:'browser-cooldown'};
-   const clips=[];for(let i=0;i<plan.scenes.length;i++){const parts=await db.all('SELECT bytes FROM motion_clip_chunks WHERE story_id=? AND clip=? ORDER BY position',job.story_id,plan.scenes[i].clipPosition??i),bytes=new Uint8Array(Buffer.concat(parts.map(p=>Buffer.from(p.bytes))));if(!validMp4(bytes))throw new ServiceError('motion-material');clips.push(bytes);}
+   const clips=[];for(let i=0;i<plan.scenes.length;i++){const bytes=await readMotionChunks(env.DB,job.story_id,plan.scenes[i].clipPosition??i);if(!validMp4(bytes))throw new ServiceError('motion-material');clips.push(bytes);}
    await db.run("UPDATE video_jobs SET state='motion-rendering',attempts=attempts+1,updated_at=? WHERE story_id=?",instant,job.story_id);await db.set('visual_last_browser',instant);
    await progress.report(job,{phase:'encoding'});
    const result=await render(env,plan,clips,spoken);if(!validMp4(result.bytes)||result.duration<(plan.minSeconds||4)||result.duration>(plan.maxSeconds||18)||result.fps!==30||result.width!==1080||result.height!==1920||result.originalFrames<30||plan.voice&&result.audioCodec!=='aac')throw new ServiceError('motion-output');
@@ -318,7 +321,7 @@ export function createMotionVideos(env,{fetcher=fetch,now=Date.now,images,submit
    env.DB.prepare("UPDATE motion_clips SET state='omitted',error='operator-short-edition' WHERE story_id=? AND state!='ready'").bind(id)
   ]);return{state:'motion-encoding',scenes:2};
  }
- async function clip(id,position){await ensureMotionSchema(env.DB);if(!Number.isInteger(position)||position<0||position>4)return null;const parts=await db.all('SELECT bytes FROM motion_clip_chunks WHERE story_id=? AND clip=? ORDER BY position',id,position);if(!parts.length)return null;const bytes=new Uint8Array(Buffer.concat(parts.map(p=>Buffer.from(p.bytes))));return validMp4(bytes)?bytes:null;}
+ async function clip(id,position){await ensureMotionSchema(env.DB);if(!Number.isInteger(position)||position<0||position>4)return null;const bytes=await readMotionChunks(env.DB,id,position);return validMp4(bytes)?bytes:null;}
  // Operator-only new edition: reuse actual generated footage, never alter a
  // delivered file or its review decision and never spend GPU quota again.
  async function narratedEdition(sourceId){

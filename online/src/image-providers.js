@@ -1,4 +1,5 @@
 import {store} from './store.js';
+import{licensedNewsPath}from'./news-archive-scenes.js';
 import {readBounded, ServiceError} from './io.js';
 import {trump} from './portraits.js';
 import {CHART_PIXEL} from './market-graph.js';
@@ -39,7 +40,7 @@ export function createImages(env, {fetcher = fetch, now = Date.now, generate,cac
   async function local(id,brief,reason,instant){
     // No icon/template substitution when generators are unavailable. Completed
     // factual market charts and previously approved assets remain readable.
-    const circuits=await db.all("SELECT value FROM runtime WHERE key LIKE 'hf_space_circuit:%'");
+    const circuits=await db.all("SELECT value FROM runtime WHERE key GLOB 'hf_space_circuit:*'");
     const waits=circuits.map(r=>JSON.parse(r.value).until).filter(n=>n>instant);
     const day=new Date(instant).toISOString().slice(0,10),record=await db.first('SELECT value FROM runtime WHERE key=?','image_primary:'+id+':'+day),primary=record?JSON.parse(record.value):null;
     if(env.POLLINATIONS_CLASSIC_ENABLED==='true'&&classicLimit(env)){
@@ -82,7 +83,7 @@ export function createImages(env, {fetcher = fetch, now = Date.now, generate,cac
     const instant = now(), day = new Date(instant).toISOString().slice(0,10);
     await db.run('INSERT OR IGNORE INTO channel_images(story_id,manifest,created_at,updated_at) VALUES(?,?,?,?)',id,JSON.stringify(brief),instant,instant);
     let row = await db.first('SELECT * FROM channel_images WHERE story_id=?',id);
-    if(brief.art?.mediaKind==='licensed-context'&&row.state==='new'&&brief.art.archivePath==='/news-scenes/ibm-quantum-archive.jpg'){
+    if(brief.art?.mediaKind==='licensed-context'&&row.state==='new'&&licensedNewsPath(brief.art.archivePath)){
       try{const r=await env.ASSETS.fetch(new Request('https://assets.local'+brief.art.archivePath)),image=Buffer.from(await r.arrayBuffer()).toString('base64');if(r.ok&&validImage(image))return ready(id,brief,image,'licensed-context',instant);}catch{}
       return{state:'daily-limit',waitKind:'provider-unavailable',reason:'archive-resource-unavailable',retryAt:instant+300000};
     }

@@ -5,9 +5,9 @@ import{Buffer}from'node:buffer';import{VIDEO_LIBRARIES}from'./video-render.js';i
 
 export function storyReelTimeline(total,beatStarts,clipLengths,visualPace){
  if(!Number.isFinite(total)||total<10||total>55||beatStarts.length!==clipLengths.length||beatStarts.length<3||beatStarts.some((v,i)=>!Number.isFinite(v)||v<0||i&&v<=beatStarts[i-1]))throw Error('story-reel-timing');
- if(visualPace&&visualPace!=='news-visual-v2')throw Error('story-reel-visual-pace');
- const dynamic=visualPace==='news-visual-v2';
- return beatStarts.map((start,i)=>{const a=i?Math.round((start+.08)*30)/30:0,b=i===beatStarts.length-1?total:Math.round((beatStarts[i+1]+.08)*30)/30,native=clipLengths[i];if(!Number.isFinite(native)||native<2||native>6||b-a<1.5||b-a>18)throw Error('story-reel-scene-duration');const footageStart=dynamic?(i===0?.35:.1):(i===0?.8:.32);return{start:a,end:b,footageStart,footageSeconds:Math.max(0,Math.min(native,(b-a-footageStart)*(dynamic?.8:.48)))};});
+ if(visualPace&&!['news-visual-v2','news-visual-v3'].includes(visualPace))throw Error('story-reel-visual-pace');
+ const dynamic=['news-visual-v2','news-visual-v3'].includes(visualPace),clean=visualPace==='news-visual-v3';
+ return beatStarts.map((start,i)=>{const a=i?Math.round((start+.08)*30)/30:0,b=i===beatStarts.length-1?total:Math.round((beatStarts[i+1]+.08)*30)/30,native=clipLengths[i];if(!Number.isFinite(native)||native<2||native>6||b-a<1.5||b-a>18)throw Error('story-reel-scene-duration');const footageStart=clean?(i===0?.18:.05):dynamic?(i===0?.35:.1):(i===0?.8:.32);return{start:a,end:b,footageStart,footageSeconds:Math.max(0,Math.min(native,(b-a-footageStart)*(clean?.94:dynamic?.8:.48)))};});
 }
 // The footage plays once at its actual speed. Remaining scene time is a newly
 // drawn animated illustration, never a frozen/reversed/repeated source clip.
@@ -40,7 +40,7 @@ export async function encodeStoryReel(payload){
      if(n>=first&&n<first+count){const value=await iterator.next();if(!value.value)throw Error('story-reel-missing-frame');shot=value.value.canvas;if(value.value.timestamp!==last){sourceFrames++;last=value.value.timestamp;}}
      if(shot)footageSeconds+=1/30;else graphicSeconds+=1/30;
      const t=time-lead,cue=timing.cues.find((c,k)=>t>=c.start-.035&&t<Math.min(timing.cues[k+1]?.start??c.end+.15,c.end+.18)),resource=shot?plan.resourceCredits?.find(c=>c.key===plan.scenes[i].resourceKey):null;
-     globalThis.drawStoryReelFrame(ctx,shot,{...base,time,local,index:i,scene:plan.scenes[i],beat:payload.spoken.script.beats[i],moment:globalThis.storyReelMoment(payload.spoken.script.beats[i]),cue,cover,resource,progress:time/duration});await video.add(time,1/30);renderedFrames++;
+     globalThis.drawStoryReelFrame(ctx,shot,{...base,time,local,index:i,scene:plan.scenes[i],beat:payload.spoken.script.beats[i],moment:globalThis.storyReelMoment(payload.spoken.script.beats[i]),cue,cover,resource,wordTime:t,progress:time/duration});await video.add(time,1/30);renderedFrames++;
     }
    }finally{input.dispose();}
   }

@@ -1,6 +1,13 @@
 import test from'node:test';import assert from'node:assert/strict';
-import{setup,NOW}from'./helpers.js';import{persistVideoChunks,readVideoChunks,VIDEO_CHUNK_BYTES}from'../src/video-chunks.js';import{ensureVideoSchema}from'../src/videos.js';
+import{setup,NOW}from'./helpers.js';import{persistVideoChunks,readVideoChunks,persistMotionChunks,readMotionChunks,VIDEO_CHUNK_BYTES}from'../src/video-chunks.js';import{ensureVideoSchema}from'../src/videos.js';
 const id='7'.repeat(32);
+test('motion clips use small RPC batches and a shorter retry cannot retain corrupt old tail chunks',async()=>{
+ const s=setup(),batch=s.env.DB.batch.bind(s.env.DB),prepare=s.env.DB.prepare.bind(s.env.DB);let largest=0;
+ s.env.DB.prepare=sql=>{const p=prepare(sql);return{bind(...args){const bound=p.bind(...args);bound.mediaBytes=args.reduce((n,a)=>n+(a instanceof ArrayBuffer?a.byteLength:0),0);return bound;}};};s.env.DB.batch=async rows=>{largest=Math.max(largest,rows.reduce((n,r)=>n+(r.mediaBytes||0),0));return batch(rows);};
+ const big=new Uint8Array(8200000);big.fill(37);await persistMotionChunks(s.env.DB,id,0,big);assert.deepEqual(await readMotionChunks(s.env.DB,id,0),big);assert.ok(largest<=2800000);
+ const shorter=new Uint8Array(1500000);shorter.fill(12);await persistMotionChunks(s.env.DB,id,0,shorter);assert.deepEqual(await readMotionChunks(s.env.DB,id,0),shorter);assert.equal(s.db.native.prepare('SELECT COUNT(*) AS n FROM motion_clip_chunks').get().n,2);
+ s.db.native.exec('DELETE FROM motion_clip_chunks WHERE position=0');await assert.rejects(readMotionChunks(s.env.DB,id,0),/incomplete/);
+});
 async function fixture(){const s=setup();await ensureVideoSchema(s.env.DB);s.db.native.prepare("INSERT INTO stories(id,event_key,title,source,source_url,published_at,priority,snippet,state,created_at) VALUES(?,?,'Fixture','Fixture','https://example.test',?,100,'Fixture','approved',?)").run(id,id,NOW,NOW);return s;}
 test('a reel larger than seven megabytes is written and read without an oversized D1 RPC',async()=>{
  const s=await fixture(),prepare=s.env.DB.prepare.bind(s.env.DB),batch=s.env.DB.batch.bind(s.env.DB);let writes=0,reads=0,largest=0;

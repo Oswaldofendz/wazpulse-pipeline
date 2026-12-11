@@ -29,6 +29,7 @@ import {newsCandidates,rankNews,audienceFit,CONTENT_POLICY_VERSION} from './cont
 import{createXPairImages}from'./x-pair.js';
 import{renderResourceClip}from'./resource-clips.js';
 import{runVideoStages}from'./video-runner.js';
+import{ensureQueryIndexes}from'./query-indexes.js';
 
 const json = (data, status = 200) => Response.json(data, {status, headers: {'Cache-Control': 'no-store'}});
 const active = env => env.PIPELINE_ENABLED === 'true';
@@ -53,7 +54,7 @@ export default {
     if(['/tiktok/connect','/tiktok/connect.js','/tiktok/start','/tiktok/callback'].includes(path))return tiktokAuthRequest(request,env);
     if(path==='/auditoria'||path==='/auditoria/app.js')return auditRequest(request);
     if (path === '/health' && request.method === 'GET') {
-      return json({service: 'wacapital-online', version: '0.43.6', enabled: active(env), databaseBound: Boolean(env.DB), mediaEnabled: env.MEDIA_ENABLED === 'true',videoEnabled:env.VIDEO_ENABLED==='true',videoMode:'generative-motion',narration:env.VIDEO_NARRATION_ENABLED==='true',creatorEditing:env.VIDEO_CREATOR_ENABLED==='true',videoPresentation:env.VIDEO_NARRATION_ENABLED==='true'&&env.VIDEO_CREATOR_ENABLED==='true'?'editorial-story-reel-v1':'full-frame'});
+      return json({service: 'wacapital-online', version: '0.44.1', enabled: active(env), databaseBound: Boolean(env.DB), mediaEnabled: env.MEDIA_ENABLED === 'true',videoEnabled:env.VIDEO_ENABLED==='true',videoMode:'generative-motion',narration:env.VIDEO_NARRATION_ENABLED==='true',creatorEditing:env.VIDEO_CREATOR_ENABLED==='true',videoPresentation:env.VIDEO_NARRATION_ENABLED==='true'&&env.VIDEO_CREATOR_ENABLED==='true'?'editorial-story-reel-v1':'full-frame'});
     }
     if (path === '/telegram/webhook' && request.method === 'POST') {
       if (!await secretMatches(request.headers.get('X-Telegram-Bot-Api-Secret-Token'), env.TELEGRAM_WEBHOOK_SECRET)) return json({error: 'Unauthorized'}, 401);
@@ -75,6 +76,7 @@ export default {
       if (!await secretMatches(request.headers.get('Authorization'), env.ADMIN_TOKEN ? 'Bearer ' + env.ADMIN_TOKEN : null)) return json({error: 'Unauthorized'}, 401);
       if (!env.DB) return json({error: 'Database not configured'}, 503);
       try {
+        await ensureQueryIndexes(env.DB);
         const pipeline = createPipeline(env);
         if(path==='/admin/news-test'&&request.method==='POST'){const input=JSON.parse(await readBounded(request,2000));return json(await pipeline.sendTestNews(input.id,input.headline));}
         const pairPlan=path.match(/^\/admin\/x-pair\/([a-f0-9]{32})\/plan$/);
@@ -286,6 +288,7 @@ export default {
   async scheduled(event, env, ctx) {
     env=quotaAwareEnv(env);
     if (active(env) && env.DB) {
+      await ensureQueryIndexes(env.DB);
       // Fast observation is independent of Render and media work. Redaction
       // drains more often but keeps the same shared hard daily call budget.
       const minute = new Date(event.scheduledTime).getUTCMinutes();

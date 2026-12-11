@@ -9,6 +9,7 @@ import {fastEditorial, translateFastHeadline,originalHeadlineEditorial} from './
 import{reserveNewsDelivery,releaseNewsDelivery,NEWS_CADENCE}from'./news-delivery.js';
 import{eligibleSourceHeadline}from'./source-briefs.js';
 import{newsTopic}from'./content-selection.js';
+import{ensureQueryIndexes}from'./query-indexes.js';
 
 const DAY=86_400_000;
 const integer=(value,fallback,max)=>/^\d+$/.test(String(value))&&Number(value)<=max?Number(value):fallback;
@@ -87,7 +88,7 @@ export function createFast(env,{fetcher=fetch,now=Date.now}={}) {
     return {enabled:enabled(),alertsEnabled:env.FAST_ALERTS_ENABLED==='true',dailyAlertLimit:null,newsCadence:NEWS_CADENCE,requestLimit:integer(env.FAST_REQUEST_LIMIT,12_000,15_000),sourceRequestLimit:4800,sourceRequestsUsed:sourceRequests?.used||0,budget,last,quotes,feeds,events};
   }
   async function emitMarket(trigger,states) {
-    if((await db.first('SELECT COUNT(*) AS n FROM stories')).n>=5000)return {state:'story-cap'};
+    if((await db.first('SELECT count AS n FROM story_stats WHERE id=1')).n>=5000)return {state:'story-cap'};
     const rows=states.map(s=>({...s.quote,series:s.history.filter(p=>p.at>=now()-3_600_000).map(p=>({at:p.at,price:p.price}))})).filter(r=>now()-r.at<=180_000);
     const asset=MARKET_ASSETS.find(a=>a.symbol===trigger.symbol),lead=rows.find(r=>r.symbol===trigger.symbol);
     let confirmation=null;
@@ -186,7 +187,7 @@ export function createFast(env,{fetcher=fetch,now=Date.now}={}) {
     // sources even when the aggregation/analysis service cannot prepare copy.
     const routine=primed&&notifying()?items.filter(a=>!storedUrls.has(a.url)&&a.published>=now()-21600000&&!fastTopic(a,feed)&&newsTopic(a)!=='general'&&eligibleSourceHeadline(a.title)):[];
     const incoming=[];for(const a of routine.slice(0,4)){const s=await normalizeStory({title:a.title,url:a.url,publishedAt:new Date(a.published).toISOString(),source:a.source,priority:70,snippet:a.snippet,explicitAssets:[]},now());if(s)incoming.push(s);}
-    let collected=0,accepted=false;if(incoming.length){const size=await db.first('SELECT COUNT(*) AS n FROM stories');accepted=size.n<5000;if(accepted)collected=await db.insertMany(incoming,now());}
+    let collected=0,accepted=false;if(incoming.length){const size=await db.first('SELECT count AS n FROM story_stats WHERE id=1');accepted=size.n<5000;if(accepted)collected=await db.insertMany(incoming,now());}
     const queuedRoutine=new Set(accepted?incoming.map(s=>s.url):[]);let deferredRoutine=routine.length>queuedRoutine.size;
     let sent = 0, attempts = 0;
     let state = primed ? 'checked' : 'primed';
@@ -208,7 +209,7 @@ export function createFast(env,{fetcher=fetch,now=Date.now}={}) {
         // Roundups need article/excerpt recovery in the regular editorial queue.
         if(needsNewsContext(story)){await db.insert(story,now());continue;}
         const capacity = await db.first(
-          'SELECT COUNT(*) AS n, EXISTS(SELECT 1 FROM stories WHERE source_url=?) AS existing, (SELECT alerts_used FROM fast_budget WHERE day=?) AS used FROM stories',
+          'SELECT count AS n, EXISTS(SELECT 1 FROM stories WHERE source_url=?) AS existing, (SELECT alerts_used FROM fast_budget WHERE day=?) AS used FROM story_stats WHERE id=1',
           story.url, day()
         );
         if (capacity.existing) continue;
@@ -268,6 +269,7 @@ export function createFast(env,{fetcher=fetch,now=Date.now}={}) {
   }
   async function tick() {
     if(!enabled())return {state:'disabled'};
+    await ensureQueryIndexes(env.DB);
     const owner=crypto.randomUUID(),instant=now();
     if(!await db.lock('fast',owner,instant,55_000))return {state:'busy'};
     cached=null;loading=null;budgetReady=null;dirty.clear();

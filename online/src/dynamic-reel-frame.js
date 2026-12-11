@@ -2,6 +2,7 @@
 export function drawDynamicReelFrame(ctx,shot,o){
  const{time=0,local=0,index=0,beat={},scene={},art={},hero,secondaryHero,heroKind,theme={},source={},logo,cue,cover=false,poster=false,credit,moment={}}=o;
  const W=1080,H=1920,accent=art.accent||'#69d9ff',ease=t=>1-Math.pow(1-Math.min(1,Math.max(0,t)),3),entry=ease(local/.45),pulse=1+Math.sin(time*.7)*.018;
+ const clean=art.version>=5;
  const rounded=(x,y,w,h,r=28)=>{ctx.beginPath();ctx.roundRect(x,y,w,h,r);};
  const text=(s,x,y,size,color='#fff',align='left',weight=850)=>{ctx.font=weight+' '+size+'px WaHeadline,Arial,sans-serif';ctx.textAlign=align;ctx.fillStyle=color;ctx.fillText(s,x,y);};
  const fit=(s,size,width,maxLines)=>{let lines;do{ctx.font='850 '+size+'px WaHeadline,Arial,sans-serif';lines=[];let line='';for(const word of String(s).split(/\s+/)){const next=line?line+' '+word:word;if(line&&ctx.measureText(next).width>width){lines.push(line);line=word;}else line=next;}if(line)lines.push(line);if(lines.length<=maxLines)break;size-=2;}while(size>=30);if(lines.length>maxLines)throw Error('dynamic-reel-text-overflow');return{lines,size};};
@@ -16,7 +17,7 @@ export function drawDynamicReelFrame(ctx,shot,o){
   // Actual motion occupies the frame, rather than a small moving thumbnail.
   const c=scene.sourceCrop||{x:0,y:0,width:1,height:1},sw=shot.width*c.width,sh=shot.height*c.height,scale=Math.max(W/sw,H/sh),w=sw*scale,h=sh*scale;
   ctx.drawImage(shot,shot.width*c.x,shot.height*c.y,sw,sh,(W-w)*(scene.focalX??.5),(H-h)/2,w,h);
-  const shade=ctx.createLinearGradient(0,0,0,H);shade.addColorStop(0,'#03060ab0');shade.addColorStop(.25,'#03060a00');shade.addColorStop(.5,'#03060a00');shade.addColorStop(.75,'#03060aee');shade.addColorStop(1,'#03060a');ctx.fillStyle=shade;ctx.fillRect(0,0,W,H);
+  const shade=ctx.createLinearGradient(0,0,0,H);shade.addColorStop(0,clean?'#03060a70':'#03060ab0');shade.addColorStop(.25,'#03060a00');shade.addColorStop(.5,'#03060a00');shade.addColorStop(.75,clean?'#03060a65':'#03060aee');shade.addColorStop(1,'#03060a');ctx.fillStyle=shade;ctx.fillRect(0,0,W,H);
   if(hero)picture(hero,155,455,170,170,heroKind,theme);
  }else if(layout==='metric'){
   if(pairedMetrics.length>=1){
@@ -54,14 +55,21 @@ export function drawDynamicReelFrame(ctx,shot,o){
  // of text. Captions are drawn from measured words, never estimated timings.
  let titleBottom=0;
  const title=String(beat.headline||art.subject||'').toUpperCase();
- if(cover){
+ if(cover&&clean){
+  text('WACAPITAL · ACTUALIDAD',65,410,27,accent);
+  titleBottom=block(title,65,1235,97,885,3);
+ }
+ else if(cover){
   text('LA NOTICIA, EN CONTEXTO',65,380,25,accent);
   const firstSentence=String(beat.voice||'').match(/^.*?[.!?](?:\s|$)/)?.[0],context=[o.contextBeat?.voice,firstSentence,beat.headline].find(s=>s&&s.length<=150)||beat.headline,proof=fit(context,37,795,4),height=68+proof.lines.length*(proof.size+8);rounded(65,430,885,height,22);ctx.fillStyle='#f6f7f5';ctx.fill();text('RESUMEN · '+String(source.name||'').toUpperCase(),94,468,18,'#485362',undefined,750);proof.lines.forEach((v,i)=>text(v,94,511+i*(proof.size+8),proof.size,'#142131'));
   titleBottom=block(title,65,1235,97,885,3);
  }
  else if(layout==='metric'){titleBottom=block(title,65,1350,70,875,2);}
+ else if(clean&&layout==='footage'){titleBottom=block(title,65,1390,31,875,2,'#d7e3ef');}
  else{titleBottom=block(title,65,1340+(1-entry)*22,78,875,2);}
- if(cue&&!poster){const cap=cue.words.map(w=>w.text).join(' ').toUpperCase(),lines=fit(cap,57,820,2);ctx.save();ctx.shadowColor='#000';ctx.shadowBlur=16;lines.lines.forEach((v,i)=>text(v,525,295+i*(lines.size+10),lines.size,'#fff','center'));ctx.restore();}
+ if(cue&&!poster){const cap=cue.words.map(w=>w.text).join(' ').toUpperCase(),lines=fit(cap,57,820,2);ctx.save();ctx.shadowColor='#000';ctx.shadowBlur=16;
+  if(clean){let offset=0;ctx.font='850 '+lines.size+'px WaHeadline,Arial,sans-serif';ctx.textAlign='left';for(const[lineIndex,line]of lines.lines.entries()){const pieces=line.split(' ');let x=525-ctx.measureText(line).width/2;for(const word of pieces){const timing=cue.words[offset++],active=timing&&(o.wordTime??time)>=timing.start&&(o.wordTime??time)<timing.end;ctx.strokeStyle='#03060ae0';ctx.lineWidth=7;ctx.lineJoin='round';ctx.strokeText(word,x,295+lineIndex*(lines.size+10));text(word,x,295+lineIndex*(lines.size+10),lines.size,active?accent:'#fff');x+=ctx.measureText(word+' ').width;}}}
+  else lines.lines.forEach((v,i)=>text(v,525,295+i*(lines.size+10),lines.size,'#fff','center'));ctx.restore();}
  ctx.fillStyle=accent;ctx.fillRect(65,1480,Math.max(1,Math.min(885,885*(o.progress||0))),4);text(String(source.name||'').toUpperCase(),65,1518,19,'#9bafbf');
  if(logo)ctx.drawImage(logo,65,1552,48,48);text('@wacapital',132,1578,23);text('wastake.vercel.app',132,1607,18,'#afbecd');text('MONTAJE EDITORIAL · VOZ IA',65,1648,14,'#8196a8');
  if(credit&&credit.license!=='Public domain')text('Foto: '+credit.author+' · '+credit.license+' · recorte',65,1674,12,'#8196a8');

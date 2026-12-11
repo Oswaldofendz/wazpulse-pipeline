@@ -9,7 +9,7 @@ import{VIDEO_STORYBOARD_VERSION,storyboardPhotographPrompt}from'./video-storyboa
 const schema=`CREATE TABLE IF NOT EXISTS carousel_images (image_id TEXT PRIMARY KEY,parent_id TEXT REFERENCES stories(id),plan_id TEXT NOT NULL DEFAULT '',position INTEGER NOT NULL DEFAULT 0,state TEXT NOT NULL DEFAULT 'new',manifest TEXT NOT NULL,image TEXT,provider TEXT,request_id TEXT,error TEXT,created_at INTEGER NOT NULL,updated_at INTEGER NOT NULL)`;
 const schemas=new WeakMap();
 export async function ensureCarouselSchema(binding){
-  if(!schemas.has(binding))schemas.set(binding,binding.prepare(schema).bind().run().catch(error=>{schemas.delete(binding);throw error;}));
+  if(!schemas.has(binding))schemas.set(binding,binding.batch([schema,'CREATE INDEX IF NOT EXISTS carousel_images_plan ON carousel_images(parent_id,plan_id,position)','CREATE INDEX IF NOT EXISTS carousel_images_updated ON carousel_images(updated_at DESC)'].map(sql=>binding.prepare(sql).bind())).catch(error=>{schemas.delete(binding);throw error;}));
   await schemas.get(binding);
 }
 

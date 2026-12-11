@@ -1,3 +1,6 @@
 // A verified documentary resource may illustrate a technology. It never proves
 // a specific reported event or a successful attack. Rights travel with the file.
 export const quantumArchive={path:'/news-scenes/ibm-quantum-archive.jpg',label:'IBM Q · archivo 2019',credit:{author:'IBM Research',license:'CC BY 3.0',licenseUrl:'https://creativecommons.org/licenses/by/3.0/',sourceUrl:'https://commons.wikimedia.org/wiki/File:The_World%E2%80%99s_First_Integrated_Quantum_Computing_System.webm',sourceShort:'youtu.be/LAA0-vjTaNY',changes:'Fotograma y recorte del sistema de refrigeración',label:'IBM Q · archivo 2019'}};
+export const financialReporting=/\b10-?[qk]\b|financial (?:report|statement|filing)|earnings|quarterly|informe (?:financiero|trimestral)|resultados (?:financieros|trimestrales)|balance contable/i;
+export const newsArchives={quantum:quantumArchive,financial:{path:'/news-scenes/financial-documents.jpg',label:'Documentación financiera · recurso',credit:{author:'Tima Miroshnichenko',license:'Pexels',licenseUrl:'https://www.pexels.com/license/',sourceUrl:'https://www.pexels.com/photo/businessman-man-woman-laptop-6693665/',changes:'Recorte vertical y composición editorial',label:'Imagen de recurso; no es el informe de la empresa'}}};
+export const licensedNewsPath=path=>Object.values(newsArchives).some(a=>a.path===path);

@@ -59,7 +59,7 @@ export async function synthesizeNarration(env,text,speaker='aquila',{request,onS
  const reader=response.body.getReader(),parts=[];let size=0;try{while(true){const x=await reader.read();if(x.done)break;size+=x.value.length;if(size>1000000){await reader.cancel();throw Error('voice-size');}parts.push(x.value);}}finally{reader.releaseLock();}
  const bytes=new Uint8Array(Buffer.concat(parts,size));if(bytes.length<100||!(Buffer.from(bytes.subarray(0,3)).toString()==='ID3'||bytes[0]===255&&(bytes[1]&224)===224))throw Error('voice-format');return bytes;
 }
-export function createNarration(env,{now=Date.now,script=generateNarrative,speak=synthesizeNarration,transcribe}={}){
+export function createNarration(env,{now=Date.now,script=generateNarrative,fetcher=fetch,speak=synthesizeNarration,transcribe}={}){
  const db=store(env.DB),cache=narrationCache(env,{now});
  const scriptKey=async(story,plan)=>'news_script_cache:'+await digest(JSON.stringify({title:story.title,excerpt:story.snippet,source:plan.source,version:plan.version||'legacy',edit:plan.edit,...(plan.edit==='creator-v1'?{writingPolicy:CREATOR_WRITING_VERSION}:{}),scenes:plan.scenes.map(s=>({title:s.title,detail:s.promptDetail||s.detail}))}));
  async function cachedScript(story,plan){
@@ -101,7 +101,7 @@ export function createNarration(env,{now=Date.now,script=generateNarrative,speak
     const reservation=await reserveNarrationAttempt(env,id,'script',instant);if(!reservation.allowed)return{state:'wait',reason:reservation.reason,until:reservation.until};
     await db.run('UPDATE narration_budget SET scripts=scripts+1 WHERE day=?',day);
     await db.run("UPDATE news_narration SET state='script-calling',day=?,updated_at=? WHERE story_id=?",day,instant,id);
-    const value=await timeout(script(env,story,plan,{feedback:previous?JSON.parse(previous.value):undefined}),20000);await db.set(await scriptKey(story,plan),value);await env.DB.batch([env.DB.prepare("UPDATE news_narration SET state='voice',script=?,error=NULL WHERE story_id=?").bind(JSON.stringify(value),id),env.DB.prepare('DELETE FROM runtime WHERE key=?').bind('narration_script_feedback:'+id)]);return{state:'script-ready'};
+    const value=await timeout(script(env,story,plan,{feedback:previous?JSON.parse(previous.value):undefined,fetcher,now}),40000);await db.set(await scriptKey(story,plan),value);await env.DB.batch([env.DB.prepare("UPDATE news_narration SET state='voice',script=?,error=NULL WHERE story_id=?").bind(JSON.stringify(value),id),env.DB.prepare('DELETE FROM runtime WHERE key=?').bind('narration_script_feedback:'+id)]);return{state:'script-ready'};
    }
    const narration=JSON.parse(row.script);
    if(stage==='voice'){

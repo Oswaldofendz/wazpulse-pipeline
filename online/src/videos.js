@@ -14,7 +14,9 @@ const schemas=[
   `CREATE TABLE IF NOT EXISTS video_jobs(story_id TEXT PRIMARY KEY REFERENCES stories(id),state TEXT NOT NULL DEFAULT 'queued',delivery TEXT NOT NULL DEFAULT 'new',kit TEXT NOT NULL,plan TEXT NOT NULL,image_plan TEXT,audio_day TEXT,draft_message TEXT,message_id TEXT,file_id TEXT,duration REAL,approved_at INTEGER,error TEXT,attempts INTEGER NOT NULL DEFAULT 0,send_attempts INTEGER NOT NULL DEFAULT 0,lease_until INTEGER NOT NULL DEFAULT 0,created_at INTEGER NOT NULL,updated_at INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS video_audio(story_id TEXT REFERENCES stories(id),position INTEGER,state TEXT NOT NULL DEFAULT 'new',mp3 BLOB,PRIMARY KEY(story_id,position))`,
   `CREATE TABLE IF NOT EXISTS video_chunks(story_id TEXT REFERENCES stories(id),position INTEGER,bytes BLOB NOT NULL,PRIMARY KEY(story_id,position))`,
-  `CREATE TABLE IF NOT EXISTS video_budget(day TEXT PRIMARY KEY,used INTEGER NOT NULL DEFAULT 0,characters INTEGER NOT NULL DEFAULT 0)`
+  `CREATE TABLE IF NOT EXISTS video_budget(day TEXT PRIMARY KEY,used INTEGER NOT NULL DEFAULT 0,characters INTEGER NOT NULL DEFAULT 0)`,
+  `CREATE INDEX IF NOT EXISTS video_jobs_queue ON video_jobs(state,lease_until,created_at)`,
+  `CREATE INDEX IF NOT EXISTS video_jobs_created ON video_jobs(created_at DESC)`
 ];
 const initialized=new WeakMap();
 export async function ensureVideoSchema(binding){

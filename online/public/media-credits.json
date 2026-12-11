@@ -1,4 +1,11 @@
 {
+  "financial-documents": {
+    "author": "Tima Miroshnichenko",
+    "source": "https://www.pexels.com/photo/businessman-man-woman-laptop-6693665/",
+    "license": "Pexels",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "changes": "Resized photograph; editorial crop and labels. Illustrative accounting resource, never the named company's report or its figures."
+  },
   "saylor": {
     "author": "Gage Skidmore",
     "source": "https://commons.wikimedia.org/wiki/File:Michael_Saylor_(54559554574).jpg",

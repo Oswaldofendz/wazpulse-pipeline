@@ -1,6 +1,6 @@
 import{newsSubjects}from'./news-subject.js';
 import{countryMentions}from'./news-visual-context.js';
-export const ENTITY_PYRAMID_VERSION='event-entities-v3';
+export const ENTITY_PYRAMID_VERSION='event-entities-v4';
 const clean=s=>String(s||'').replace(/<[^>]*>/g,' ').replace(/[\u0000-\u001f]/g,' ').replace(/\s+/g,' ').trim();
 const norm=s=>clean(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 const people=[
@@ -64,6 +64,10 @@ export function entityPyramid(story){
   // An incidental location or an ownership modifier must not replace the two
   // participants actually involved in the event.
   const local=norm((headline||first).evidence),at=(headline||first).index;
+  // "en EE.UU." locates the event; it should not displace a named opponent
+  // or another direct actor. Attribution (e.g. "by North Korea") is not a
+  // location and keeps the country's importance.
+  if(node.type==='country'&&headline&&/(?:\ben|\bin)\s+(?:los\s+|the\s+)?$/.test(local.slice(Math.max(0,at-16),at))){node.score-=22;node.reasons.push('event-location');}
   if(/(?:-linked| linked| vinculado| vinculada)/.test(local.slice(at+norm(node.name).length,at+norm(node.name).length+18))){node.score-=35;node.reasons.push('ownership-modifier');}
   if(!headline&&node.mentions.every(m=>m.background)){node.reasons.push('background-only');node.level=3;}
  }

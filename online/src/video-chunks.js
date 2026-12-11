@@ -25,3 +25,22 @@ export async function readVideoChunks(binding,id){
  }
  const bytes=new Uint8Array(size);let offset=0;for(const part of parts){bytes.set(part,offset);offset+=part.length;}return bytes;
 }
+
+export async function persistMotionChunks(binding,id,clip,bytes){
+ if(!/^[a-f0-9]{32}$/.test(id)||!Number.isInteger(clip)||clip<0||clip>4||!(bytes instanceof Uint8Array)||bytes.length<12||bytes.length>8500000)throw Error('motion-persistence-input');
+ await binding.prepare('DELETE FROM motion_clip_chunks WHERE story_id=? AND clip=?').bind(id,clip).run();
+ let batch=[];for(let position=0,offset=0;offset<bytes.length;offset+=VIDEO_CHUNK_BYTES,position++){
+  batch.push(binding.prepare('INSERT INTO motion_clip_chunks(story_id,clip,position,bytes) VALUES(?,?,?,?)').bind(id,clip,position,bytes.slice(offset,offset+VIDEO_CHUNK_BYTES).buffer));
+  if(batch.length===2){await binding.batch(batch);batch=[];}
+ }
+ if(batch.length)await binding.batch(batch);
+}
+export async function readMotionChunks(binding,id,clip){
+ if(!/^[a-f0-9]{32}$/.test(id)||!Number.isInteger(clip)||clip<0||clip>4)throw Error('motion-persistence-input');
+ const db=store(binding),parts=[];let position=0,size=0;
+ for(;;){const rows=await db.all('SELECT position,hex(bytes) AS encoded FROM motion_clip_chunks WHERE story_id=? AND clip=? AND position>=? ORDER BY position LIMIT 1',id,clip,position);if(!rows.length)break;
+  const row=rows[0];if(row.position!==position++||typeof row.encoded!=='string'||!row.encoded.length||row.encoded.length%2||row.encoded.length>VIDEO_CHUNK_BYTES*2)throw Error('motion-chunk-incomplete');
+  const bytes=Buffer.from(row.encoded,'hex');if(bytes.length*2!==row.encoded.length)throw Error('motion-chunk-incomplete');size+=bytes.length;if(size>8500000)throw Error('motion-clip-large');parts.push(bytes);
+ }
+ return new Uint8Array(Buffer.concat(parts,size));
+}

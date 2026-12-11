@@ -240,7 +240,7 @@ export function createPipeline(env, {fetcher = fetch, now = Date.now} = {}) {
     try {
       if(inbox)await drainInbox(2);
       stage = 'capacity';
-      const size = await db.first('SELECT COUNT(*) AS count FROM stories');
+      const size = await db.first('SELECT count FROM story_stats WHERE id=1');
       if (size.count >= 5000) {
         result.state = 'storage-cap';
       } else if(collect) {

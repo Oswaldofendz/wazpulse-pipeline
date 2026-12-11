@@ -35,6 +35,12 @@ export function saveHfSecret(value){
   const encrypted=powershell("$value=[Console]::In.ReadToEnd(); $secure=ConvertTo-SecureString -String $value -AsPlainText -Force; ConvertFrom-SecureString -SecureString $secure",JSON.stringify(values));
   writeFileSync(file,encrypted,{mode:0o600});return {stored:true};
 }
+export function saveGroqSecret(value){
+  if(typeof value!=='string'||!/^gsk_[A-Za-z0-9_-]{20,250}$/.test(value.trim()))throw new Error('Clave de Groq no válida.');
+  const values=loadManagedSecrets();values.GROQ_API_KEY=value.trim();
+  const encrypted=powershell("$value=[Console]::In.ReadToEnd(); $secure=ConvertTo-SecureString -String $value -AsPlainText -Force; ConvertFrom-SecureString -SecureString $secure",JSON.stringify(values));
+  writeFileSync(file,encrypted,{mode:0o600});return{stored:true};
+}
 if (typeof process!=='undefined'&&process.argv[2] === 'upload') {
   try {
     const values = loadManagedSecrets(true);
