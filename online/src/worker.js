@@ -1,3 +1,4 @@
+import{withVideoExperiments}from'./video-experiments.js';
 import{videoLab}from'./video-lab.js';
 import{contextEditorial,NEWS_CONTEXT_VERSION}from'./news-context.js';
 import {isOwner, minimalUpdate, digest} from './domain.js';
@@ -45,7 +46,7 @@ async function secretMatches(actual, expected) {
 
 export default {
   async fetch(request, env, ctx) {
-    env=quotaAwareEnv(env);
+    env=quotaAwareEnv(withVideoExperiments(env));
     const path = new URL(request.url).pathname;
     if((/^\/portraits\/(?:saylor|buffett)\.jpg$/.test(path)||path==='/media-credits.json')&&env.ASSETS)return env.ASSETS.fetch(request);
     if(path==='/review/video'||path.startsWith('/review/video/'))return videoReviewRequest(request,env);
@@ -55,7 +56,7 @@ export default {
     if(['/tiktok/connect','/tiktok/connect.js','/tiktok/start','/tiktok/callback'].includes(path))return tiktokAuthRequest(request,env);
     if(path==='/auditoria'||path==='/auditoria/app.js')return auditRequest(request);
     if (path === '/health' && request.method === 'GET') {
-      return json({service: 'wacapital-online', version: '0.46.0', enabled: active(env), databaseBound: Boolean(env.DB), mediaEnabled: env.MEDIA_ENABLED === 'true',videoEnabled:env.VIDEO_ENABLED==='true',videoMode:'generative-motion',narration:env.VIDEO_NARRATION_ENABLED==='true',creatorEditing:env.VIDEO_CREATOR_ENABLED==='true',videoPresentation:env.VIDEO_NARRATION_ENABLED==='true'&&env.VIDEO_CREATOR_ENABLED==='true'?'editorial-story-reel-v1':'full-frame'});
+      return json({service: 'wacapital-online', version: '0.46.3', enabled: active(env), databaseBound: Boolean(env.DB), mediaEnabled: env.MEDIA_ENABLED === 'true',videoEnabled:env.VIDEO_ENABLED==='true',videoMode:'generative-motion',narration:env.VIDEO_NARRATION_ENABLED==='true',creatorEditing:env.VIDEO_CREATOR_ENABLED==='true',videoPresentation:env.VIDEO_NARRATION_ENABLED==='true'&&env.VIDEO_CREATOR_ENABLED==='true'?'editorial-story-reel-v1':'full-frame'});
     }
     if (path === '/telegram/webhook' && request.method === 'POST') {
       if (!await secretMatches(request.headers.get('X-Telegram-Bot-Api-Secret-Token'), env.TELEGRAM_WEBHOOK_SECRET)) return json({error: 'Unauthorized'}, 401);
@@ -288,7 +289,7 @@ export default {
     return json({error: 'Not found'}, 404);
   },
   async scheduled(event, env, ctx) {
-    env=quotaAwareEnv(env);
+    env=quotaAwareEnv(withVideoExperiments(env));
     if (active(env) && env.DB) {
       await ensureQueryIndexes(env.DB);
       // Fast observation is independent of Render and media work. Redaction
