@@ -8,8 +8,8 @@ export const REFERENCE_VOICE_DELIVERY={version:'news-reference-v1',targetWpm:195
 export const NATIVE_JORGE_DELIVERY={version:'news-native-v1',tempo:1,nativeRate:1.2};
 export function energizeSpeech(samples,rate,timing,profile){
  if(!profile)return{samples,timing,delivery:null};
- if(profile.version==='news-native-v1'){
-  if(!(samples instanceof Float32Array)||!Number.isFinite(rate)||rate<8000||rate>96000||samples.length<rate||profile.tempo!==1||profile.nativeRate!==1.2)throw Error('voice-delivery-input');
+ if(profile.version==='news-native-v1'||profile.version==='news-native-v2'){
+  if(!(samples instanceof Float32Array)||!Number.isFinite(rate)||rate<8000||rate>96000||samples.length<rate||profile.tempo!==1||(profile.version==='news-native-v1'?profile.nativeRate!==1.2:!Number.isFinite(profile.nativeRate)||profile.nativeRate<.85||profile.nativeRate>1.2))throw Error('voice-delivery-input');
   return{samples,timing,delivery:{version:profile.version,tempo:1,nativeRate:profile.nativeRate,pitchPreserved:true,postStretch:false}};
  }
  const adaptive=profile.version==='news-reference-v1',tempoOnly=profile.version==='news-tempo-v1'||adaptive;

@@ -2,8 +2,8 @@
 // synthesize, cut or rearrange a spoken word to manufacture a faster delivery.
 export function tightenSpeech(samples,rate,timing,policy){
  if(!(samples instanceof Float32Array)||!Number.isFinite(rate)||rate<8000||!timing.words?.length)throw Error('speech-edit-input');
- if(policy&&!['news-pauses-v2','news-flow-v3'].includes(policy))throw Error('speech-edit-policy');
- const flow=policy==='news-flow-v3',native=timing.source==='edge-word-boundaries',balanced=policy==='news-pauses-v2'||flow,candidates=[],cuts=[],hop=Math.max(1,Math.round(rate*.01)),budget=flow?Math.min(5,samples.length/rate*.18):balanced?Math.min(4,samples.length/rate*.15):Math.min(2.4,samples.length/rate*.1);let removed=0;
+ if(policy&&!['news-pauses-v2','news-flow-v3','news-flow-v4'].includes(policy))throw Error('speech-edit-policy');
+ const conservative=policy==='news-flow-v4',flow=policy==='news-flow-v3'||conservative,native=timing.source==='edge-word-boundaries',balanced=policy==='news-pauses-v2'||flow,candidates=[],cuts=[],hop=Math.max(1,Math.round(rate*.01)),budget=conservative?Math.min(1.2,samples.length/rate*.06):flow?Math.min(5,samples.length/rate*.18):balanced?Math.min(4,samples.length/rate*.15):Math.min(2.4,samples.length/rate*.1);let removed=0;
  for(let i=0;i<timing.words.length-1;i++){
   const left=timing.words[i],right=timing.words[i+1],guard=flow&&native?.035:.07,a=Math.max(0,Math.ceil((left.end+guard)*rate)),b=Math.min(samples.length,Math.floor((right.start-guard)*rate));
   if((b-a)/rate<(flow?native?.12:.2:.45)||removed>=budget)continue;
@@ -17,7 +17,7 @@ export function tightenSpeech(samples,rate,timing,policy){
   // The legacy edit consumed it at the start, leaving later pauses untouched.
   if(balanced&&!flow&&right.start-left.end<=.65)continue;
   const quietSeconds=(best.end-best.start)/rate,kind=/[!?]["”')]*$/.test(left.text)?'question':/[.]["”')]*$/.test(left.text)?'sentence':/[,;:]["”')]*$/.test(left.text)?'clause':'unmarked';
-  const gap=right.start-left.end,targetGap=kind==='question'?.28:kind==='sentence'?.24:kind==='clause'?.14:.12;
+  const gap=right.start-left.end,targetGap=conservative?(kind==='question'?.42:kind==='sentence'?.34:kind==='clause'?.22:.18):kind==='question'?.28:kind==='sentence'?.24:kind==='clause'?.14:.12;
   const keep=balanced?Math.max(quietSeconds*.45,kind==='question'?.34:kind==='sentence'?.30:kind==='clause'?.20:.27):/[.!?]$/.test(left.text)?0.28:0.20;
   // Flow edits can shorten empty comma tails too. Strict low-energy/peak gates
   // and word guards protect consonants, breaths and coarticulation; no gap is
