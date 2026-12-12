@@ -55,14 +55,14 @@ export async function generateEditorialText(env,args,{fetcher=fetch,now=Date.now
   if(circuit?.until>instant)waits.push(circuit.until);
   else try{
    const strict=structured&&env.GROQ_STRUCTURED_OUTPUT_ENABLED==='true',request=body=>fetcher('https://api.groq.com/openai/v1/chat/completions',{method:'POST',redirect:'manual',headers:{Authorization:'Bearer '+env.GROQ_API_KEY,'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(25000)});
-   let response=await request(groqPayload(args,{structured,strict}));
-   if(strict&&response.status===400){await response.body?.cancel();response=await request(groqPayload(args,{structured,strict:false}));}
+   let usedStrict=strict,response=await request(groqPayload(args,{structured,strict}));
+   if(strict&&response.status===400){usedStrict=false;await response.body?.cancel();response=await request(groqPayload(args,{structured,strict:false}));}
 
    if(db){const remaining=name=>{const h=response.headers.get(name),n=Number(h);return h!==null&&Number.isFinite(n)&&n>=0?n:null;};await db.set('editorial_text_usage:groq',{at:instant,status:response.status,remainingRequests:remaining('x-ratelimit-remaining-requests'),remainingTokens:remaining('x-ratelimit-remaining-tokens'),scope:'organization-header-observation',remainingIsCurrentBalance:false});}
    if(!response.ok){const error=Error(response.status===429?'groq-text-rate-limit':[401,403].includes(response.status)?'groq-text-connection':'groq-text-unavailable');error.retryAt=response.status===429?groqWait(response,instant):instant+([400,401,403,404].includes(response.status)?86400000:90000);await response.body?.cancel();throw error;}
    const result=JSON.parse(await readBounded(response,50000)),content=result.choices?.[0]?.message?.content;
    if(result.choices?.[0]?.finish_reason!=='stop'||typeof content!=='string'||content.length>8500)throw Error('groq-text-incomplete');
-   const value={response:content,provider:'groq-free',model:GROQ_SCRIPT_MODEL},validated=validateResponse?.(value);
+   const value={response:content,provider:'groq-free',model:GROQ_SCRIPT_MODEL,structuredMode:usedStrict?'strict-json-schema':'json-object'},validated=validateResponse?.(value);
    if(db)await db.run('DELETE FROM runtime WHERE key=?','editorial_text_circuit:groq');
    return{...value,...(validateResponse?{validated}:{})};
   }catch(error){if(/^script-/.test(error.message)){rejected=error;}else{const until=error.retryAt||instant+60000;waits.push(until);await db?.set('editorial_text_circuit:groq',{until,reason:/^groq-text-/.test(error.message)?error.message:/^script-/.test(error.message)?'groq-text-invalid-response':'groq-text-transport',...(!/^groq-text-|^script-/.test(error.message)?{failureKind:transportKind(error),errorType:['TypeError','Error','AbortError','TimeoutError','SyntaxError'].includes(error.name)?error.name:'Error'}:{})});}}

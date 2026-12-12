@@ -79,7 +79,7 @@ export function createVideos(env,{fetcher=fetch,now=Date.now,generateVoice,rende
     if(!await db.lock('visual',owner,instant,180000))return {state:'busy'};
     let job;
     try{
-      job=await db.first("SELECT * FROM video_jobs WHERE state IN ('queued','audio','audio-wait','voicing','encoding','rendering','ready','sending') AND lease_until<=? AND (json_extract(plan,'$.mode')='generative-motion' OR ?='true') ORDER BY created_at LIMIT 1",instant,env.VIDEO_SLIDESHOW_ENABLED||'false');
+      job=await db.first("SELECT * FROM video_jobs WHERE state IN ('queued','audio','audio-wait','voicing','encoding','rendering','ready','sending') AND delivery!='sample' AND lease_until<=? AND (json_extract(plan,'$.mode')='generative-motion' OR ?='true') ORDER BY created_at LIMIT 1",instant,env.VIDEO_SLIDESHOW_ENABLED||'false');
       if(!job)return {state:'idle'};
       const story=await db.first("SELECT * FROM stories WHERE id=? AND state='approved'",job.story_id);if(!story)throw new ServiceError('video-source');
       const kit=JSON.parse(job.kit),plan=JSON.parse(job.plan);

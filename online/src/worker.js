@@ -1,3 +1,4 @@
+import{videoLab}from'./video-lab.js';
 import{contextEditorial,NEWS_CONTEXT_VERSION}from'./news-context.js';
 import {isOwner, minimalUpdate, digest} from './domain.js';
 import {readBounded, network, telegram} from './io.js';
@@ -54,7 +55,7 @@ export default {
     if(['/tiktok/connect','/tiktok/connect.js','/tiktok/start','/tiktok/callback'].includes(path))return tiktokAuthRequest(request,env);
     if(path==='/auditoria'||path==='/auditoria/app.js')return auditRequest(request);
     if (path === '/health' && request.method === 'GET') {
-      return json({service: 'wacapital-online', version: '0.45.2', enabled: active(env), databaseBound: Boolean(env.DB), mediaEnabled: env.MEDIA_ENABLED === 'true',videoEnabled:env.VIDEO_ENABLED==='true',videoMode:'generative-motion',narration:env.VIDEO_NARRATION_ENABLED==='true',creatorEditing:env.VIDEO_CREATOR_ENABLED==='true',videoPresentation:env.VIDEO_NARRATION_ENABLED==='true'&&env.VIDEO_CREATOR_ENABLED==='true'?'editorial-story-reel-v1':'full-frame'});
+      return json({service: 'wacapital-online', version: '0.46.0', enabled: active(env), databaseBound: Boolean(env.DB), mediaEnabled: env.MEDIA_ENABLED === 'true',videoEnabled:env.VIDEO_ENABLED==='true',videoMode:'generative-motion',narration:env.VIDEO_NARRATION_ENABLED==='true',creatorEditing:env.VIDEO_CREATOR_ENABLED==='true',videoPresentation:env.VIDEO_NARRATION_ENABLED==='true'&&env.VIDEO_CREATOR_ENABLED==='true'?'editorial-story-reel-v1':'full-frame'});
     }
     if (path === '/telegram/webhook' && request.method === 'POST') {
       if (!await secretMatches(request.headers.get('X-Telegram-Bot-Api-Secret-Token'), env.TELEGRAM_WEBHOOK_SECRET)) return json({error: 'Unauthorized'}, 401);
@@ -101,6 +102,7 @@ export default {
         const resourceProbe=path.match(/^\/admin\/video-resource\/([a-z0-9-]+)$/);
         if(resourceProbe&&request.method==='POST'){const db=store(env.DB),owner=crypto.randomUUID();if(!await db.lock('visual',owner,Date.now(),180000))return json({state:'busy'},409);try{const {bytes,...info}=await renderResourceClip(env,resourceProbe[1]);return json({state:'ready',bytes:bytes.length,...info});}catch(e){return json({state:'failed',detail:String(e?.message||e).split('\n')[0].replace(/https?:\/\/\S+/g,'[source]').slice(0,240)},502);}finally{await db.unlock('visual',owner);}}
         if(path==='/admin/video-status'&&request.method==='GET')return json(await createMotionVideos(env).status());
+        if(path==='/admin/video-lab'&&request.method==='POST')return json(await videoLab(env,JSON.parse(await readBounded(request,1500))));
         if(path==='/admin/video-step'&&request.method==='POST'){const{motion,video}=await runVideoStages(createMotionVideos(env),createVideos(env));return json(!['idle','disabled','busy'].includes(video.state)?video:motion);}
         const narrationFile=path.match(/^\/admin\/video\/([a-f0-9]{32})\/(narration|voice)$/);
         if(narrationFile&&narrationFile[2]==='narration'&&request.method==='POST')return json(await createNarration(env).editScript(narrationFile[1],JSON.parse(await readBounded(request,6000))));
