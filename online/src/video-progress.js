@@ -27,7 +27,8 @@ export function videoPhase(reason,state=''){
 export function videoProgressText({phase,reason,until,ready,total}){
  const titles={script:'Preparando el guion',voice:'Preparando la narración',alignment:'Sincronizando los subtítulos',images:'Creando imágenes de referencia',clips:'Creando escenas con movimiento',encoding:'Montando el vídeo','narration-ready':'Narración preparada'};
  let body={script:'El guion se prepara con los datos de la noticia.',voice:'Se prepara una narración continua en español.',alignment:'El bot está ajustando los subtítulos a las palabras del audio.',images:'Cada imagen se prepara para el contenido concreto de la noticia.',clips:'El bot está creando movimiento de personas y objetos a partir de las referencias.',encoding:'Las escenas y la narración se están uniendo en el vídeo vertical.','narration-ready':'La voz y los subtítulos están listos. Continúa la preparación del vídeo.'}[phase]||'El trabajo continúa.';
- if(reason==='browser-provider-quota')body='El servicio de montaje indicó que agotó su tiempo gratuito. El guion, la voz y las escenas están guardados; no se volverán a generar.';
+ if(['browser-rate-limit','browser-concurrency'].includes(reason))body='El servicio está limitando las aperturas simultáneas o su frecuencia. El material está guardado y se reintentará tras una espera breve.';
+ else if(reason==='browser-provider-quota')body='El servicio de montaje indicó que agotó su tiempo gratuito. El guion, la voz y las escenas están guardados; no se volverán a generar.';
  else if(/retry-cooldown/.test(reason||''))body='Este paso falló varias veces y hará una pausa breve. Las otras noticias siguen en la cola y el material preparado se conserva.';
  else if(reason==='script-budget')body='Se alcanzó el límite de guiones de hoy del bot. El trabajo preparado está guardado.';
  else if(reason==='voice-budget')body='Se alcanzó el límite de locuciones o caracteres de hoy del bot. El guion está guardado.';

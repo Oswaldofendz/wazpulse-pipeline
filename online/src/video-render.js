@@ -1,3 +1,4 @@
+import{openRenderBrowser}from'./render-browser.js';
 import {Buffer} from 'node:buffer';
 import {waCapitalLogo} from '../assets/brand-logo-transparent.js';
 export const VIDEO_LIBRARIES=[
@@ -65,8 +66,8 @@ export async function encodeNewsVideo(payload){
   }finally{await audioContext.close();}
 }
 export async function renderNewsVideo(env,plan,images,audio){
-  const {launch}=await import('@cloudflare/playwright');
-  const browser=await launch(env.BROWSER,{keep_alive:10000});
+
+  const browser=await openRenderBrowser(env,{keep_alive:10000});
   try{
     const page=await browser.newPage({viewport:{width:1080,height:1920},deviceScaleFactor:1});
     const origin='https://wacapital-render.invalid/';

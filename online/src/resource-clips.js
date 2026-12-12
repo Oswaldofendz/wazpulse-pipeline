@@ -1,3 +1,4 @@
+import{openRenderBrowser}from'./render-browser.js';
 import{Buffer}from'node:buffer';
 import{resourceFootage}from'../assets/resource-footage.js';
 import{VIDEO_LIBRARIES}from'./video-render.js';
@@ -31,6 +32,6 @@ export async function encodeResourceClip(asset){
  })(),expiry]);}finally{clearTimeout(timer);input.dispose();}
 }
 export async function renderResourceClip(env,key){
- const asset=resourceFootage[key];if(!asset)throw Error('resource-key');const{launch}=await import('@cloudflare/playwright'),browser=await launch(env.BROWSER,{keep_alive:120000});
+ const asset=resourceFootage[key];if(!asset)throw Error('resource-key');const browser=await openRenderBrowser(env,{keep_alive:120000});
  try{const p=await browser.newPage(),origin='https://wacapital-resource.invalid/';await p.route('**/*',route=>{const url=route.request().url();if(url===origin)return route.fulfill({contentType:'text/html',body:'<!doctype html><meta charset="utf-8">'});return url===asset.url||url===VIDEO_LIBRARIES[0]||url.startsWith('blob:')||url==='about:blank'?route.continue():route.abort();});await p.goto(origin);await p.addScriptTag({content:'globalThis.__name=(fn)=>fn;'});await p.evaluate(async url=>{globalThis.Mediabunny=await import(url)},VIDEO_LIBRARIES[0]);const result=await p.evaluate(encodeResourceClip,asset);return{...result,bytes:new Uint8Array(Buffer.from(result.base64,'base64')),base64:undefined};}finally{await browser.close().catch(()=>{});}
 }

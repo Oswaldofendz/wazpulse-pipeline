@@ -1,3 +1,4 @@
+import{openRenderBrowser}from'./render-browser.js';
 import{polishNewsAudio}from'./audio-polish.js';
 import{energizeSpeech}from'./voice-delivery.js';
 import{readRenderedVideo,stageSourceClips}from'./video-render-transfer.js';
@@ -33,14 +34,15 @@ export async function encodeStoryReel(payload){
   globalThis.drawStoryReelFrame(ctx,coverShot,{...base,time:0,local:0,index:0,beat:payload.spoken.script.beats[0],scene:plan.scenes[0],cover:true,poster:true});
   const coverImage=canvas.toDataURL('image/jpeg',.9).split(',')[1],thumb=document.createElement('canvas');thumb.width=180;thumb.height=320;thumb.getContext('2d').drawImage(canvas,0,0,180,320);const thumbnail=thumb.toDataURL('image/jpeg',.88).split(',')[1];
   const target=new M.BufferTarget(),out=new M.Output({format:new M.Mp4OutputFormat({fastStart:'in-memory'}),target}),video=new M.CanvasSource(canvas,{codec:'avc',quality:new M.Quality({bitrate:plan.cleanEdit?Math.min(1800000,Math.floor(7500000*8/duration)-128000):1100000}),latencyMode:'realtime',keyFrameInterval:2}),audio=new M.AudioBufferSource({codec:'aac',quality:new M.Quality({bitrate:96000})});out.addVideoTrack(video,{frameRate:30});out.addAudioTrack(audio);out.setMetadataTags({title:plan.title,artist:'WaCapital',comment:'Gráficos editoriales animados, metraje ilustrativo y voz sintética original. Fuente: '+plan.source.url});await out.start();const audioTask=(async()=>{await audio.add(mixed);audio.close();})();audioTask.catch(()=>{});
-  let sourceFrames=0,renderedFrames=0,footageSeconds=0,graphicSeconds=0;
+  let sourceFrames=0,renderedFrames=0,footageSeconds=0,graphicSeconds=0,graphicRun=0,longestGraphicSeconds=0;const visualRuns=[];
   for(let i=0;i<schedule.length;i++){
    const s=schedule[i],input=sourceClips[i]===null?null:new M.Input({source:new M.BlobSource(new Blob([decode(sourceClips[i])],{type:'video/mp4'})),formats:M.ALL_FORMATS});
    try{const track=input?await input.getPrimaryVideoTrack():null;if(input&&!track)throw Error('story-reel-no-video-track');const sink=track?new M.CanvasSink(track,{poolSize:1}):null,frames=Math.round((s.end-s.start)*30),first=Math.round(s.footageStart*30),count=Math.min(frames-first,Math.floor(s.footageSeconds*30)),times=Array.from({length:Math.max(0,count)},(_,n)=>n/30),iterator=sink?.canvasesAtTimestamps(times)[Symbol.asyncIterator]();let last=-1;
     for(let n=0;n<frames;n++){
      const time=s.start+n/30,local=n/30,cover=i===0&&local<s.footageStart;let shot=null;
      if(n>=first&&n<first+count){const value=await iterator.next();if(!value.value)throw Error('story-reel-missing-frame');shot=value.value.canvas;if(value.value.timestamp!==last){sourceFrames++;last=value.value.timestamp;}}
-     if(shot)footageSeconds+=1/30;else graphicSeconds+=1/30;
+     if(shot){footageSeconds+=1/30;graphicRun=0;}else{graphicSeconds+=1/30;graphicRun+=1/30;longestGraphicSeconds=Math.max(longestGraphicSeconds,graphicRun);}
+     const kind=shot?'footage':'graphic',previous=visualRuns.at(-1);if(previous?.kind===kind&&previous.scene===i)previous.duration+=1/30;else visualRuns.push({kind,scene:i,start:time,duration:1/30});
      const t=time-lead,cue=timing.cues.find((c,k)=>t>=c.start-.035&&t<Math.min(timing.cues[k+1]?.start??c.end+.15,c.end+.18)),resource=shot?plan.resourceCredits?.find(c=>c.key===plan.scenes[i].resourceKey):null;
      globalThis.drawStoryReelFrame(ctx,shot||(cover?coverShot:null),{...base,time,local,index:i,scene:plan.scenes[i],beat:payload.spoken.script.beats[i],moment:globalThis.storyReelMoment(payload.spoken.script.beats[i]),cue,cover,resource,wordTime:t,progress:time/duration});await video.add(time,1/30);renderedFrames++;
     }
@@ -49,16 +51,16 @@ export async function encodeStoryReel(payload){
   video.close();await audioTask;await out.finalize();if(sourceFrames<30&&sourceClips.some(c=>c!==null)||Math.abs(renderedFrames/30-duration)>.05||target.buffer.byteLength>8500000)throw Error('story-reel-output');
   const base64=await new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result.split(',')[1]);f.readAsDataURL(new Blob([target.buffer],{type:'video/mp4'}));});
   if(payload.stageOutput)globalThis.__waEncodedVideo=base64;
-  return{base64:payload.stageOutput?undefined:base64,...(payload.stageOutput?{encodedChars:base64.length,encodedBytes:target.buffer.byteLength}:{}),thumbnail,coverImage,coverTimestampMs:0,duration,width:1080,height:1920,fps:30,codec:'h264',audioCodec:'aac',originalFrames:sourceFrames,renderedFrames,footageSeconds,graphicSeconds,shots:schedule.length,audioMetrics:audioPolish?.metrics||null,presentation:plan.presentation,speechTiming:{trim:calibrated.trim,removedSilence:polished.removedSeconds,...(plan.speechPauses?{pausePolicy:plan.speechPauses,pauseCuts:edited.cuts}:{}),delivery:polished.delivery||null}};
+  return{base64:payload.stageOutput?undefined:base64,...(payload.stageOutput?{encodedChars:base64.length,encodedBytes:target.buffer.byteLength}:{}),thumbnail,coverImage,coverTimestampMs:0,duration,width:1080,height:1920,fps:30,codec:'h264',audioCodec:'aac',originalFrames:sourceFrames,renderedFrames,footageSeconds,graphicSeconds,longestGraphicSeconds,visualRuns,shots:schedule.length,audioMetrics:audioPolish?.metrics||null,presentation:plan.presentation,speechTiming:{trim:calibrated.trim,removedSilence:polished.removedSeconds,...(plan.speechPauses?{pausePolicy:plan.speechPauses,pauseCuts:edited.cuts}:{}),delivery:polished.delivery||null}};
  }finally{await ac.close();}
 }
 export async function renderStoryReel(env,plan,clips,spoken){
- const assets=await storyReelAssets(env,plan),{launch}=await import('@cloudflare/playwright'),browser=await launch(env.BROWSER,{keep_alive:120000});
+ const assets=await storyReelAssets(env,plan),browser=await openRenderBrowser(env,{keep_alive:120000}),browserStarted=Date.now();
  try{const p=await browser.newPage({viewport:{width:1080,height:1920},deviceScaleFactor:1}),origin='https://wacapital-render.invalid/';await p.route('**/*',r=>{const u=r.request().url();if(u===origin)return r.fulfill({contentType:'text/html',body:'<!doctype html><meta charset="utf-8">'});return VIDEO_LIBRARIES.includes(u)||u.startsWith('data:')||u.startsWith('blob:')||u==='about:blank'?r.continue():r.abort();});await p.goto(origin);await p.evaluate(async url=>{globalThis.Mediabunny=await import(url)},VIDEO_LIBRARIES[0]);await p.addScriptTag({url:VIDEO_LIBRARIES[1]});for(const[name,fn]of Object.entries({energizeSpeech,storyReelTimeline,drawDynamicReelFrame,drawStoryReelFrame,storyReelMoment,calibrateSpeech,tightenSpeech,polishNewsAudio}))await p.addScriptTag({content:'globalThis.__name=(fn)=>fn;globalThis.'+name+'='+fn.toString()});
   const{videoCover,videoThumbnail,...renderPlan}=plan;
-  await stageSourceClips(p,clips);
-  const result=await p.evaluate(encodeStoryReel,{plan:renderPlan,spoken,assets,logo:waCapitalLogo,stageOutput:true});
+  const transferStarted=Date.now();await stageSourceClips(p,clips);const encodingStarted=Date.now();
+  const result=await p.evaluate(encodeStoryReel,{plan:renderPlan,spoken,assets,logo:waCapitalLogo,stageOutput:true});const readingStarted=Date.now();
   await p.evaluate(()=>{delete globalThis.__waSourceClips;});const bytes=await readRenderedVideo(p,result);
-  await p.evaluate(()=>{delete globalThis.__waEncodedVideo;}).catch(()=>{});return{...result,bytes,base64:undefined};
+  await p.evaluate(()=>{delete globalThis.__waEncodedVideo;}).catch(()=>{});return{...result,bytes,base64:undefined,renderPerformance:{basis:'wall-time-not-provider-billed-usage',stagingMs:encodingStarted-transferStarted,encodingMs:readingStarted-encodingStarted,readingMs:Date.now()-readingStarted,browserSessionMs:Date.now()-browserStarted}};
  }finally{await browser.close().catch(()=>{});}
 }

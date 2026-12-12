@@ -1,8 +1,11 @@
+import{resumeLegacyBrowserWait}from'./render-browser.js';
 import{persistVideoChunks,persistMotionChunks,readMotionChunks}from'./video-chunks.js';
 import{EDGE_JORGE_FLOW_SPEAKER}from'./edge-speech.js';
 import{guardRelevantFootage}from'./footage-relevance.js';
 import{NEWS_VOICE_DELIVERY}from'./voice-delivery.js';
 import{resourceClipCache}from'./resource-clip-cache.js';
+import{browserWait}from'./browser-wait.js';
+import{compiledFootage}from'./compiled-footage.js';
 import{Buffer}from'node:buffer';
 import{prepareSpanishStory}from'./story-language.js';
 import{store}from'./store.js';
@@ -128,14 +131,22 @@ export function createMotionVideos(env,{fetcher=fetch,now=Date.now,images,submit
   await persistMotionChunks(env.DB,id,index,bytes);
   await db.run("UPDATE motion_clips SET state='ready',request=NULL,error=NULL,updated_at=? WHERE story_id=? AND position=?",now(),id,index);
  }
+ async function resumeCompiledResources(job){
+  if(!job||env.VIDEO_STATIC_FOOTAGE_ENABLED!=='true'||job.error!=='browser-provider-quota'||!['motion-clips','motion-wait'].includes(job.state)||job.file_id||job.message_id||job.approved_at)return false;
+  const clip=await db.first("SELECT position FROM motion_clips WHERE story_id=? AND state NOT IN ('ready','calling','generating') AND request IS NULL ORDER BY position LIMIT 1",job.story_id),plan=JSON.parse(job.plan),key=clip&&plan.scenes[clip.position]?.resourceKey;
+  if(!key||!await compiledFootage(env,key))return false;
+  await db.run("UPDATE video_jobs SET lease_until=0,error=NULL WHERE story_id=? AND error='browser-provider-quota'",job.story_id);job.lease_until=0;job.error=null;return true;
+ }
  async function step({sampleId}={}){
   if(!enabled())return{state:'disabled'};
   await ensureMotionSchema(env.DB);await ensureNarrationSchema(env.DB);const instant=now(),owner=crypto.randomUUID(),day=new Date(instant).toISOString().slice(0,10);
   if(!await db.lock('visual',owner,instant,180000))return{state:'busy'};
   let job;
   try{
-   if(sampleId){if(env.VIDEO_LAB_ENABLED!=='true'||!/^([a-f0-9]{32})$/.test(sampleId))return{state:'invalid-sample'};job=await db.first("SELECT * FROM video_jobs WHERE story_id=? AND delivery='sample'",sampleId);if(!job)return{state:'not-created'};if(job.state==='ready'||job.state==='blocked')return{state:job.state,reason:job.error};if(job.lease_until>instant)return{state:'sample-wait',retryAt:job.lease_until,reason:job.error};}
+   if(sampleId){if(env.VIDEO_LAB_ENABLED!=='true'||!/^([a-f0-9]{32})$/.test(sampleId))return{state:'invalid-sample'};job=await db.first("SELECT * FROM video_jobs WHERE story_id=? AND delivery='sample'",sampleId);if(!job)return{state:'not-created'};if(job.state==='ready'||job.state==='blocked')return{state:job.state,reason:job.error};if(job.lease_until>instant)await resumeCompiledResources(job);if(job.lease_until>instant)await resumeLegacyBrowserWait(env,job);if(job.lease_until>instant)return{state:'sample-wait',retryAt:job.lease_until,reason:job.error};}
    else{
+   if(env.VIDEO_STATIC_FOOTAGE_ENABLED==='true')await resumeCompiledResources(await db.first("SELECT * FROM video_jobs WHERE delivery='sent' AND state IN ('motion-clips','motion-wait') AND error='browser-provider-quota' AND lease_until>? AND file_id IS NULL AND message_id IS NULL AND approved_at IS NULL ORDER BY created_at LIMIT 1",instant));
+   await resumeLegacyBrowserWait(env,await db.first("SELECT * FROM video_jobs WHERE delivery='sent' AND state IN ('motion-clips','motion-wait','motion-encoding') AND error='browser-provider-quota' AND lease_until>? AND file_id IS NULL AND message_id IS NULL AND approved_at IS NULL AND json_extract(plan,'$.browserWaitPolicy') IS NULL ORDER BY created_at LIMIT 1",instant));
    await resumeIndependentScripts(env,instant);
    // A new licensed catalogue can finish waiting work without another click.
    // Check once per catalogue version; never replace an accepted GPU request,
@@ -191,6 +202,7 @@ export function createMotionVideos(env,{fetcher=fetch,now=Date.now,images,submit
     if(!clip){await db.run('UPDATE video_jobs SET state=?,lease_until=0,error=NULL WHERE story_id=?',plan.voice?'motion-narration':'motion-encoding',job.story_id);return{state:'motion-clips-ready'};}
     if(plan.scenes[clip.position]?.renderMode==='data-card'){await db.run("UPDATE motion_clips SET state='ready',request=NULL,error=NULL,updated_at=? WHERE story_id=? AND position=?",instant,job.story_id,clip.position);return{state:'motion-graphic-ready',position:clip.position};}
     const resource=plan.scenes[clip.position]?.resourceKey;if(resource&&resourceFootage[resource]){
+     const compiled=await compiledFootage(env,resource);if(compiled){if(!await storage.allow(2500000))return{state:'storage-paused'};await markStarted(job,day);await saveClip(job.story_id,clip.position,compiled.bytes);plan.scenes[clip.position].resourcePreparation='compiled-static';await db.run("UPDATE video_jobs SET state='motion-clips',plan=?,error=NULL,lease_until=0 WHERE story_id=?",JSON.stringify(plan),job.story_id);return{state:'motion-clip-ready',provider:compiled.provider,position:clip.position};}
      const switchSource=async()=>{const used=new Set(plan.scenes.filter((s,i)=>i!==clip.position).map(s=>s.resourceKey&&resourceFootage[s.resourceKey]?.url)),alternative=plan.scenes[clip.position].resourceFallbacks?.find(key=>resourceFootage[key]&&!used.has(resourceFootage[key].url));if(!alternative)return false;plan.scenes[clip.position].resourceKey=alternative;plan.scenes[clip.position].resourceFallbacks=plan.scenes[clip.position].resourceFallbacks.filter(k=>k!==alternative);plan.resourceCredits=[...(plan.resourceCredits||[]).filter(c=>c.key!==alternative),resourceCredit(alternative)];await db.run("UPDATE video_jobs SET state='motion-clips',plan=?,error=NULL,lease_until=0 WHERE story_id=?",JSON.stringify(plan),job.story_id);return true;};
      const cached=await clipCache.get(resource).catch(()=>null);if(cached){await markStarted(job,day);await saveClip(job.story_id,clip.position,cached);await db.run("UPDATE video_jobs SET state='motion-clips',error=NULL,lease_until=0 WHERE story_id=?",job.story_id);return{state:'motion-clip-ready',provider:'licensed-resource-cache',position:clip.position};}
      const blocked=await db.first('SELECT value FROM runtime WHERE key=?','resource_source:'+resource);if(blocked&&JSON.parse(blocked.value).until>instant&&await switchSource())return{state:'motion-resource-alternative'};
@@ -199,7 +211,7 @@ export function createMotionVideos(env,{fetcher=fetch,now=Date.now,images,submit
      if(!await storage.allow(5000000))return{state:'storage-paused'};
      const key='resource_attempt:'+job.story_id+':'+clip.position,row=await db.first('SELECT value FROM runtime WHERE key=?',key),attempts=row?JSON.parse(row.value).attempts:0;await db.set(key,{attempts:attempts+1});await db.set('visual_last_browser',instant);
      try{const result=await resourceRender(env,resource);await clipCache.put(resource,result.bytes).catch(()=>null);await saveClip(job.story_id,clip.position,result.bytes);await db.run("UPDATE video_jobs SET state='motion-clips',error=NULL,lease_until=0 WHERE story_id=?",job.story_id);return{state:'motion-clip-ready',provider:'licensed-resource',position:clip.position};}
-     catch(e){const detail=String(e?.message||e).split('\n')[0].replace(/https?:\/\/\S+/g,'[source]').slice(0,240);await db.set('resource_error:'+job.story_id+':'+clip.position,{key:resource,at:now(),detail});if(/browser.*(?:daily|time limit|quota|limit exceeded)|daily.*browser/i.test(detail)){await db.run('UPDATE video_jobs SET lease_until=?,error=? WHERE story_id=?',Date.parse(day+'T00:00:00Z')+DAY,'browser-provider-quota',job.story_id);return{state:'browser-provider-quota'};}const limited=/resource-transfer:429:/.test(detail);if(limited)await db.set('resource_source:'+resource,{until:now()+DAY,reason:'source-rate-limit'});if((limited||attempts>=1)&&await switchSource())return{state:'motion-resource-alternative'};if(attempts>=1){delete plan.scenes[clip.position].resourceKey;if(['phrase-match-v1','phrase-match-v2'].includes(plan.visualSelection))plan.scenes[clip.position].renderMode='data-card';await db.run("UPDATE video_jobs SET state='motion-images',plan=?,image_plan=NULL,lease_until=0,error='resource-fallback-to-generation' WHERE story_id=?",JSON.stringify(plan),job.story_id);return{state:'motion-resource-fallback'};}await db.run('UPDATE video_jobs SET lease_until=?,error=? WHERE story_id=?',instant+60000,'resource-retry',job.story_id);return{state:'motion-resource-retry'};}
+     catch(e){const detail=String(e?.message||e).split('\n')[0].replace(/https?:\/\/\S+/g,'[source]').slice(0,240);await db.set('resource_error:'+job.story_id+':'+clip.position,{key:resource,at:now(),detail});const browserHold=browserWait(detail,now(),attempts);if(browserHold){await db.run('UPDATE video_jobs SET lease_until=?,error=? WHERE story_id=?',browserHold.until,browserHold.reason,job.story_id);return{state:browserHold.reason,retryAt:browserHold.until};}const limited=/resource-transfer:429:/.test(detail);if(limited)await db.set('resource_source:'+resource,{until:now()+DAY,reason:'source-rate-limit'});if((limited||attempts>=1)&&await switchSource())return{state:'motion-resource-alternative'};if(attempts>=1){delete plan.scenes[clip.position].resourceKey;if(['phrase-match-v1','phrase-match-v2'].includes(plan.visualSelection))plan.scenes[clip.position].renderMode='data-card';await db.run("UPDATE video_jobs SET state='motion-images',plan=?,image_plan=NULL,lease_until=0,error='resource-fallback-to-generation' WHERE story_id=?",JSON.stringify(plan),job.story_id);return{state:'motion-resource-fallback'};}await db.run('UPDATE video_jobs SET lease_until=?,error=? WHERE story_id=?',instant+60000,'resource-retry',job.story_id);return{state:'motion-resource-retry'};}
     }
     const oldRequest=clip.request?JSON.parse(clip.request):null;
     if(oldRequest?.provider==='modelscope')return await independentClip(job,clip,parent,plan);
@@ -284,7 +296,7 @@ export function createMotionVideos(env,{fetcher=fetch,now=Date.now,images,submit
      await wait(job,'motion-submission-unconfirmed',instant+DAY);return{state:'motion-wait'};
     }
     const detail=String(error?.message||'unavailable').replace(/hf_[a-zA-Z0-9]+/g,'[redacted]').replace(/[\u0000-\u001f<>]/g,' ').slice(0,260);
-    if(state?.state==='motion-rendering'&&/browser.*(?:daily|time limit|quota|limit exceeded)|daily.*browser/i.test(detail)){await db.run("UPDATE video_jobs SET state='motion-encoding',attempts=MAX(0,attempts-1),lease_until=?,error='browser-provider-quota' WHERE story_id=?",Date.parse(day+'T00:00:00Z')+DAY,job.story_id);return{state:'browser-provider-quota'};}
+    let browserHold=state?.state==='motion-rendering'?browserWait(detail,now()):null;if(browserHold){const previous=await db.first('SELECT value FROM runtime WHERE key=?','browser_error:'+job.story_id),deferrals=previous?Number(JSON.parse(previous.value).deferrals||0):0;browserHold=browserWait(detail,now(),deferrals);await db.set('browser_error:'+job.story_id,{at:now(),detail,kind:browserHold.kind,deferrals:deferrals+1});await db.run("UPDATE video_jobs SET state='motion-encoding',attempts=MAX(0,attempts-1),lease_until=?,error=? WHERE story_id=?",browserHold.until,browserHold.reason,job.story_id);return{state:browserHold.reason,retryAt:browserHold.until};}
     if(state?.state==='motion-rendering'&&state.attempts<2){await db.run("UPDATE video_jobs SET state='motion-encoding',lease_until=?,error=? WHERE story_id=?",instant+60000,'motion-render-retry:'+detail,job.story_id);return{state:'motion-render-deferred'};}
     await db.run("UPDATE video_jobs SET state='blocked',error=? WHERE story_id=?",error instanceof ServiceError?error.service:'motion-preparation:'+detail,job.story_id);
    }

@@ -1,3 +1,4 @@
+import{openRenderBrowser}from'./render-browser.js';
 import{Buffer}from'node:buffer';
 import{waCapitalLogo}from'../assets/brand-logo-transparent.js';
 import{VIDEO_LIBRARIES}from'./video-render.js';
@@ -106,7 +107,7 @@ export async function encodeMotionVideo(payload){
 }
 export async function renderMotionVideo(env,plan,clips,spoken){
  if(plan.edit==='creator-v1')return(await import('./creator-render.js')).renderCreatorVideo(env,plan,clips,spoken);
- const{launch}=await import('@cloudflare/playwright'),browser=await launch(env.BROWSER,{keep_alive:120000});
+ const browser=await openRenderBrowser(env,{keep_alive:120000});
  try{
   const page=await browser.newPage({viewport:{width:1080,height:1920},deviceScaleFactor:1}),origin='https://wacapital-render.invalid/';
   await page.route('**/*',route=>{const url=route.request().url();if(url===origin)return route.fulfill({contentType:'text/html',body:'<!doctype html><html><head><meta charset="utf-8"></head><body></body></html>'});return VIDEO_LIBRARIES.includes(url)||url==='about:blank'||url.startsWith('data:')||url.startsWith('blob:')?route.continue():route.abort();});
