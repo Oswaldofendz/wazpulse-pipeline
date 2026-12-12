@@ -20,7 +20,7 @@ export async function storyReelAssets(env,plan){
 export function storyReelMoment(beat){
  const text=String(beat?.voice||'');
  const date=text.match(/\b(?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)(?:\s+de)?\s+20\d{2}\b/i);
- const amount=text.match(/(?:[$€]\s*)?\b\d+(?:[.,]\d+)*(?:\s*(?:%|por ciento|mil millones|millones|mill[oó]n|mil|d[oó]lares|euros|lanzamientos|semanas|meses|a[nñ]os))?/i);
+ const amount=text.match(/(?:[$€]\s*)?\b\d+(?:[.,]\d+)*(?:\s*(?:%|por ciento|mil millones|millones|mill[oó]n|mil|d[oó]lares|euros|paneles|kilovatios|vatios|kW|MW|lanzamientos|semanas|meses|a[nñ]os))?/i);
  const metric=date?.[0]||amount?.[0]||'';
  const focus=String(beat?.headline||'');return{metric:metric.length<=34?metric:'',focus:focus.length<=32?focus:'',basis:'validated-spoken-copy',layout:metric?'metric':'proof'};
 }

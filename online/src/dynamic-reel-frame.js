@@ -30,9 +30,14 @@ export function drawDynamicReelFrame(ctx,shot,o){
   if(hero)picture(hero,535,1090,250,250,heroKind,theme);
   }
  }else if(layout==='source'||layout==='resolution'){
+  if(minimal){
+   text('EN CONTEXTO',65,495,25,accent);ctx.save();ctx.translate(0,(1-entry)*35);block(beat.headline,65,670,78,875,4);ctx.restore();
+   ctx.strokeStyle=accent+'80';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(65,1030);ctx.lineTo(65+Math.min(875,180+local*65),1030);ctx.stroke();
+  }else{
   const summary=fit(beat.voice,48,780,7),height=135+summary.lines.length*(summary.size+12),y=720-height/2;
   ctx.save();ctx.translate(0,(1-entry)*45);ctx.shadowColor='#0008';ctx.shadowBlur=35;rounded(65,y,885,height,28);ctx.fillStyle='#f6f7f5';ctx.fill();ctx.shadowBlur=0;ctx.fillStyle=accent;ctx.fillRect(65,y+30,6,height-60);text(layout==='resolution'?'EL ALCANCE DE LA NOTICIA':'EXPLICACIÓN EN LA FUENTE',100,y+48,20,'#485362');summary.lines.forEach((v,i)=>text(v,100,y+115+i*(summary.size+12),summary.size,'#142131'));ctx.restore();
   if(hero)picture(hero,165,1130,180,180,heroKind,theme);
+  }
  }else if(layout==='diagram'){
   const possible=/teme|pued|podr|posib|riesgo/i.test(beat.voice),labels=possible?['TECNOLOGÍA','CRIPTOGRAFÍA','ACTIVOS']:['INFRAESTRUCTURA','CRIPTOGRAFÍA','SEGURIDAD'];
   const positions=[[285,660],[740,860],[360,1080]];
@@ -64,12 +69,12 @@ export function drawDynamicReelFrame(ctx,shot,o){
   const firstSentence=String(beat.voice||'').match(/^.*?[.!?](?:\s|$)/)?.[0],context=[o.contextBeat?.voice,firstSentence,beat.headline].find(s=>s&&s.length<=150)||beat.headline,proof=fit(context,37,795,4),height=68+proof.lines.length*(proof.size+8);rounded(65,430,885,height,22);ctx.fillStyle='#f6f7f5';ctx.fill();text('RESUMEN · '+String(source.name||'').toUpperCase(),94,468,18,'#485362',undefined,750);proof.lines.forEach((v,i)=>text(v,94,511+i*(proof.size+8),proof.size,'#142131'));
   titleBottom=block(title,65,1235,97,885,3);
  }
- else if(layout==='metric'){titleBottom=block(title,65,1350,70,875,2);}
+ else if(layout==='metric'){titleBottom=block(title,65,minimal?1110:1350,minimal?50:70,875,2);}
  else if(minimal){titleBottom=0;}
  else if(clean&&layout==='footage'){titleBottom=block(title,65,1390,31,875,2,'#d7e3ef');}
  else{titleBottom=block(title,65,1340+(1-entry)*22,78,875,2);}
- if(cue&&!poster&&(!minimal||layout==='footage')){const cap=cue.words.map(w=>w.text).join(' ').toUpperCase(),lines=fit(cap,57,820,2);ctx.save();ctx.shadowColor='#000';ctx.shadowBlur=16;
-  if(clean){let offset=0;ctx.font='850 '+lines.size+'px WaHeadline,Arial,sans-serif';ctx.textAlign='left';for(const[lineIndex,line]of lines.lines.entries()){const pieces=line.split(' ');let x=525-ctx.measureText(line).width/2;for(const word of pieces){const timing=cue.words[offset++],active=timing&&(o.wordTime??time)>=timing.start&&(o.wordTime??time)<timing.end;ctx.strokeStyle='#03060ae0';ctx.lineWidth=7;ctx.lineJoin='round';ctx.strokeText(word,x,(minimal?1320:295)+lineIndex*(lines.size+10));text(word,x,295+lineIndex*(lines.size+10),lines.size,active?accent:'#fff');x+=ctx.measureText(word+' ').width;}}}
+ if(cue&&!poster&&(!minimal||!cover)){const cap=cue.words.map(w=>w.text).join(' ').toUpperCase(),lines=fit(cap,57,820,2);ctx.save();ctx.shadowColor='#000';ctx.shadowBlur=16;
+  if(clean){let offset=0;ctx.font='850 '+lines.size+'px WaHeadline,Arial,sans-serif';ctx.textAlign='left';for(const[lineIndex,line]of lines.lines.entries()){const pieces=line.split(' ');let x=525-ctx.measureText(line).width/2;for(const word of pieces){const timing=cue.words[offset++],active=timing&&(o.wordTime??time)>=timing.start&&(o.wordTime??time)<timing.end,y=(minimal?1320:295)+lineIndex*(lines.size+10);ctx.strokeStyle='#03060ae0';ctx.lineWidth=7;ctx.lineJoin='round';ctx.strokeText(word,x,y);text(word,x,y,lines.size,active?accent:'#fff');x+=ctx.measureText(word+' ').width;}}}
   else lines.lines.forEach((v,i)=>text(v,525,295+i*(lines.size+10),lines.size,'#fff','center'));ctx.restore();}
  ctx.fillStyle=accent;ctx.fillRect(65,1480,Math.max(1,Math.min(885,885*(o.progress||0))),4);text(String(source.name||'').toUpperCase(),65,1518,19,'#9bafbf');
  if(logo)ctx.drawImage(logo,65,1552,48,48);text('@wacapital',132,1578,23);text('wastake.vercel.app',132,1607,18,'#afbecd');if(!minimal)text('MONTAJE EDITORIAL · VOZ IA',65,1648,14,'#8196a8');

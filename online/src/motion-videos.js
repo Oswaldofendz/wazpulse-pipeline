@@ -1,5 +1,6 @@
 import{persistVideoChunks,persistMotionChunks,readMotionChunks}from'./video-chunks.js';
 import{EDGE_JORGE_FLOW_SPEAKER}from'./edge-speech.js';
+import{guardRelevantFootage}from'./footage-relevance.js';
 import{NEWS_VOICE_DELIVERY}from'./voice-delivery.js';
 import{resourceClipCache}from'./resource-clip-cache.js';
 import{Buffer}from'node:buffer';
@@ -255,6 +256,7 @@ export function createMotionVideos(env,{fetcher=fetch,now=Date.now,images,submit
      const pending=await db.first("SELECT 1 FROM motion_clips WHERE story_id=? AND state!='ready'",job.story_id);const state=plan.edit==='creator-v1'&&!job.image_plan&&!plan.reusedFrom?'motion-images':pending?'motion-clips':'motion-encoding';await db.run('UPDATE video_jobs SET state=?,lease_until=0,error=NULL WHERE story_id=?',state,job.story_id);return{state:'motion-narration-ready'};
     }
    }
+   const relevant=spoken?.script?guardRelevantFootage(plan,spoken.script):null;if(relevant){Object.assign(plan,relevant);await db.run('UPDATE video_jobs SET plan=? WHERE story_id=?',JSON.stringify(plan),job.story_id);}
    if(job.state==='motion-rendering'&&job.attempts>=2)throw new ServiceError('motion-render-unconfirmed');
    if(job.state==='motion-encoding'&&!job.file_id&&!job.message_id&&!job.approved_at&&!plan.voiceDelivery&&plan.presentation==='editorial-story-reel-v1'){
     plan.voiceDelivery={...NEWS_VOICE_DELIVERY};plan.minSeconds=(plan.minSeconds||14)/NEWS_VOICE_DELIVERY.tempo;plan.targetSeconds=(plan.targetSeconds||35)/NEWS_VOICE_DELIVERY.tempo;

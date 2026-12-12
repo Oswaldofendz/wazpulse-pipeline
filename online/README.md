@@ -269,3 +269,38 @@ de pago. Reutilizar el prototipo WaNews requiere su propia auditoría.
 - https://developers.cloudflare.com/workers/configuration/cron-triggers/
 - https://developers.cloudflare.com/d1/worker-api/prepared-statements/
 - https://core.telegram.org/bots/api#setwebhook
+
+## Comparación privada de vídeos (opcional)
+
+Las variantes nuevas se controlan en una única variable de texto VIDEO_EXPERIMENTS, cuyo valor es un objeto JSON. Así no se consume una variable de Cloudflare por cada opción. Por defecto es {}: la configuración aprobada continúa activa. Claves booleanas permitidas:
+
+| Clave | Función |
+|---|---|
+| VIDEO_SCRIPT_V13_ENABLED | Guion compacto, contexto de 2200 caracteres y dirección editorial |
+| GROQ_STRUCTURED_OUTPUT_ENABLED | Esquema estricto en las llamadas que lo solicitan; fallback tras un 400 confirmado |
+| VIDEO_VOICE_BALANCED_ENABLED | Identidad experimental de Jorge +8%, es-MX; el perfil +20% se conserva |
+| VIDEO_RELEVANT_FOOTAGE_ENABLED | Puntuación por frase, tarjetas cuando no encaja y máximo dos escenas generadas |
+| VIDEO_CLEAN_EDIT_ENABLED | Menos texto simultáneo y portada con metraje cuando falta un sujeto identificado |
+| VIDEO_AUDIO_POLISH_ENABLED | Filtro y compresión suaves; conserva duración y subtítulos |
+| VIDEO_ORIGINAL_BED_ENABLED | Cama tonal original con ducking; desactivada en la comparación inicial |
+| VIDEO_SHORT_SHOTS_ENABLED | Tope opcional de tres segundos de metraje por plano, sin repetirlo |
+| VIDEO_QUALITY_METRICS_ENABLED | Informe de relevancia heurística, pausas, palabras, audio y reservas observadas |
+| VIDEO_LAB_ENABLED | Laboratorio privado autenticado, excluido del envío automático a Telegram |
+
+Ejemplo de VIDEO_EXPERIMENTS: {"VIDEO_LAB_ENABLED":true}. La noticia fija es ficticia y se identifica visualmente en todas las imágenes de la comparación. El script local solo coordina solicitudes y descarga los resultados: guion, voz y montaje se ejecutan en servicios de nube.
+
+Con las credenciales protegidas ya configuradas, ejecutar desde online:
+
+~~~text
+node scripts/video-comparison.mjs run --variant=before
+node scripts/video-comparison.mjs run --variant=after
+node scripts/video-comparison.mjs run --variant=after --temperature=0.5
+~~~
+
+El resultado se guarda en work/video-comparison-2026-12-12. Una espera de cuota se respeta: volver a ejecutar retoma la misma edición y no reinicia contadores. También se permiten create, step, status y download. Antes/después usan cachés e identidades separadas. Los datos de prueba no entran en la cola normal ni se publican en redes.
+
+Los metadatos role/tone/pauseAfter son dirección editorial. La variante de voz inicial sigue siendo una sola locución continua; no se han añadido etiquetas SSML no soportadas ni cortes de palabras. La variante permite medir la mejora sin asumir que una locución por bloque suene mejor. Las métricas PCM no se presentan como LUFS. Chatterbox permanece fuera del flujo activo.
+
+Diagnóstico privado: voice-check hace una comprobación breve cacheada por día y respeta el circuito del proveedor. preview-jorge permite una única prueba completa sobre una muestra aún sin renderizar que usó un respaldo; conserva el audio anterior si falla. repair-render solo recupera una vez el fallo confirmado de escenas nulas; refresh-edit recompone una vez una muestra nueva, reutilizando audio y metraje. Ninguna de estas acciones reinicia cuotas ni permite editar vídeos aprobados.
+
+Resultados, límites y tareas siguientes: [Evaluación de recomendaciones](docs/video-recommendations-2026-12-12.md).
