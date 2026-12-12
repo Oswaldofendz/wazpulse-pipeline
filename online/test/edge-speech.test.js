@@ -72,9 +72,9 @@ test('the consumer circuit respects rejection and uncertain per-job reservations
 test('a short throttle waits for Jorge while a confirmed outage permits independent voice failover',async()=>{
  const s=setup(config),t=transport();await synthesizeEdgeSpeech(s.env,text,{fetcher:t.fetcher,now:()=>NOW});
  await assert.rejects(synthesizeEdgeSpeech(s.env,text,{fetcher:t.fetcher,now:()=>NOW}),e=>e.message==='edge-voice-throttle'&&e.canFallback===false);
- const other=setup(config);let cf=0,actual;
+ const other=setup(config);let cf=0,actual,fallback;
  other.env.AI={run:async()=>{cf++;return audio;}};
- const bytes=await synthesizeNarration(other.env,text,EDGE_JORGE_SPEAKER,{fetcher:async()=>new Response(null,{status:429}),onProvider:async v=>{actual=v;}});assert.deepEqual(bytes,audio);assert.equal(cf,1);assert.equal(actual,'nestor');
+ const bytes=await synthesizeNarration(other.env,text,EDGE_JORGE_SPEAKER,{fetcher:async()=>new Response(null,{status:429}),onProvider:async v=>{actual=v;},onFallback:detail=>{fallback=detail;}});assert.deepEqual(bytes,audio);assert.equal(cf,1);assert.equal(actual,'nestor');assert.deepEqual(fallback,{provider:'edge-speech',reason:'edge-voice-http-429',status:429,sent:false});
 });
 test('new creator plans select verified Edge before Azure and status reports the actual configured route',async()=>{
  const s=setup(config),story={title:'Tesla merger negotiations with SpaceX',snippet:'Shareholders would need to approve the proposed merger.'},kit={slides:[{title:'Tesla y SpaceX'},{title:'La aprobación'}]},plan=creatorPlan(story,kit,s.env);

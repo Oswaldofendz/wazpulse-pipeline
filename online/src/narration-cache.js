@@ -1,3 +1,4 @@
+import{BALANCED_JORGE}from'../assets/voice-profiles.js';
 import {digest} from './domain.js';
 import {store} from './store.js';
 import {validSpeech,VOICE_DIRECTION} from './hf-speech.js';
@@ -9,7 +10,7 @@ export async function ensureNarrationCache(binding){
  if(!initialized.has(binding))initialized.set(binding,binding.prepare(schema).bind().run().catch(e=>{initialized.delete(binding);throw e;}));
  await initialized.get(binding);
 }
-const keyFor=async(script,speaker)=>digest(JSON.stringify({version:'voice-alignment-v1',speaker,direction:speaker==='qwen-natural-es'?VOICE_DIRECTION:null,text:script.text,beats:script.beats.map(b=>b.voice)}));
+const keyFor=async(script,speaker)=>digest(JSON.stringify({version:'voice-alignment-v1',speaker,direction:speaker===BALANCED_JORGE.speaker?BALANCED_JORGE:speaker==='qwen-natural-es'?VOICE_DIRECTION:null,text:script.text,beats:script.beats.map(b=>b.voice)}));
 function validTiming(timing,script){
  if(timing?.kind!=='asr-aligned'||!Array.isArray(timing.words)||!Array.isArray(timing.cues)||!Array.isArray(timing.beatStarts)||timing.beatStarts.length!==script.beats.length||!Number.isFinite(timing.speechEnd)||timing.speechEnd<=0||timing.speechEnd>55)return false;
  const words=script.beats.flatMap((b,beat)=>b.voice.trim().replace(/([\p{L}\p{N}])$/u,'$1.').split(/\s+/).map(text=>({text,beat})));

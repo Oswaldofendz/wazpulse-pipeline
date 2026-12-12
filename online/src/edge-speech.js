@@ -99,7 +99,7 @@ export async function synthesizeEdgeSpeech(env,text,{speaker=edgeVoicePreference
   const reason=error.provider==='edge-speech'?error.message:'edge-voice-unavailable',until=instant+([403,429].includes(error.status)?300000:60000);
   await db.set('edge_voice_circuit',{reason,until,observedAt:instant});
   if(attemptId)await db.set('edge_voice_request:'+attemptId,{state:error.sent?'uncertain':'rejected',until:error.sent?instant+86400000:until});
-  throw failure(reason,{sent:error.sent,retryAt:until});
+  throw failure(reason,{status:error.status,sent:error.sent,retryAt:until});
  }
  if(attemptId)await db.set('edge_voice_request:'+attemptId,{state:'complete',until:instant+86400000}).catch(()=>{});
  if(result.transcript)await onTranscript?.(result.transcript);
