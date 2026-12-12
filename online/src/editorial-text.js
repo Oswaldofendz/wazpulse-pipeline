@@ -1,3 +1,4 @@
+import{groqPayload}from'./groq-structured.js';
 import{store}from'./store.js';
 import{readBounded}from'./io.js';
 import{SCRIPT_MODEL}from'./editorial-models.js';
@@ -46,13 +47,17 @@ function transportKind(error){
  if(['TimeoutError','AbortError'].includes(error?.name))return'timeout';
  return'network-or-runtime';
 }
-export async function generateEditorialText(env,args,{fetcher=fetch,now=Date.now,validateResponse}={}){
- const db=env.DB?store(env.DB):null,instant=now(),waits=[];let rejected;
+export async function generateEditorialText(env,args,{fetcher=fetch,now=Date.now,validateResponse,structured=false,preferCloudflare=false}={}){
+ const db=env.DB?store(env.DB):null,instant=now(),waits=[];let rejected,cloudFailure;
+ if(preferCloudflare){try{if(cloudFailure)throw cloudFailure;const result={...await env.AI.run(SCRIPT_MODEL,args),provider:'cloudflare',model:SCRIPT_MODEL};return{...result,...(validateResponse?{validated:validateResponse(result)}:{})};}catch(e){cloudFailure=e;}}
  if(groqTextEnabled(env)){
   const saved=await db?.first('SELECT value FROM runtime WHERE key=?','editorial_text_circuit:groq'),circuit=saved?JSON.parse(saved.value):null;
   if(circuit?.until>instant)waits.push(circuit.until);
   else try{
-   const response=await fetcher('https://api.groq.com/openai/v1/chat/completions',{method:'POST',redirect:'manual',headers:{Authorization:'Bearer '+env.GROQ_API_KEY,'Content-Type':'application/json'},body:JSON.stringify({model:GROQ_SCRIPT_MODEL,messages:[...args.messages,{role:'user',content:'Devuelve únicamente el objeto JSON de este esquema: '+JSON.stringify(args.response_format.json_schema)}],response_format:{type:'json_object'},reasoning_effort:'low',temperature:args.temperature,max_completion_tokens:2600}),signal:AbortSignal.timeout(25000)});
+   const strict=structured&&env.GROQ_STRUCTURED_OUTPUT_ENABLED==='true',request=body=>fetcher('https://api.groq.com/openai/v1/chat/completions',{method:'POST',redirect:'manual',headers:{Authorization:'Bearer '+env.GROQ_API_KEY,'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(25000)});
+   let response=await request(groqPayload(args,{structured,strict}));
+   if(strict&&response.status===400){await response.body?.cancel();response=await request(groqPayload(args,{structured,strict:false}));}
+
    if(db){const remaining=name=>{const h=response.headers.get(name),n=Number(h);return h!==null&&Number.isFinite(n)&&n>=0?n:null;};await db.set('editorial_text_usage:groq',{at:instant,status:response.status,remainingRequests:remaining('x-ratelimit-remaining-requests'),remainingTokens:remaining('x-ratelimit-remaining-tokens'),scope:'organization-header-observation',remainingIsCurrentBalance:false});}
    if(!response.ok){const error=Error(response.status===429?'groq-text-rate-limit':[401,403].includes(response.status)?'groq-text-connection':'groq-text-unavailable');error.retryAt=response.status===429?groqWait(response,instant):instant+([400,401,403,404].includes(response.status)?86400000:90000);await response.body?.cancel();throw error;}
    const result=JSON.parse(await readBounded(response,50000)),content=result.choices?.[0]?.message?.content;
