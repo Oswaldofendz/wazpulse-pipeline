@@ -1,8 +1,9 @@
 import{Buffer}from'node:buffer';
 export async function stageSourceClips(page,clips){
- if(!Array.isArray(clips)||clips.length<3||clips.length>5||clips.some(c=>!(c instanceof Uint8Array)||c.length<12||c.length>10000000)||clips.reduce((n,c)=>n+c.length,0)>30000000)throw Error('video-transfer-input');
+ if(!Array.isArray(clips)||clips.length<3||clips.length>5||clips.some(c=>c!==null&&(!(c instanceof Uint8Array)||c.length<12||c.length>10000000))||clips.reduce((n,c)=>n+(c?.length||0),0)>30000000)throw Error('video-transfer-input');
  await page.evaluate(count=>{globalThis.__waSourceClips=Array(count).fill('');},clips.length);
  for(let index=0;index<clips.length;index++){
+  if(clips[index]===null){await page.evaluate(index=>{globalThis.__waSourceClips[index]=null;},index);continue;}
   const text=Buffer.from(clips[index]).toString('base64');
   for(let offset=0;offset<text.length;offset+=131072)await page.evaluate(({index,part})=>{globalThis.__waSourceClips[index]+=part;},{index,part:text.slice(offset,offset+131072)});
  }

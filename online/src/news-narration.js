@@ -62,12 +62,12 @@ export async function synthesizeNarration(env,text,speaker='aquila',{request,onS
 }
 export function createNarration(env,{now=Date.now,script=generateNarrative,fetcher=fetch,speak=synthesizeNarration,transcribe}={}){
  const db=store(env.DB),cache=narrationCache(env,{now});
- const scriptKey=async(story,plan)=>'news_script_cache:'+await digest(JSON.stringify({title:story.title,excerpt:story.snippet,source:plan.source,version:plan.version||'legacy',edit:plan.edit,...(plan.edit==='creator-v1'?{writingPolicy:scriptPolicy(plan)}:{}),scenes:plan.scenes.map(s=>({title:s.title,detail:s.promptDetail||s.detail}))}));
+ const scriptKey=async(story,plan)=>'news_script_cache:'+await digest(JSON.stringify({title:story.title,excerpt:story.snippet,source:plan.source,version:plan.version||'legacy',edit:plan.edit,...(plan.edit==='creator-v1'?{writingPolicy:scriptPolicy(plan),...(plan.scriptPolicy?{scriptTemperature:plan.scriptTemperature}: {})}:{}),scenes:plan.scenes.map(s=>({title:s.title,detail:s.promptDetail||s.detail}))}));
  async function cachedScript(story,plan){
   const key=await scriptKey(story,plan),saved=await db.first('SELECT value FROM runtime WHERE key=?',key);
   // New requests follow the current writing policy. Audio/scripts already
   // accepted by a job are handled before this cache and remain untouched.
-  const validateCached=value=>{if(plan.edit==='creator-v1'&&value.writingPolicy!==scriptPolicy(plan))throw Error('script-writing-policy');const checked=validateNarrative(story,plan,value);return plan.edit==='creator-v1'?{...checked,writingPolicy:CREATOR_WRITING_VERSION,...(value.grounding?{grounding:value.grounding}:{}),...(value.provider?{provider:value.provider}:{}),model:value.model}:checked;};
+  const validateCached=value=>{if(plan.edit==='creator-v1'&&value.writingPolicy!==scriptPolicy(plan))throw Error('script-writing-policy');if(plan.scriptPolicy&&value.scriptTemperature!==plan.scriptTemperature)throw Error('script-writing-temperature');const checked=validateNarrative(story,plan,value);return plan.edit==='creator-v1'?{...checked,writingPolicy:CREATOR_WRITING_VERSION,...(value.grounding?{grounding:value.grounding}:{}),...(value.provider?{provider:value.provider}:{}),model:value.model}:checked;};
   if(saved){try{return validateCached(JSON.parse(saved.value));}catch{await db.run('DELETE FROM runtime WHERE key=?',key);}}
   const parent=story.id||story.source_id;if(!parent)return null;
   let rows;
@@ -136,6 +136,7 @@ export function createNarration(env,{now=Date.now,script=generateNarrative,fetch
    // A confirmed invalid text response may be corrected within the same small
    // daily text budget. An uncertain voice request is never submitted twice.
    const repair=stage==='script'&&/^script-/.test(reason);
+   if(repair&&plan.qualityMetrics)await db.run("INSERT INTO runtime(key,value) VALUES(?,'1') ON CONFLICT(key) DO UPDATE SET value=CAST(CAST(runtime.value AS INTEGER)+1 AS TEXT)",'narration_rejections:'+id);
    const active=stage==='voice'&&await db.first("SELECT 1 FROM narration_requests WHERE story_id=? AND state='generating'",id),until=narrationRetry(error,stage,instant,{active:Boolean(active)});
    if(!repair)await db.set('narration_retry:'+id,until);
    if(stage==='script'&&error.pendingCandidate&&JSON.stringify(error.pendingCandidate).length<8500)await db.set('narration_script_feedback:'+id,{reason:'script-grounding-pending',draft:error.pendingCandidate});
