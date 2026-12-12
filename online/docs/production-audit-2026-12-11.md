@@ -34,3 +34,9 @@ Conectar Groq y verificar un vídeo nuevo de extremo a extremo con esa ruta. Med
 Despliegue final **0.44.1**, identificador **b16e4674-55de-4830-b596-0e693a656334**. La comprobación de `/health` confirmó la versión activa.
 
 La propuesta privada del panel corregido de NVIDIA se representó en el servicio desplegado y se inspeccionó: documento contable de recurso, sin robot ni generación de IA. La edición original se conservó. El pie social omite la atribución opcional de Pexels y conserva los créditos exigidos por otras licencias; autor y procedencia permanecen en los registros. Las composiciones nuevas de vídeo se verificaron localmente con metraje real; sigue pendiente una generación completa con el respaldo conectado.
+
+## Actualización del 12/12/2026
+
+La conexión pendiente de Groq se completó con la clave suministrada por el propietario, protegida mediante DPAPI y como secreto del Worker. Se verificaron respuestas 200 desde producción. La versión activa es 0.45.2 y la validación completa alcanza 585 pruebas. El diagnóstico anterior de 571 pruebas corresponde al despliegue del día 11.
+
+El respaldo de metraje reanudó dos vídeos antiguos sin otro clic. Uno completó cinco clips y se entregó como borrador de 32,1 s, con 77 % de metraje real; se inspeccionó el MP4 y conserva audio y formato 1080 × 1920 a 30 fps. Su narración antigua contiene un superlativo no respaldado y no se considera aprobada editorialmente. La producción técnica ya está comprobada, pero siguen pendientes una edición narrativa corregida y tres muestras satisfactorias. El [plan actualizado](video-action-plan-2026-12-11.md) recoge los fallos observados y los siguientes pasos.

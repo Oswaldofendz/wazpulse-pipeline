@@ -628,9 +628,16 @@
       {
         "order": 8,
         "task": "Verificar un nuevo vídeo completo con Groq conectado",
-        "status": "in-progress-render-verification"
+        "status": "render-delivered-editorial-review-pending"
       }
     ],
-    "testsPassed": 585
+    "testsPassed": 585,
+    "productionCheck": {
+      "state": "delivered-draft",
+      "id": "746dc092282aa703070f934a5f9e97f1",
+      "seconds": 32.1,
+      "nativeFootageRatio": 0.77,
+      "editorialApproval": false
+    }
   }
 }
