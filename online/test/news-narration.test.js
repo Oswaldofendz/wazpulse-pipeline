@@ -33,6 +33,13 @@ const recognized=script=>({results:{channels:[{alternatives:[{words:script.beats
 function fixture(overrides={}){const s=setup(),count={script:0,speak:0,align:0};s.db.native.prepare("INSERT INTO stories(id,event_key,title,source,source_url,published_at,priority,snippet,state,created_at) VALUES(?,?,?,'Fixture','https://example.test',?,100,?,'approved',?)").run(id,id,story.title,NOW,story.snippet,NOW);const script=validateNarrative(story,plan,value());
  const voice=createNarration(s.env,{now:()=>NOW,script:async()=>{count.script++;return script;},speak:async()=>{count.speak++;return new Uint8Array([73,68,51,...Array(120).fill(0)]);},transcribe:async()=>{count.align++;return recognized(script);},...overrides});return{...s,voice,count};}
 
+test('large saved narration avoids D1 binary-array transport and is reused without synthesis',async()=>{
+ const large=new Uint8Array(600000);large.set([73,68,51]);let calls=0;const s=fixture({speak:async()=>{calls++;return large;}}),prepare=s.env.DB.prepare.bind(s.env.DB);
+ s.env.DB.prepare=sql=>{const statement=prepare(sql);return{bind(...args){const bound=statement.bind(...args);return{...bound,async first(){const row=await bound.first();if(row&&Object.values(row).some(v=>v instanceof Uint8Array))throw Error('raw-audio-array-transport');return row;}};}};};
+ for(let i=0;i<3;i++)await s.voice.next(id,story,plan);const result=await s.voice.next(id,story,plan);assert.equal(result.state,'ready');assert.equal(Buffer.from(result.audio,'base64').length,large.length);assert.equal((await s.voice.material(id)).mp3.length,large.length);assert.equal(calls,1);
+ const repeated='8'.repeat(32);s.db.native.prepare("INSERT INTO stories(id,event_key,title,source,source_url,published_at,priority,snippet,state,created_at) SELECT ?,?,title,source,source_url,published_at,priority,snippet,state,created_at FROM stories WHERE id=?").run(repeated,repeated,id);await s.voice.next(repeated,story,plan);assert.equal((await s.voice.next(repeated,story,plan)).reused,true);assert.equal(calls,1);
+});
+
 test('a confirmed alignment failure retains its response for local repair without another transcription or voice call',async()=>{
  let calls=0;const bad=recognized(validateNarrative(story,plan,value()));bad.results.channels[0].alternatives[0].words[2].start=-1;
  const s=fixture({transcribe:async()=>{calls++;return bad;}});await s.voice.next(id,story,plan);await s.voice.next(id,story,plan);assert.equal((await s.voice.next(id,story,plan)).reason,'alignment-time');assert.equal((await s.voice.material(id)).alignmentFeedback.raw.results.channels[0].alternatives[0].words[2].start,-1);

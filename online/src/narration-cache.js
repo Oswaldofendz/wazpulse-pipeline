@@ -21,8 +21,8 @@ export function narrationCache(env,{now=Date.now}={}){
  const db=store(env.DB);
  return {
   async get(script,speaker){
-   await ensureNarrationCache(env.DB);const key=await keyFor(script,speaker),row=await db.first('SELECT * FROM narration_cache WHERE cache_key=? AND expires_at>?',key,now());if(!row)return null;
-   try{const bytes=new Uint8Array(row.audio),timing=JSON.parse(row.timing);if(!validSpeech(bytes)||!validTiming(timing,script))throw Error('invalid-cache');return{bytes,timing,speaker:row.speaker};}
+   await ensureNarrationCache(env.DB);const key=await keyFor(script,speaker),row=await db.first('SELECT speaker,timing,hex(audio) AS audio_hex FROM narration_cache WHERE cache_key=? AND expires_at>?',key,now());if(!row)return null;
+   try{const bytes=Buffer.from(row.audio_hex,'hex'),timing=JSON.parse(row.timing);if(!validSpeech(bytes)||!validTiming(timing,script))throw Error('invalid-cache');return{bytes,timing,speaker:row.speaker};}
    catch{await db.run('DELETE FROM narration_cache WHERE cache_key=?',key);return null;}
   },
   async put(script,requestedSpeaker,actualSpeaker,bytes,timing){
