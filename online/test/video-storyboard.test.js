@@ -17,6 +17,18 @@ test('unrelated quantum hardware cannot enter a plain crypto selloff and old edi
  const input={...story,title:'Bitcoin falls during the session',snippet:'Bitcoin declined during the morning. Analysts described cautious market sentiment.'},p={...creatorPlan(story,kit)},b=videoStoryboard(input,p,{beats:script.beats.map(s=>({...s,voice:'Los inversores observan el mercado de Bitcoin.',headline:'Bitcoin',evidence:'Analysts described cautious market sentiment.'}))});assert.equal(b.scenes.some(s=>s.intent==='quantum'),false);
  const old={...p,version:'news-motion-v4'};assert.equal(videoStoryboard(story,old,script),old);assert.equal(old.presentation,p.presentation);
 });
+test('repeating a market topic uses relevant takes rather than inventing unrelated infrastructure',()=>{
+ const input={title:'Bitcoin falls during trading',snippet:'Analysts describe cautious market sentiment.'},p=creatorPlan(story,kit),b=videoStoryboard(input,p,{beats:Array.from({length:5},()=>({voice:'Bitcoin cae durante la sesión del mercado.',headline:'Bitcoin',evidence:input.title}))});
+ assert.ok(b.scenes.every(s=>['market','analyst'].includes(s.intent)));assert.equal(new Set(b.scenes.map(s=>s.take)).size,5);
+});
+test('mentioning SpaceX without a launch does not create a rocket scene',()=>{
+ const input={title:'SpaceX discusses a corporate agreement',snippet:'The company is reviewing the agreement.'},p=creatorPlan(story,kit),b=videoStoryboard(input,p,{beats:Array.from({length:5},()=>({voice:'SpaceX revisa el acuerdo de la empresa.',headline:'El acuerdo',evidence:input.title}))});
+ assert.ok(b.scenes.every(s=>['documents','boardroom','governance'].includes(s.intent)));
+});
+test('renewable investment and solar panels are not illustrated with an oil refinery',()=>{
+ const input={title:'Europa invierte en startups energéticas',snippet:'Los inversores financian almacenamiento. El polisilicio se usa en paneles solares. La demanda de energía para IA crece.'},p=creatorPlan(story,kit),b=videoStoryboard(input,p,{beats:[{voice:'Europa invierte en startups energéticas.',headline:'La inversión'},{voice:'Los inversores financian empresas de almacenamiento.',headline:'La financiación'},{voice:'Se han destinado fondos a estas empresas.',headline:'Los fondos'},{voice:'El polisilicio se utiliza en paneles solares.',headline:'Los paneles solares'},{voice:'La demanda de energía para IA sigue creciendo.',headline:'La demanda energética'}]});
+ assert.equal(b.scenes[3].intent,'solar');assert.equal(b.scenes[4].intent,'servers');assert.equal(b.scenes.some(s=>s.intent==='energy'),false);
+});
 test('renderer fills the complete screen and never creates a decorative panel or alters the supplied crop',()=>{
  const calls=[],ctx=new Proxy({},{get:(target,key)=>target[key]||((...args)=>calls.push([key,...args]))}),shot={width:576,height:1024},crop={x:.1,y:0,width:.8,height:1};const layout=drawNewsReelFrame(ctx,shot,{crop});assert.deepEqual(layout,{left:0,top:0,right:1080,bottom:1920});const draw=calls.find(c=>c[0]==='drawImage');assert.deepEqual(draw.slice(2,6),[57.6,0,460.8,1024]);assert.equal(calls.some(c=>['rotate','roundRect','fillText'].includes(c[0])),false);
 });

@@ -66,7 +66,7 @@ export function createNarration(env,{now=Date.now,script=generateNarrative,fetch
   const key=await scriptKey(story,plan),saved=await db.first('SELECT value FROM runtime WHERE key=?',key);
   // New requests follow the current writing policy. Audio/scripts already
   // accepted by a job are handled before this cache and remain untouched.
-  const validateCached=value=>{if(plan.edit==='creator-v1'&&value.writingPolicy!==CREATOR_WRITING_VERSION)throw Error('script-writing-policy');const checked=validateNarrative(story,plan,value);return plan.edit==='creator-v1'?{...checked,writingPolicy:CREATOR_WRITING_VERSION}:checked;};
+  const validateCached=value=>{if(plan.edit==='creator-v1'&&value.writingPolicy!==CREATOR_WRITING_VERSION)throw Error('script-writing-policy');const checked=validateNarrative(story,plan,value);return plan.edit==='creator-v1'?{...checked,writingPolicy:CREATOR_WRITING_VERSION,...(value.grounding?{grounding:value.grounding}:{}),...(value.provider?{provider:value.provider}:{}),model:value.model}:checked;};
   if(saved){try{return validateCached(JSON.parse(saved.value));}catch{await db.run('DELETE FROM runtime WHERE key=?',key);}}
   const parent=story.id||story.source_id;if(!parent)return null;
   let rows;
@@ -137,7 +137,8 @@ export function createNarration(env,{now=Date.now,script=generateNarrative,fetch
    const repair=stage==='script'&&/^script-/.test(reason);
    const active=stage==='voice'&&await db.first("SELECT 1 FROM narration_requests WHERE story_id=? AND state='generating'",id),until=narrationRetry(error,stage,instant,{active:Boolean(active)});
    if(!repair)await db.set('narration_retry:'+id,until);
-   if(repair&&error.draft&&JSON.stringify(error.draft).length<8500)await db.set('narration_script_feedback:'+id,{reason,beatIndex:error.beatIndex,draft:error.draft});
+   if(stage==='script'&&error.pendingCandidate&&JSON.stringify(error.pendingCandidate).length<8500)await db.set('narration_script_feedback:'+id,{reason:'script-grounding-pending',draft:error.pendingCandidate});
+   if(repair&&error.draft&&JSON.stringify(error.draft).length<8500)await db.set('narration_script_feedback:'+id,{reason,beatIndex:error.beatIndex,reviewIssues:error.reviewIssues?.slice(0,3),draft:error.draft});
    await db.run("UPDATE news_narration SET state=?,error=?,day=?,updated_at=? WHERE story_id=?",repair?'script':stage+'-wait',reason,day,instant,id);return repair?{state:'script-retry',reason}:{state:'wait',reason,until};}
  }
  async function material(id){await ensureNarrationSchema(env.DB);const row=await db.first("SELECT state,script,timing,speaker,error,mp3,(SELECT value FROM runtime WHERE key='narration_script_feedback:'||news_narration.story_id) AS validation_feedback,(SELECT value FROM runtime WHERE key='narration_asr:'||news_narration.story_id) AS alignment_feedback FROM news_narration WHERE story_id=?",id);if(!row)return null;const{validation_feedback,alignment_feedback,...value}=row;return{...value,script:row.script?JSON.parse(row.script):null,timing:row.timing?JSON.parse(row.timing):null,...(validation_feedback?{validationFeedback:JSON.parse(validation_feedback)}:{}),...(alignment_feedback?{alignmentFeedback:JSON.parse(alignment_feedback)}:{})};}

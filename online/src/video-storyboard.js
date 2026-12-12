@@ -1,5 +1,5 @@
 import{entityPyramid}from'./entity-pyramid.js';
-export const VIDEO_STORYBOARD_VERSION='evidence-shots-v2';
+export const VIDEO_STORYBOARD_VERSION='evidence-shots-v4';
 const clean=s=>String(s||'').replace(/<[^>]*>/g,' ').replace(/[\u0000-\u001f]/g,' ').replace(/\s+/g,' ').trim();
 const norm=s=>clean(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 const shots={
@@ -19,6 +19,7 @@ const shots={
  trade:{actor:'commercial container terminal',visual:'Documentary wide photograph of a working commercial container port, grounded cargo cranes, stacked shipping containers and one merchant ship alongside a quay. Natural coastal light. No invented flag, destination, battle damage or specific ship identity.',motion:'One port crane moves slowly above a grounded stack of containers while small water ripples move beside the ship. Steady dockside camera and plausible heavy machinery speed.'},
  cargo:{actor:'shipping logistics',visual:'Close documentary photograph of a shipping container secured on a cargo terminal trailer, with a ship hull softly visible behind it. Ordinary industrial light, real steel textures and no readable shipping labels.',motion:'A slow dockside tracking view past the secured container, with subtle harbor water motion in the background. The container stays supported and the vehicle remains stable.'},
  chip:{actor:'computing hardware',visual:'Macro documentary photograph of a real unbranded GPU cooling assembly inside a workstation, metal heat-sink fins, attached power leads and a physical cooling fan. Clean practical light. No fabricated product specification, humanoid robot or holographic circuit.',motion:'The mechanically mounted cooling fan rotates gently while the camera makes a small lateral move over the fixed heat-sink fins. All components keep their physical shape.'},
+ solar:{actor:'photovoltaic energy infrastructure',visual:'Documentary aerial view of real photovoltaic panels installed on a rooftop or solar farm. Supported panels, ordinary daylight, no invented company logo or location. Illustrative renewable-energy equipment, not footage of the reported startup.',motion:'A slow real aerial tracking move reveals rows of fixed photovoltaic panels and their physical spacing. No artificial glow, floating panels or invented performance display.'},
  energy:{actor:'energy infrastructure',visual:'Documentary view of real oil-storage tanks and connected industrial pipes in an operating energy terminal. Natural daylight, grounded industrial proportions, no invented explosion or accident.',motion:'Slow documentary camera tracking beside the fixed pipes, with subtle background industrial activity. No fire, damage, dramatic event or unsupported movement.'},
  launch:{actor:'space-launch infrastructure',visual:'Documentary ground-level photograph of a rocket service tower and stationary launch-support equipment at a coastal spaceport, with structural steel and thick service lines. No invented launch, explosion, astronaut face or fabricated mission logo.',motion:'A restrained camera move along the fixed service structure; light coastal wind moves a small loose cable cover. The launch equipment stays firmly supported and no rocket launches.'}
 };
@@ -32,24 +33,29 @@ function candidates(story,beat,index){
   return['documents','governance','boardroom','analyst','automotive'];
  }
 
- if(index===0&&!cyber&&/bitcoin|crypto|cripto|nasdaq|stocks?|bolsa/.test(whole))return['market','custody','analyst','servers','upgrade'];
- if(cyber)return /preliminary|preliminar|2025|evidence|evidencia/.test(text)?['evidence','report','disclosure','servers','upgrade']:/detail|detall|confidential|reservad|public|attacker|atacante/.test(text)?['disclosure','report','evidence','servers','upgrade']:['report','evidence','disclosure','servers','upgrade'];
- if(/quantum|cuantic/.test(text))return /upgrad|mejora|actualiz|nsa|reforz/.test(text)?['upgrade','quantum','servers','custody','analyst']:['quantum','servers','upgrade','custody','analyst'];
- if(/butterfill|coinshares|analyst|analista|segun|according to/.test(text))return['analyst','market','servers','custody','upgrade'];
- if(/cryptograph|criptograf|seguridad|security/.test(text))return index===0?['market','custody','servers','upgrade','quantum']:['custody','servers','upgrade','quantum','analyst'];
- if(/tariff|arancel|trade|comercio|container|logistic/.test(text+' '+whole)&&!/bitcoin|crypto|cripto/.test(whole))return['trade','cargo','analyst','servers','upgrade'];
- if(/spacex|starlink|launch|rocket|lanzamiento|cohete/.test(text))return['launch','chip','servers','analyst','upgrade'];
- if(/nvidia|semiconductor|gpu|chips?|artificial intelligence|inteligencia artificial/.test(text))return['chip','servers','upgrade','analyst','custody'];
- if(/oil|crude|petroleo|energy|energia/.test(text))return['energy','cargo','trade','analyst','servers'];
- if(/coinshares|butterfill|analyst|analista|sales|ventas|market|mercado|bitcoin|crypto|cripto|nasdaq|stocks?|bolsa/.test(text+' '+whole))return index===0?['market','analyst','custody','servers','upgrade']:['analyst','market','servers','custody','upgrade'];
- return['analyst','servers','upgrade','chip','market'];
+ if(index===0&&!cyber&&/bitcoin|crypto|cripto|nasdaq|stocks?|bolsa/.test(whole))return['market'];
+ if(cyber)return /preliminary|preliminar|2025|evidence|evidencia/.test(text)?['evidence']:/detail|detall|confidential|reservad|public|attacker|atacante/.test(text)?['disclosure']:['report'];
+ if(/quantum|cuantic/.test(text))return /upgrad|mejora|actualiz|nsa|reforz/.test(text)?['upgrade']:['quantum'];
+ if(/butterfill|coinshares|analyst|analista/.test(text))return['analyst'];
+ if(/cryptograph|criptograf|seguridad|security/.test(text))return['custody','servers'];
+ if(/tariff|arancel|trade|comercio|container|logistic|export|import/.test(text))return['trade','cargo'];
+ if(/launch|rocket|lanzamiento|cohete/.test(text))return['launch'];
+ if(/nvidia|semiconductor|gpu|chips?|artificial intelligence|inteligencia artificial/.test(text))return['chip','servers'];
+ if(/solar|polisilicio|photovoltaic|fotovoltaic/.test(text))return['solar'];
+ if(/oil|crude|petroleo|crudo|refiner/.test(text))return['energy'];
+ if(/energ/.test(text))return /\bia\b|inteligencia artificial/.test(text)?['servers']:['documents','analyst'];
+ if(/negocia|fusion|acuerdo|comite|accionista|empresa|company|merger|negotiat|shareholder|spacex|starlink/.test(text))return['documents','boardroom','governance'];
+ if(/coinshares|butterfill|analyst|analista|sales|ventas|market|mercado|bitcoin|crypto|cripto|nasdaq|stocks?|bolsa/.test(text+' '+whole))return['market','analyst'];
+ // Repeating a relevant subject with another take is preferable to adding
+ // an unrelated factory or server just to make every intent unique.
+ return['documents','boardroom'];
 }
 export function videoStoryboard(story,plan,script){
  if(!['news-motion-v5','news-motion-v6','news-motion-v7','news-motion-v8','news-motion-v9','news-motion-v10'].includes(plan.version))return plan;
  if(!Array.isArray(script?.beats)||script.beats.length!==plan.scenes.length)throw Error('storyboard-beats');
- const used=new Set(),entities=entityPyramid(story).ranked.filter(n=>n.level<3).map(n=>n.name);
+ const used=new Map(),entities=entityPyramid(story).ranked.filter(n=>n.level<3).map(n=>n.name);
  const scenes=script.beats.map((beat,index)=>{
-  const key=candidates(story,beat,index).find(k=>!used.has(k)&&(k!=='quantum'||/quantum|cuantic/.test(norm(story.title+' '+story.snippet))));if(!key)throw Error('storyboard-repeated-subject');used.add(key);const shot=shots[key];
+  const options=candidates(story,beat,index).filter(k=>k!=='quantum'||/quantum|cuantic/.test(norm(story.title+' '+story.snippet))),key=options.reduce((a,k)=>(used.get(k)||0)<(used.get(a)||0)?k:a,options[0]);if(!key)throw Error('storyboard-subject');used.set(key,(used.get(key)||0)+1);const shot=shots[key];
   return{...plan.scenes[index],index,title:clean(beat.headline),detail:clean(beat.voice),promptDetail:clean(beat.evidence),intent:key,actor:shot.actor,visual:shot.visual,motion:shot.motion,evidence:clean(beat.evidence),take:index,focalX:.5};
  });
  return{...plan,storyboardVersion:VIDEO_STORYBOARD_VERSION,identifiedEntities:entities,evidenceScenes:plan.evidenceScenes||plan.scenes,scenes};

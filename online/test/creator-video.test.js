@@ -64,7 +64,7 @@ test('continuations across shots preserve proper names and finish the spoken sen
 
 test('script repair measures the rejected field and gives the model the same limits enforced before narration',async()=>{
  const p=creatorPlan(story,kit),bad=sample(),inputs=[];bad.beats[0].headline='Un rótulo excesivamente largo que vuelve a contar todos los detalles de la noticia';
- const env={AI:{run:async(model,args)=>{inputs.push(args);return{response:inputs.length===1?bad:sample()};}}};
+ const env={AI:{run:async(model,args)=>{if(args.response_format.json_schema.properties.supported)return{response:{supported:true,issues:[]}};inputs.push(args);return{response:inputs.length===1?bad:sample()};}}};
  let rejected;await assert.rejects(generateCreatorScript(env,story,p),e=>{rejected=e;return e.message==='script-length';});
  const fixed=await generateCreatorScript(env,story,p,{feedback:{reason:rejected.message,draft:rejected.draft}}),input=JSON.parse(inputs[1].messages[1].content),schema=inputs[1].response_format.json_schema;
  assert.ok(input.previousRejected.measurements[0].headlineCharacters>input.limits.headline.maximumCharacters);assert.equal(input.previousRejected.words,56);assert.equal(input.limits.beats,p.scenes.length);assert.equal(input.limits.perBeat.minimumWords,7);assert.equal(input.limits.perBeat.maximumWords,36);assert.equal(input.newsContext.excerpt,story.snippet);assert.equal(schema.properties.beats.minItems,p.scenes.length);assert.equal(schema.properties.beats.maxItems,p.scenes.length);assert.equal(schema.properties.beats.items.properties.headline.maxLength,55);assert.equal(fixed.beats[0].headline,sample().beats[0].headline);
@@ -72,16 +72,16 @@ test('script repair measures the rejected field and gives the model the same lim
 
 test('confirmed malformed creator responses repair within the existing script budget instead of waiting a day or generating voice',async()=>{
  const s=setup(),id='d'.repeat(32),p=creatorPlan(story,kit),responses=['{broken',{beats:'wrong'},sample()];let calls=0,voices=0;
- s.db.native.prepare("INSERT INTO stories(id,event_key,title,source,source_url,published_at,priority,snippet,state,created_at) VALUES(?,?,?,'Fixture','https://example.test',?,100,?,'approved',?)").run(id,id,story.title,NOW,story.snippet,NOW);s.env.AI={run:async()=>({response:responses[calls++]})};
+ s.db.native.prepare("INSERT INTO stories(id,event_key,title,source,source_url,published_at,priority,snippet,state,created_at) VALUES(?,?,?,'Fixture','https://example.test',?,100,?,'approved',?)").run(id,id,story.title,NOW,story.snippet,NOW);s.env.AI={run:async(model,args)=>args.response_format.json_schema.properties.supported?{response:{supported:true,issues:[]}}:{response:responses[calls++]}};
  const n=createNarration(s.env,{now:()=>NOW,speak:async()=>{voices++;throw Error('Invalid prose cannot reach speech');}});
  assert.deepEqual(await n.next(id,story,p),{state:'script-retry',reason:'script-json'});assert.deepEqual(await n.next(id,story,p),{state:'script-retry',reason:'script-scenes'});assert.equal((await n.next(id,story,p)).state,'script-ready');assert.equal(calls,3);assert.equal(voices,0);assert.equal(s.db.native.prepare('SELECT scripts FROM narration_budget').get().scripts,3);assert.equal(s.db.native.prepare("SELECT COUNT(*) AS n FROM runtime WHERE key LIKE 'narration_retry:%'").get().n,0);
 });
 
 test('new creator scripts request varied spoken rhythm and protect the completed narration cache',async()=>{
  const p=creatorPlan(story,kit);let input;
- const env={AI:{run:async(model,args)=>{input=args;return{response:sample()};}}};
+ const env={AI:{run:async(model,args)=>{if(args.response_format.json_schema.properties.supported)return{response:{supported:true,issues:[]}};input=args;return{response:sample()};}}};
  const result=await generateCreatorScript(env,story,p),payload=JSON.parse(input.messages[1].content);
- assert.equal(result.writingPolicy,'conversational-news-v11');assert.deepEqual(payload.limits.rhythm.opening.targetWords,[4,12]);assert.deepEqual(payload.limits.rhythm.development.targetWords,[16,28]);assert.doesNotMatch(input.messages[0].content,/cada voice debe tener entre 11 y 15/);assert.match(input.messages[0].content,/No retrases el dato principal/);
+ assert.equal(result.writingPolicy,CREATOR_WRITING_VERSION);assert.deepEqual(payload.limits.rhythm.opening.targetWords,[4,12]);assert.deepEqual(payload.limits.rhythm.development.targetWords,[16,28]);assert.doesNotMatch(input.messages[0].content,/cada voice debe tener entre 11 y 15/);assert.match(input.messages[0].content,/No retrases el dato principal/);
  const intro=sample();intro.beats[0].voice='En este vídeo, Bybit tiene listo el informe sobre su hackeo.';
  assert.ok(validateCreatorScript(story,p,intro));await assert.rejects(generateCreatorScript({AI:{run:async()=>({response:intro})}},story,p),/script-empty-opening/);
 });

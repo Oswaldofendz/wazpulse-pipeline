@@ -34,6 +34,19 @@ test('a pending GPU-based edition can switch to licensed resources without reset
 test('resource credits name the author, archive date, modification, source and license and fit the review caption',()=>{
  const base=creatorPlan(story,kit),p=selectResourceFootage(story,videoStoryboard(story,base,draft)),credit=resourceAttribution(p);assert.equal(p.scenes.filter(s=>s.resourceKey).length,5);assert.match(credit,/IBM Research/);assert.match(credit,/archivo 2019/);assert.match(credit,/CC BY 3.0/);assert.match(credit,/creativecommons.org\/licenses\/by\/3.0/);assert.match(credit,/fragmento y recorte/);assert.match(credit,/commons.wikimedia.org/);assert.ok(credit.length+350<1024);assert.equal(resourceAttribution({...p,scenes:[]}), '');
 });
+test('a new catalogue automatically resumes waiting clips without a click or quota reset',async()=>{
+ const s=await fixture(async()=>({bytes:MP4}));await s.advance();const plan=JSON.parse(s.db.native.prepare('SELECT plan FROM video_jobs WHERE story_id=?').get(s.job.id).plan);plan.mediaPlan='licensed-resources-v3';
+ s.db.native.prepare("UPDATE video_jobs SET state='motion-wait',plan=?,lease_until=?,error='motion-provider-unavailable' WHERE story_id=?").run(JSON.stringify(plan),NOW+86400000,s.job.id);
+ s.db.native.prepare("INSERT INTO news_narration(story_id,state,script,updated_at) VALUES(?,'ready',?,?)").run(s.job.id,JSON.stringify(validateCreatorScript(story,creatorPlan(story,kit),draft)),NOW);
+ assert.equal((await s.advance()).state,'motion-resources-resumed');assert.equal(s.db.native.prepare('SELECT lease_until FROM video_jobs WHERE story_id=?').get(s.job.id).lease_until,0);assert.equal(s.db.native.prepare('SELECT COUNT(*) AS n FROM motion_budget').get().n,0);assert.deepEqual(s.counts(),{images:0,gpu:0,ai:0});
+});
+test('native footage and an older GPU job alternate instead of starving either queue',async()=>{
+ const s=await fixture(async()=>({bytes:MP4}));await s.advance();await s.advance();s.db.native.prepare("INSERT INTO news_narration(story_id,state,script,updated_at) VALUES(?,'ready',?,?)").run(s.job.id,JSON.stringify(validateCreatorScript(story,creatorPlan(story,kit),draft)),NOW);const older='9'.repeat(32),saved=s.db.native.prepare('SELECT kit,plan FROM video_jobs WHERE story_id=?').get(s.job.id),plan=JSON.parse(saved.plan);for(const scene of plan.scenes)scene.resourceKey=null;
+ s.db.native.prepare("INSERT INTO stories(id,event_key,title,source,source_url,published_at,priority,snippet,state,created_at) SELECT ?,?,title,source,source_url,published_at,priority,snippet,'approved',? FROM stories WHERE id=?").run(older,older,NOW-600000,id);
+ s.db.native.prepare("INSERT INTO video_jobs(story_id,state,delivery,kit,plan,lease_until,created_at,updated_at) VALUES(?,'motion-wait','sent',?,?,0,?,?)").run(older,saved.kit,JSON.stringify(plan),NOW-600000,NOW-600000);s.db.native.prepare('INSERT INTO motion_sources(story_id,parent_id) VALUES(?,?)').run(older,id);s.db.native.prepare("INSERT INTO motion_clips(story_id,position,updated_at) VALUES(?,0,?)").run(older,NOW);
+ assert.equal((await s.advance()).provider,'licensed-resource');assert.equal(s.db.native.prepare('SELECT COUNT(*) AS n FROM motion_clips WHERE story_id=? AND state=\'ready\'').get(s.job.id).n,1);
+ await s.advance();assert.ok(s.db.native.prepare('SELECT updated_at FROM video_jobs WHERE story_id=?').get(older).updated_at>NOW);assert.equal((await s.advance()).provider,'licensed-resource');
+});
 test('resource selection cannot introduce quantum footage into a different news topic or accept arbitrary URLs',async()=>{
  const p={...creatorPlan(story,kit),scenes:[{intent:'quantum'}]};assert.equal(selectResourceFootage({...story,title:'Bitcoin falls during trading',snippet:'Analysts discuss the market.'},p).scenes[0].resourceKey,null);await assert.rejects(renderResourceClip({},'https://127.0.0.1/private'),/resource-key/);
 });

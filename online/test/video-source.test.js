@@ -1,5 +1,5 @@
 import test from'node:test';import assert from'node:assert/strict';
-import{creatorSourceKit}from'../src/video-source.js';import{creatorPlan,validateCreatorScript}from'../src/creator-script.js';
+import{creatorSourceKit}from'../src/video-source.js';import{creatorPlan,validateCreatorScript,CREATOR_WRITING_VERSION}from'../src/creator-script.js';
 import{setup,NOW}from'./helpers.js';import{createNarration,ensureNarrationSchema}from'../src/news-narration.js';
 const story={title:'Bitcoin bounces above $61,000 after worst month since 2022 as ETF outflows hit ninth day',snippet:'Bitcoin (BTC) advanced 2.6% since midnight UTC, rebounding from an overnight low near $57,800 as leverage returns and stocks barely move.',source:'Fixture',source_url:'https://example.test/bitcoin',published_at:1796125395000,editorial:{headline:'Bitcoin rebota sobre los 61.000 dólares'}};
 const blocked={title:story.editorial.headline,quality:{ready:false,issues:['insufficient-distinct-facts','mobile-copy-needs-edit']},slides:[{title:story.editorial.headline,body:''}]};
@@ -25,5 +25,5 @@ test('a saved valid response is revalidated after an upgrade without another AI 
  for(const[key,value]of[['narration_script_feedback:'+id,{reason:'script-length',draft:returned()}],['narration_retry:'+id,NOW+86400000]])s.db.native.prepare('INSERT INTO runtime(key,value) VALUES(?,?)').run(key,JSON.stringify(value));
  let calls=0;const voice=createNarration(s.env,{now:()=>NOW,script:async()=>{calls++;throw Error('must not regenerate');}});
  assert.equal((await voice.material(id)).validationFeedback.reason,'script-length');assert.deepEqual(await voice.next(id,story,plan),{state:'script-ready',reused:true,source:'revalidated-response'});assert.equal(calls,0);assert.equal(s.db.native.prepare('SELECT scripts FROM narration_budget').get().scripts,6);
- const row=await voice.material(id);assert.equal(row.state,'voice');assert.equal(row.error,null);assert.equal(row.script.writingPolicy,'conversational-news-v11');assert.equal(row.validationFeedback,undefined);assert.equal(row.mp3,null);
+ const row=await voice.material(id);assert.equal(row.state,'voice');assert.equal(row.error,null);assert.equal(row.script.writingPolicy,CREATOR_WRITING_VERSION);assert.equal(row.validationFeedback,undefined);assert.equal(row.mp3,null);
 });
