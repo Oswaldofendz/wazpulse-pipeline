@@ -14,10 +14,13 @@ export function footageRelevance(scene,key,{version='phrase-match-v1'}={}){
  business:[/negocia|acuerdo|comite|accionista|documento|aprobacion|revision (?:de |del )?(?:cuentas|financ|presupuest|contrato)/,['negotiation-room','corporate-documents','corporate-discussion','finance-paperwork']]
  };
  if(version==='phrase-match-v2'){
-  groups.security[0]=/seguridad|brecha|cifrad|criptograf|redes|servidor|infraestructura informatic|centro de datos|datos personales/;
+  groups.security[0]=/seguridad|brecha|cifrad|criptograf|redes|\bservidor(?:es)?\b(?!\s+public)|infraestructura informatic|centro de datos|datos personales/;
   groups.vehicle[0]=/tesla|coche|vehiculo|electric.vehicle/;
   const contextSolar=/solar|fotovolta/.test(norm(scene.visualContext)),solar=/\bsolar(?:es)?\b|fotovolta/.test(text)||contextSolar&&/\bpanel(?:es)?\b|cubierta|tejado|instalacion/.test(text),maintenance=/mantenim|revision|tecnic|repar|monta|instala/.test(text),roof=/cubierta|tejado|azotea|rooftop/.test(text);
   if(key==='solar-technician')return{score:(solar||contextSolar)&&maintenance?.94:solar?.80:.15,matchedTags:(solar||contextSolar)&&maintenance?['solar','technical-work']:solar?['solar']:[],method:'curated-phrase-tags-v2'};
+  const outlook=/prevision.{0,35}(?:ingresos|ventas|beneficio|financ)|cuentas (?:anual|trimestral)|resultados (?:financ|trimestral)/.test(text),servers=/\bservidor(?:es)?\b(?!\s+public)|centro de datos|data.centre|data.center/.test(text);
+  if(servers&&['data-centre','server-detail','network-ports'].includes(key))return{score:key==='data-centre'?.99:key==='server-detail'?.98:.97,matchedTags:['infrastructure','servers'],method:'curated-phrase-tags-v2'};
+  if(outlook&&['report-reading','corporate-documents','market-analysis','finance-paperwork'].includes(key))return{score:key==='report-reading'?.9:.84,matchedTags:['finance','outlook'],method:'curated-phrase-tags-v2'};
   if(key==='report-reading')return{score:/informe|reporte|trimestral|documento|report/.test(text)?.88:.15,matchedTags:/informe|reporte|trimestral|documento|report/.test(text)?['documents']:[],method:'curated-phrase-tags-v2'};
   if(['finance-calculation','finance-paperwork'].includes(key)&&/invers|financi|euros|dolares|presupuesto|coste|costo/.test(text))return{score:key==='finance-calculation'?.97:.96,matchedTags:['finance','budget'],method:'curated-phrase-tags-v2'};
   if(['solar-rooftop','solar-roof-close','solar-field'].includes(key))return{score:solar?(roof?(key==='solar-field'?.35:.98):.95):.15,matchedTags:solar?['solar',...(roof?['roof']:[])]:[],method:'curated-phrase-tags-v2'};

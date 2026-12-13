@@ -6,7 +6,7 @@ import{createFootageComparison}from'./video-lab-footage.js';
 export async function videoLab(env,{variant='after',temperature='0.3',action='create'}={}, {voice=synthesizeEdgeSpeech}={}){
  if(env.VIDEO_LAB_ENABLED!=='true')return{state:'disabled'};
  if(!Object.hasOwn(VIDEO_LAB_VARIANTS,variant)||!['0.3','0.5'].includes(temperature)||!['create','step','status','voice-check','repair-render','preview-jorge','refresh-edit','browser-status'].includes(action))return{state:'invalid-lab-request'};
- const fixture=variant==='quality'?VIDEO_QUALITY_FIXTURE:solarFixture;
+ const fixture=variant.startsWith('quality')?VIDEO_QUALITY_FIXTURE:solarFixture;
  if(action==='browser-status'){const{limits}=await import('@cloudflare/playwright');return{state:'browser-limits',limits:await limits(env.BROWSER)};}
  if(action==='voice-check'){
   const speaker=variant==='before'?EDGE_JORGE_FLOW_SPEAKER:EDGE_JORGE_BALANCED_SPEAKER,db=store(env.DB),key='lab_voice_check:'+new Date().toISOString().slice(0,10)+':'+speaker,saved=await db.first('SELECT value FROM runtime WHERE key=?',key);if(saved)return JSON.parse(saved.value);
@@ -19,6 +19,7 @@ export async function videoLab(env,{variant='after',temperature='0.3',action='cr
  let row=await db.first('SELECT state,delivery,error,lease_until,duration,plan,file_id,message_id,approved_at FROM video_jobs WHERE story_id=?',id);
  if(!row&&action==='create'){
   if(variant==='footage')return createFootageComparison(env,id,temperature);
+  if(variant==='quality-footage')return createFootageComparison(env,id,temperature,{fixture,sourceVariant:'quality',variant});
   const source={name:fixture.source,url:fixture.source_url,publishedAt:new Date(fixture.published_at).toISOString()},kit={title:fixture.title,source,quality:{ready:true},slides:[{title:fixture.title,body:fixture.title},{title:'La instalación de prueba',body:fixture.snippet}]},plan=creatorPlan(fixture,kit,settings),instant=Date.now();plan.reelArt.demo=true;plan.lab={fixture:fixture.version,variant,temperature};
   await env.DB.batch([
    env.DB.prepare("INSERT OR IGNORE INTO stories(id,event_key,title,source,source_url,published_at,priority,snippet,state,notification,created_at,approved_at) VALUES(?,?,?,?,?,?,0,?,'approved','sent',?,?)").bind(id,'lab:'+id,fixture.title,fixture.source,fixture.source_url,fixture.published_at,fixture.snippet,instant,instant),
