@@ -287,6 +287,7 @@ Las variantes nuevas se controlan en una única variable de texto VIDEO_EXPERIME
 | VIDEO_SHORT_SHOTS_ENABLED | Tope opcional de tres segundos de metraje por plano, sin repetirlo |
 | VIDEO_QUALITY_METRICS_ENABLED | Informe de relevancia heurística, pausas, palabras, audio y reservas observadas |
 | VIDEO_LAB_ENABLED | Laboratorio privado autenticado, excluido del envío automático a Telegram |
+| VIDEO_SCRIPT_GUARDS_ENABLED | Evidencia solo del original, apertura máxima de 18 palabras y comprobación conservadora de porcentajes y periodos; normaliza miles con espacios solo si el valor está documentado |
 
 Ejemplo de VIDEO_EXPERIMENTS: {"VIDEO_LAB_ENABLED":true}. La noticia fija es ficticia y se identifica visualmente en todas las imágenes de la comparación. El script local solo coordina solicitudes y descarga los resultados: guion, voz y montaje se ejecutan en servicios de nube.
 
@@ -311,3 +312,5 @@ El catálogo preparado está en public/footage: 20 fragmentos con manifiesto, hu
 `npm run test:encoder` hace una codificación real con una señal de prueba, un clip y dos tarjetas. El flujo de GitHub ejecuta la suite, la comprobación de archivos y esa prueba para cambios del proyecto, sin claves de cuentas ni noticias privadas. No se usa GitHub Actions como servidor de vídeos del bot.
 
 Las esperas del navegador distinguen frecuencia, concurrencia y uso diario. Se consulta el consumo real: 600 segundos es el máximo del plan gratuito. Una respuesta 429 genérica por sí sola no acredita una cuota diaria agotada. Los informes separan tiempo de metraje y gráficos, tramo continuo más largo de gráficos, voz solicitada y real, y tiempos de montaje medidos; estos tiempos no equivalen a uso facturado.
+
+La variante privada `quality` añade una noticia ficticia de resultados empresariales, separada de las muestras solares. Usa el guion v13 y los controles nuevos, con la voz Jorge aprobada y sin el tratamiento experimental de audio: `node scripts/video-comparison.mjs run --variant=quality`. No se envía al bot ni se publica automáticamente. El diagnóstico de cupos identifica el montaje final por separado de las neuronas y de ZeroGPU; varios modelos de una cuenta no representan varios respaldos de montaje.

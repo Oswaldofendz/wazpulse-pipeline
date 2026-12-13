@@ -1,5 +1,13 @@
 import test from'node:test';import assert from'node:assert/strict';import{setup,NOW}from'./helpers.js';import{videoLab}from'../src/video-lab.js';import{createMotionVideos}from'../src/motion-videos.js';import{createVideos}from'../src/videos.js';
 import{ensureNarrationSchema}from'../src/news-narration.js';
+import{SCRIPT_GUARDS}from'../src/script-quality.js';
+
+test('earnings lab is separate, keeps approved Jorge and never replaces earlier samples',async()=>{
+ const s=setup({VIDEO_LAB_ENABLED:'true',EDGE_VOICE_ENABLED:'true',EDGE_VOICE_CLOUD_VERIFIED:'true',EDGE_VOICE_SPEAKER:'edge-jorge-flow-es-mx'}),old=await videoLab(s.env,{variant:'after'}),quality=await videoLab(s.env,{variant:'quality'});
+ assert.notEqual(old.id,quality.id);const row=s.db.native.prepare('SELECT plan,delivery FROM video_jobs WHERE story_id=?').get(quality.id),plan=JSON.parse(row.plan);
+ assert.equal(row.delivery,'sample');assert.equal(plan.scriptGuards,SCRIPT_GUARDS);assert.equal(plan.scriptPolicy,'conversational-news-v13');assert.equal(plan.voice,'edge-jorge-flow-es-mx');assert.equal(plan.audioPolish,undefined);assert.equal(plan.reelArt.demo,true);assert.equal(plan.lab.fixture,'earnings-demo-v1');
+ assert.equal((await videoLab(s.env,{variant:'quality'})).id,quality.id);assert.equal(s.db.native.prepare('SELECT COUNT(*) AS n FROM video_jobs').get().n,2);
+});
 test('comparison jobs are explicit, idempotent and excluded from normal processing and Telegram delivery',async()=>{
  const s=setup({VIDEO_ENABLED:'true',MEDIA_ENABLED:'true',VIDEO_NARRATION_ENABLED:'true',VIDEO_CREATOR_ENABLED:'true',VIDEO_LAB_ENABLED:'true',EDGE_VOICE_ENABLED:'true',EDGE_VOICE_CLOUD_VERIFIED:'true'});assert.equal((await videoLab({...s.env,VIDEO_LAB_ENABLED:'false'})).state,'disabled');const a=await videoLab(s.env,{variant:'before'}),b=await videoLab(s.env,{variant:'after'});assert.notEqual(a.id,b.id);assert.equal((await videoLab(s.env,{variant:'after'})).id,b.id);assert.equal(s.db.native.prepare('SELECT COUNT(*) AS n FROM video_jobs').get().n,2);
  const plan=JSON.parse(s.db.native.prepare('SELECT plan FROM video_jobs WHERE story_id=?').get(b.id).plan);assert.equal(plan.scriptPolicy,'conversational-news-v13');assert.equal(plan.voice,'edge-jorge-balanced-es-mx');assert.equal(plan.reelArt.demo,true);assert.equal((await createMotionVideos(s.env,{fetcher:s.fetcher,now:()=>NOW}).step()).state,'idle');s.db.native.exec("UPDATE video_jobs SET state='ready'");assert.equal((await createVideos(s.env,{fetcher:s.fetcher,now:()=>NOW}).step()).state,'idle');assert.equal(s.state.messages.length,0);

@@ -7,6 +7,13 @@ export function browserCapacity(limits){
  if(limits.allowedBrowserAcquisitions===0||limits.timeUntilNextAllowedBrowserAcquisition>0)return'browser acquisition throttled';
  return null;
 }
+export async function browserRunStatus(env,{getLimits=probe,now=Date.now}={}){
+ const base={id:'cloudflare-browser',unit:'browser-seconds',sharedBy:['final-video-assembly','missing-static-resource-preparation','image-layouts'],dailyFreeAllocation:600,independentFinalRenderers:env.BROWSER?1:0,independentFallbackConnected:false};
+ if(!env.BROWSER)return{...base,configured:false,status:'not-configured',remaining:null};
+ let limits;try{limits=await getLimits(env);}catch{return{...base,configured:true,status:'unavailable',remaining:null,remainingStatus:'provider-query-failed'};}
+ const used=Number.isFinite(limits?.usedBrowserTimeSeconds)&&limits.usedBrowserTimeSeconds>=0?limits.usedBrowserTimeSeconds:null,reason=browserCapacity(limits),at=now();
+ return{...base,configured:true,status:used===null?'unknown':reason?.includes('today')?'daily-limit':reason?.includes('concurrent')?'concurrency-wait':reason?'acquisition-wait':'available',used,remaining:used===null?null:Math.max(0,600-used),remainingStatus:used===null?'not-reported':'provider-account-snapshot',observedAt:new Date(at).toISOString(),resetAt:new Date(Math.floor(at/86400000)*86400000+86400000).toISOString(),activeSessions:limits?.activeSessions?.length??null,maxConcurrentSessions:limits?.maxConcurrentSessions??null,nextAcquisitionSeconds:limits?.timeUntilNextAllowedBrowserAcquisition??null};
+}
 export async function openRenderBrowser(env,options){
  const sdk=await import('@cloudflare/playwright'),limits=await probe(env).catch(()=>null);
  const hold=browserCapacity(limits);if(hold)throw Error(hold);

@@ -1,10 +1,12 @@
-import{VIDEO_LAB_FIXTURE as fixture,VIDEO_LAB_VARIANTS}from'../assets/video-lab-fixture.js';import{creatorPlan}from'./creator-script.js';import{createMotionVideos,ensureMotionSchema}from'./motion-videos.js';import{store}from'./store.js';import{digest}from'./domain.js';
+import{VIDEO_LAB_FIXTURE as solarFixture,VIDEO_LAB_VARIANTS}from'../assets/video-lab-fixture.js';import{creatorPlan}from'./creator-script.js';import{createMotionVideos,ensureMotionSchema}from'./motion-videos.js';import{store}from'./store.js';import{digest}from'./domain.js';
+import{VIDEO_QUALITY_FIXTURE}from'../assets/video-quality-fixture.js';
 import{synthesizeEdgeSpeech,EDGE_JORGE_FLOW_SPEAKER,EDGE_JORGE_BALANCED_SPEAKER}from'./edge-speech.js';
 import{alignNarrative}from'./news-narrative.js';import{reserveNarrationAttempt}from'./video-work-policy.js';import{validSpeech}from'./hf-speech.js';
 import{createFootageComparison}from'./video-lab-footage.js';
 export async function videoLab(env,{variant='after',temperature='0.3',action='create'}={}, {voice=synthesizeEdgeSpeech}={}){
  if(env.VIDEO_LAB_ENABLED!=='true')return{state:'disabled'};
  if(!Object.hasOwn(VIDEO_LAB_VARIANTS,variant)||!['0.3','0.5'].includes(temperature)||!['create','step','status','voice-check','repair-render','preview-jorge','refresh-edit','browser-status'].includes(action))return{state:'invalid-lab-request'};
+ const fixture=variant==='quality'?VIDEO_QUALITY_FIXTURE:solarFixture;
  if(action==='browser-status'){const{limits}=await import('@cloudflare/playwright');return{state:'browser-limits',limits:await limits(env.BROWSER)};}
  if(action==='voice-check'){
   const speaker=variant==='before'?EDGE_JORGE_FLOW_SPEAKER:EDGE_JORGE_BALANCED_SPEAKER,db=store(env.DB),key='lab_voice_check:'+new Date().toISOString().slice(0,10)+':'+speaker,saved=await db.first('SELECT value FROM runtime WHERE key=?',key);if(saved)return JSON.parse(saved.value);
@@ -12,7 +14,7 @@ export async function videoLab(env,{variant='after',temperature='0.3',action='cr
   try{const bytes=await voice(env,'Esta es una prueba breve de una narración continua en español.',{speaker,attemptId:(await digest(key)).slice(0,32),onTranscript:raw=>{transcript=raw;}});result={state:'voice-confirmed',speaker,bytes:bytes.length,wordBoundaries:Boolean(transcript),sent:true};}catch(e){result={state:'voice-unavailable',speaker,reason:e.provider==='edge-speech'?e.message:'voice-runtime-error',status:e.status||null,sent:Boolean(e.sent)};}
   await db.set(key,result);return result;
  }
- const flags=Object.fromEntries(['VIDEO_STATIC_FOOTAGE_ENABLED','VIDEO_SCRIPT_V13_ENABLED','GROQ_STRUCTURED_OUTPUT_ENABLED','VIDEO_VOICE_BALANCED_ENABLED','VIDEO_RELEVANT_FOOTAGE_ENABLED','VIDEO_CLEAN_EDIT_ENABLED','VIDEO_AUDIO_POLISH_ENABLED','VIDEO_QUALITY_METRICS_ENABLED','VIDEO_SHORT_SHOTS_ENABLED','VIDEO_ORIGINAL_BED_ENABLED'].map(k=>[k,'false'])),settings={...env,...flags,...VIDEO_LAB_VARIANTS[variant],VIDEO_SCRIPT_TEMPERATURE:temperature,EDGE_VOICE_SPEAKER:'edge-jorge-flow-es-mx'},id=(await digest('video-lab-v1|'+fixture.version+'|'+variant+'|'+temperature)).slice(0,32),db=store(env.DB);
+ const flags=Object.fromEntries(['VIDEO_SCRIPT_GUARDS_ENABLED','VIDEO_STATIC_FOOTAGE_ENABLED','VIDEO_SCRIPT_V13_ENABLED','GROQ_STRUCTURED_OUTPUT_ENABLED','VIDEO_VOICE_BALANCED_ENABLED','VIDEO_RELEVANT_FOOTAGE_ENABLED','VIDEO_CLEAN_EDIT_ENABLED','VIDEO_AUDIO_POLISH_ENABLED','VIDEO_QUALITY_METRICS_ENABLED','VIDEO_SHORT_SHOTS_ENABLED','VIDEO_ORIGINAL_BED_ENABLED'].map(k=>[k,'false'])),settings={...env,...flags,...VIDEO_LAB_VARIANTS[variant],VIDEO_SCRIPT_TEMPERATURE:temperature,EDGE_VOICE_SPEAKER:'edge-jorge-flow-es-mx'},id=(await digest('video-lab-v1|'+fixture.version+'|'+variant+'|'+temperature)).slice(0,32),db=store(env.DB);
  await ensureMotionSchema(env.DB);
  let row=await db.first('SELECT state,delivery,error,lease_until,duration,plan,file_id,message_id,approved_at FROM video_jobs WHERE story_id=?',id);
  if(!row&&action==='create'){
