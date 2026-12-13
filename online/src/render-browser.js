@@ -4,7 +4,9 @@ export function browserCapacity(limits){
  if(!limits)return null;
  if(Number.isFinite(limits.usedBrowserTimeSeconds)&&limits.usedBrowserTimeSeconds>=600)return'browser time limit exceeded for today';
  if(limits.activeSessions?.length>=limits.maxConcurrentSessions)return'browser concurrent session limit';
- if(limits.allowedBrowserAcquisitions===0||limits.timeUntilNextAllowedBrowserAcquisition>0)return'browser acquisition throttled';
+ // The SDK defines 1 as allowed and 0 as denied. The wait clock is only a
+ // fallback when that flag is absent; it must not override an explicit yes.
+ if(limits.allowedBrowserAcquisitions===0||!Number.isFinite(limits.allowedBrowserAcquisitions)&&limits.timeUntilNextAllowedBrowserAcquisition>0)return'browser acquisition throttled';
  return null;
 }
 export async function browserRunStatus(env,{getLimits=probe,now=Date.now}={}){
