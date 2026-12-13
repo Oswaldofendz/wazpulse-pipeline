@@ -1,5 +1,5 @@
 import test from'node:test';import assert from'node:assert/strict';
-import{browserRunStatus}from'../src/render-browser.js';
+import{browserRunStatus,openRenderBrowser}from'../src/render-browser.js';
 const now=()=>Date.parse('2026-12-13T10:00:00Z'),limits={usedBrowserTimeSeconds:34.59,activeSessions:[],maxConcurrentSessions:4,allowedBrowserAcquisitions:1,timeUntilNextAllowedBrowserAcquisition:0};
 test('final assembly has a separate measured allowance and never invents independent backups',async()=>{
  const r=await browserRunStatus({BROWSER:{}},{getLimits:async()=>limits,now});
@@ -13,4 +13,14 @@ test('real daily exhaustion and temporary acquisition waits remain distinct',asy
 test('failed or incomplete provider checks never report a fictitious balance',async()=>{
  const options={getLimits:async()=>{throw Error('offline');},now};assert.equal((await browserRunStatus({BROWSER:{}},options)).remaining,null);assert.equal((await browserRunStatus({},options)).status,'not-configured');
  const incomplete=await browserRunStatus({BROWSER:{}},{getLimits:async()=>({}),now});assert.equal(incomplete.remaining,null);assert.equal(incomplete.status,'unknown');
+});
+test('a short acquisition pause is rechecked once without spending a rejected launch',async()=>{
+ let checks=0,opens=0;const delays=[],browser={};
+ assert.equal(await openRenderBrowser({BROWSER:{}},{},{getLimits:async()=>({...limits,timeUntilNextAllowedBrowserAcquisition:checks++?0:1}),wait:async ms=>delays.push(ms),launch:async()=>{opens++;return browser;}}),browser);
+ assert.deepEqual(delays,[1100]);assert.equal(checks,2);assert.equal(opens,1);
+});
+test('the short recheck never bypasses a real quota or grows into repeated launch attempts',async()=>{
+ let opens=0,checks=0;const options={getLimits:async()=>({...limits,usedBrowserTimeSeconds:checks++?600.853:34.59,timeUntilNextAllowedBrowserAcquisition:1}),wait:async()=>{},launch:async()=>{opens++;}};
+ await assert.rejects(openRenderBrowser({BROWSER:{}},{},options),/today/);assert.equal(opens,0);assert.equal(checks,2);
+ checks=0;options.getLimits=async()=>{checks++;return{...limits,timeUntilNextAllowedBrowserAcquisition:2};};await assert.rejects(openRenderBrowser({BROWSER:{}},{},options),/throttled/);assert.equal(checks,2);assert.equal(opens,0);
 });

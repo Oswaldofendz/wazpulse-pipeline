@@ -31,6 +31,11 @@ test('an arithmetically inconsistent percent is rejected even when its period ex
 test('a missing percent written in words cannot bypass the check',()=>{
  assert.throws(()=>validateScriptQuality([hook,{voice:'El saldo cayó noventa y cinco por ciento.',headline:'El cambio'}],evidence),/script-quantity-binding/);
 });
+test('a fluent closing cannot invent a comparison with other companies',()=>{
+ const facts=[{text:'La empresa no publica un objetivo de precio.'}],beat={voice:'A diferencia de otras firmas, no publica un objetivo de precio.',headline:'La previsión',evidence:facts[0].text};
+ assert.throws(()=>validateScriptQuality([hook,beat],facts),e=>e.message==='script-peer-comparison'&&e.beatIndex===1);
+ assert.equal(validateScriptQuality([hook,{...beat,voice:'La empresa no publica un objetivo de precio para sus acciones.'}],facts).quantityBindingsChecked,true);
+});
 test('editorial labels are directions, never additional factual evidence in guarded plans',()=>{
  const story={title:'Bitcoin deposits fall as an exchange leaves a service',snippet:'The exchange withdrew bitcoins before discontinuing its staking service.'},kit={source:{name:'Fixture',url:'https://example.test'},slides:[{title:'36.000 bitcoins evaporados',body:story.title},{title:'Un titular editorial',body:story.snippet}]},plan=creatorPlan(story,kit,{VIDEO_SCRIPT_GUARDS_ENABLED:'true'});
  const evidence=creatorEvidence(story,plan);assert.ok(evidence.every(e=>e.id.startsWith('source.')));assert.ok(!evidence.some(e=>e.text.includes('36.000')));assert.ok(evidence.some(e=>e.text===story.snippet));

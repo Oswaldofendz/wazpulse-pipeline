@@ -14,10 +14,13 @@ export async function browserRunStatus(env,{getLimits=probe,now=Date.now}={}){
  const used=Number.isFinite(limits?.usedBrowserTimeSeconds)&&limits.usedBrowserTimeSeconds>=0?limits.usedBrowserTimeSeconds:null,reason=browserCapacity(limits),at=now();
  return{...base,configured:true,status:used===null?'unknown':reason?.includes('today')?'daily-limit':reason?.includes('concurrent')?'concurrency-wait':reason?'acquisition-wait':'available',used,remaining:used===null?null:Math.max(0,600-used),remainingStatus:used===null?'not-reported':'provider-account-snapshot',observedAt:new Date(at).toISOString(),resetAt:new Date(Math.floor(at/86400000)*86400000+86400000).toISOString(),activeSessions:limits?.activeSessions?.length??null,maxConcurrentSessions:limits?.maxConcurrentSessions??null,nextAcquisitionSeconds:limits?.timeUntilNextAllowedBrowserAcquisition??null};
 }
-export async function openRenderBrowser(env,options){
- const sdk=await import('@cloudflare/playwright'),limits=await probe(env).catch(()=>null);
- const hold=browserCapacity(limits);if(hold)throw Error(hold);
- return sdk.launch(env.BROWSER,options);
+export async function openRenderBrowser(env,options,{getLimits=probe,launch,wait=ms=>new Promise(r=>setTimeout(r,ms))}={}){
+ let limits=await getLimits(env).catch(()=>null),hold=browserCapacity(limits);
+ // Avoid turning a one-second acquisition delay into a minute-long queue
+ // hold. Recheck once, then honour the provider's actual capacity and quota.
+ if(hold==='browser acquisition throttled'&&limits.timeUntilNextAllowedBrowserAcquisition>0&&limits.timeUntilNextAllowedBrowserAcquisition<=3){await wait(limits.timeUntilNextAllowedBrowserAcquisition*1000+100);limits=await getLimits(env).catch(()=>null);hold=browserCapacity(limits);}
+ if(hold)throw Error(hold);
+ const acquire=launch||(await import('@cloudflare/playwright')).launch;return acquire(env.BROWSER,options);
 }
 // Reconsider each unapproved legacy hold once, against live acquisition limits.
 // Does not reset a provider balance, a render attempt or a daily quota counter.

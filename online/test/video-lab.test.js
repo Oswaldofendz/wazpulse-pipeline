@@ -5,7 +5,7 @@ import{SCRIPT_GUARDS}from'../src/script-quality.js';
 test('earnings lab is separate, keeps approved Jorge and never replaces earlier samples',async()=>{
  const s=setup({VIDEO_LAB_ENABLED:'true',EDGE_VOICE_ENABLED:'true',EDGE_VOICE_CLOUD_VERIFIED:'true',EDGE_VOICE_SPEAKER:'edge-jorge-flow-es-mx'}),old=await videoLab(s.env,{variant:'after'}),quality=await videoLab(s.env,{variant:'quality'});
  assert.notEqual(old.id,quality.id);const row=s.db.native.prepare('SELECT plan,delivery FROM video_jobs WHERE story_id=?').get(quality.id),plan=JSON.parse(row.plan);
- assert.equal(row.delivery,'sample');assert.equal(plan.scriptGuards,SCRIPT_GUARDS);assert.equal(plan.scriptPolicy,'conversational-news-v13');assert.equal(plan.voice,'edge-jorge-flow-es-mx');assert.equal(plan.audioPolish,undefined);assert.equal(plan.reelArt.demo,true);assert.equal(plan.lab.fixture,'earnings-demo-v1');
+ assert.equal(row.delivery,'sample');assert.equal(plan.scriptGuards,SCRIPT_GUARDS);assert.equal(plan.scriptPolicy,'conversational-news-v13');assert.equal(plan.voice,'edge-jorge-flow-es-mx');assert.equal(plan.audioPolish,undefined);assert.equal(plan.reelArt.demo,true);assert.equal(plan.lab.fixture,'earnings-demo-v2');
  assert.equal((await videoLab(s.env,{variant:'quality'})).id,quality.id);assert.equal(s.db.native.prepare('SELECT COUNT(*) AS n FROM video_jobs').get().n,2);
 });
 test('comparison jobs are explicit, idempotent and excluded from normal processing and Telegram delivery',async()=>{

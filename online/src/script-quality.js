@@ -1,7 +1,7 @@
 import{newsSentences}from'./news-sentences.js';
 
 export const SCRIPT_GUARDS='news-script-guards-v1';
-export const SCRIPT_GUARD_INSTRUCTIONS='La apertura tiene de 4 a 18 palabras y comunica un solo cambio concreto; desplaza los detalles al desarrollo. Cada bloque aporta un aspecto documental todavía no contado. El cierre no vuelve a anunciar el último saldo o la misma caída. Conserva juntas magnitud, unidad, sujeto y periodo: un porcentaje del valor en dólares no describe automáticamente el número de monedas, ni un porcentaje de 17 días se puede trasladar a 8 días. Si el titular y el extracto miden cosas o periodos distintos, explícalos por separado u omite la comparación ambigua; nunca los fusiones. No calcules cifras nuevas. Mantén las cifras en dígitos en el JSON; la síntesis puede pronunciarlas naturalmente. Una fuente breve requiere un vídeo breve y completo, sin alargarlo con muletillas.';
+export const SCRIPT_GUARD_INSTRUCTIONS='La apertura tiene de 4 a 18 palabras y comunica un solo cambio concreto; desplaza los detalles al desarrollo. Cada bloque aporta un aspecto documental todavía no contado. Reserva un hecho para el cierre; no añadas comparaciones con otras empresas si la evidencia no las hace. El cierre no vuelve a anunciar el último saldo o la misma caída. Conserva juntas magnitud, unidad, sujeto y periodo: un porcentaje del valor en dólares no describe automáticamente el número de monedas, ni un porcentaje de 17 días se puede trasladar a 8 días. Si el titular y el extracto miden cosas o periodos distintos, explícalos por separado u omite la comparación ambigua; nunca los fusiones. No calcules cifras nuevas. Mantén las cifras en dígitos en el JSON; la síntesis puede pronunciarlas naturalmente. Una fuente breve requiere un vídeo breve y completo, sin alargarlo con muletillas.';
 const norm=s=>String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 const small='cero uno dos tres cuatro cinco seis siete ocho nueve diez once doce trece catorce quince dieciseis diecisiete dieciocho diecinueve veinte veintiuno veintidos veintitres veinticuatro veinticinco veintiseis veintisiete veintiocho veintinueve'.split(' ');
 const values=Object.fromEntries(small.map((v,i)=>[v,i]));
@@ -40,6 +40,9 @@ const fail=(code,beat,reason)=>{throw Object.assign(Error(code),{beatIndex:beat,
 export function validateScriptQuality(beats,evidence){
  if(beats[0].voice.trim().split(/\s+/).length>18)fail('script-opening-density',0,'La apertura supera 18 palabras. Conserva el protagonista y un cambio; lleva los detalles al desarrollo.');
  const atoms=[...new Set(evidence.flatMap(e=>newsSentences(e.text)))].map(text=>({text,q:scriptQuantities(text)})),all=atoms.flatMap(a=>a.q);
+ for(const[b,beat]of beats.entries()){
+  if(/\ba diferencia de (?:otras?|otros?)\b|\b(?:otras?|otros?) (?:empresas|firmas|companias) si\b/.test(norm(beat.voice+' '+beat.headline))&&!/\b(?:other|others|otras?|otros?|competitors?|rivals?|pares|competencia)\b/.test(norm(beat.evidence||evidence.map(e=>e.text).join(' '))))fail('script-peer-comparison',b,'Se ha añadido una comparación con otras empresas que la evidencia no hace. Elimina la comparación y conserva solo el hecho de esta empresa.');
+ }
  for(const[b,beat]of beats.entries())for(const sentence of [beat.voice,beat.headline].flatMap(newsSentences)){
   const q=scriptQuantities(sentence);
   for(const p of q.filter(q=>q.unit==='percent')){
