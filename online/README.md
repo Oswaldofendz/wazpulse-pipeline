@@ -280,6 +280,7 @@ Las variantes nuevas se controlan en una única variable de texto VIDEO_EXPERIME
 | GROQ_STRUCTURED_OUTPUT_ENABLED | Esquema estricto en las llamadas que lo solicitan; fallback tras un 400 confirmado |
 | VIDEO_VOICE_BALANCED_ENABLED | Identidad experimental de Jorge +8%, es-MX; el perfil +20% se conserva |
 | VIDEO_RELEVANT_FOOTAGE_ENABLED | Puntuación por frase, tarjetas cuando no encaja y máximo dos escenas generadas |
+| VIDEO_STATIC_FOOTAGE_ENABLED | Catálogo preparado y verificado, sin navegador para obtener los clips |
 | VIDEO_CLEAN_EDIT_ENABLED | Menos texto simultáneo y portada con metraje cuando falta un sujeto identificado |
 | VIDEO_AUDIO_POLISH_ENABLED | Filtro y compresión suaves; conserva duración y subtítulos |
 | VIDEO_ORIGINAL_BED_ENABLED | Cama tonal original con ducking; desactivada en la comparación inicial |
@@ -304,3 +305,9 @@ Los metadatos role/tone/pauseAfter son dirección editorial. La variante de voz 
 Diagnóstico privado: voice-check hace una comprobación breve cacheada por día y respeta el circuito del proveedor. preview-jorge permite una única prueba completa sobre una muestra aún sin renderizar que usó un respaldo; conserva el audio anterior si falla. repair-render solo recupera una vez el fallo confirmado de escenas nulas; refresh-edit recompone una vez una muestra nueva, reutilizando audio y metraje. Ninguna de estas acciones reinicia cuotas ni permite editar vídeos aprobados.
 
 Resultados, límites y tareas siguientes: [Evaluación de recomendaciones](docs/video-recommendations-2026-12-12.md).
+
+El catálogo preparado está en public/footage: 20 fragmentos con manifiesto, huella de preparación, SHA-256, autor y licencia. Son archivos estáticos del proyecto, fuera del paquete JavaScript. `npm run check:footage` comprueba su integridad; `npm run build:footage` reconstruye solo entradas nuevas o modificadas con Chrome y fuentes públicas. No descarga modelos de IA. La producción lee los archivos desplegados y funciona con el PC apagado. Ante un archivo ausente, antiguo o corrupto se conserva la ruta anterior.
+
+`npm run test:encoder` hace una codificación real con una señal de prueba, un clip y dos tarjetas. El flujo de GitHub ejecuta la suite, la comprobación de archivos y esa prueba para cambios del proyecto, sin claves de cuentas ni noticias privadas. No se usa GitHub Actions como servidor de vídeos del bot.
+
+Las esperas del navegador distinguen frecuencia, concurrencia y uso diario. Se consulta el consumo real: 600 segundos es el máximo del plan gratuito. Una respuesta 429 genérica por sí sola no acredita una cuota diaria agotada. Los informes separan tiempo de metraje y gráficos, tramo continuo más largo de gráficos, voz solicitada y real, y tiempos de montaje medidos; estos tiempos no equivalen a uso facturado.

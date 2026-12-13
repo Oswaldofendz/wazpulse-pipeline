@@ -36,7 +36,7 @@ La muestra final conserva 10 s de metraje y 27,33 s de gráficos: sigue teniendo
 
 Limitaciones observadas: en estas pruebas el generador terminó usando Cloudflare y el revisor Groq con esquema estricto. Por tanto, las temperaturas 0,3/0,5 no constituyen una comparación controlada del generador de Groq. La muestra anterior no terminó: quedó bloqueada con `motion-render-unconfirmed` tras errores HTTP; no se reiniciaron cuotas ni se presentó como un MP4 válido.
 
-Estado de activación: solo el laboratorio privado está habilitado. Las variantes de guion, voz y montaje siguen detrás de sus opciones, con el flujo aprobado como respaldo. El nuevo perfil de Jorge necesita valoración auditiva del propietario antes de sustituir al aprobado.
+Estado de esta primera revisión: solo el laboratorio privado estaba habilitado. El avance posterior, las opciones activadas en 0.47.4 y sus mediciones están en [Mejora de metraje y consumo](video-progress-2026-12-12.md). El nuevo perfil de Jorge necesita valoración auditiva del propietario antes de sustituir al aprobado.
 
 ## Trabajo siguiente, por prioridad
 
