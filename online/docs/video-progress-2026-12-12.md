@@ -1,5 +1,7 @@
 # Mejora de metraje, continuidad y consumo
 
+Actualización posterior: [plan y resultados del 13 de diciembre](video-action-plan-2026-12-13.md). La versión 0.47.9 activa el guion v13 y los controles de hechos para solicitudes nuevas, conserva Jorge aprobado y añade la comparación financiera. Las cifras de esta página corresponden a la prueba solar anterior.
+
 ## Completado
 
 1. Selección visual por frase sobre todo el catálogo. Las categorías antiguas dejan de ocultar clips pertinentes. Se conserva la selección anterior como respaldo. El contexto permite reconocer mantenimiento de una instalación solar y priorizar presupuestos al hablar de financiación; «datos» o «panel de expertos» no activan por sí solos servidores o paneles solares.
