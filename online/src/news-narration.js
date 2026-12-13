@@ -1,3 +1,4 @@
+import{SCRIPT_GUARDS}from'./script-quality.js';
 import{scriptPolicy}from'./creator-prompt-v13.js';
 import{cloudflareQuotaError}from'./media-quota.js';
 import{synthesizeAzureSpeech,JORGE_SPEAKER}from'./azure-speech.js';
@@ -85,12 +86,13 @@ export function createNarration(env,{now=Date.now,script=generateNarrative,fetch
   // audio already produced and poll any accepted external request by its ID.
   if(speaker==='qwen-natural-es'&&!row.mp3&&!request){speaker='native-es-es';await db.run('UPDATE news_narration SET speaker=? WHERE story_id=?',speaker,id);}
   const previous=!row.script&&!row.mp3?await db.first('SELECT value FROM runtime WHERE key=?','narration_script_feedback:'+id):null;
-  // An upgrade may accept an already returned, factual response. Revalidate it
-  // locally even after a text-budget wait; never reset or spend that budget.
+  // A corrected local check may accept a saved response, but structural
+  // validation alone never authorises speech. Resume the mandatory factual
+  // review through the usual reservation, timeout and provider-wait path.
+  let recovered;
   if(previous&&plan.edit==='creator-v1'&&['script','script-wait'].includes(row.state)){
-   const feedback=JSON.parse(previous.value);let candidate;
-   if(plan.scriptPolicy!=='conversational-news-v13'&&feedback.reason==='script-length'&&feedback.draft)try{candidate={...validateCreatorScript(story,plan,feedback.draft,{fresh:true}),writingPolicy:CREATOR_WRITING_VERSION};}catch{}
-   if(candidate){await db.set(await scriptKey(story,plan),candidate);await env.DB.batch([env.DB.prepare("UPDATE news_narration SET state='voice',script=?,error=NULL WHERE story_id=?").bind(JSON.stringify(candidate),id),env.DB.prepare('DELETE FROM runtime WHERE key IN (?,?)').bind('narration_script_feedback:'+id,'narration_retry:'+id)]);return{state:'script-ready',reused:true,source:'revalidated-response'};}
+   const feedback=JSON.parse(previous.value),eligible=feedback.reason==='script-length'||plan.scriptGuards===SCRIPT_GUARDS&&['script-attribution','script-number','script-subject','script-opening-density'].includes(feedback.reason);
+   if(eligible&&feedback.draft)try{recovered={...feedback.draft,...validateCreatorScript(story,plan,feedback.draft,{fresh:true}),writingPolicy:scriptPolicy(plan)};}catch{}
   }
   if(!request&&row.script&&!row.mp3){const reused=await cache.get(JSON.parse(row.script),speaker).catch(()=>null);if(reused){await db.run("UPDATE news_narration SET state='ready',mp3=?,timing=?,speaker=?,error=NULL WHERE story_id=?",reused.bytes.buffer.slice(reused.bytes.byteOffset,reused.bytes.byteOffset+reused.bytes.byteLength),JSON.stringify(reused.timing),reused.speaker,id);await db.run('DELETE FROM runtime WHERE key=?','narration_retry:'+id);await db.run("INSERT INTO runtime(key,value) VALUES(?,'1') ON CONFLICT(key) DO UPDATE SET value=CAST(CAST(runtime.value AS INTEGER)+1 AS TEXT)",'narration_cache_hits:'+day).catch(()=>null);return{state:'alignment-ready',reused:true};}}
   if(/calling|wait/.test(row.state)&&!request&&!['script-budget','voice-budget','alignment-budget'].includes(row.error)){const saved=await db.first('SELECT value FROM runtime WHERE key=?','narration_retry:'+id),until=saved?JSON.parse(saved.value):row.updated_at+(row.state.startsWith('voice')?DAY:60000);if(instant<until)return{state:'wait',reason:row.error||'narration-unconfirmed',until};}
@@ -103,7 +105,7 @@ export function createNarration(env,{now=Date.now,script=generateNarrative,fetch
     const reservation=await reserveNarrationAttempt(env,id,'script',instant);if(!reservation.allowed)return{state:'wait',reason:reservation.reason,until:reservation.until};
     await db.run('UPDATE narration_budget SET scripts=scripts+1 WHERE day=?',day);
     await db.run("UPDATE news_narration SET state='script-calling',day=?,updated_at=? WHERE story_id=?",day,instant,id);
-    const value=await timeout(script(env,story,plan,{feedback:previous?JSON.parse(previous.value):undefined,fetcher,now}),40000);await db.set(await scriptKey(story,plan),value);await env.DB.batch([env.DB.prepare("UPDATE news_narration SET state='voice',script=?,error=NULL WHERE story_id=?").bind(JSON.stringify(value),id),env.DB.prepare('DELETE FROM runtime WHERE key=?').bind('narration_script_feedback:'+id)]);return{state:'script-ready'};
+    const value=await timeout(script(env,story,plan,{feedback:recovered?{reason:'script-grounding-pending',draft:recovered}:previous?JSON.parse(previous.value):undefined,fetcher,now}),40000);await db.set(await scriptKey(story,plan),value);await env.DB.batch([env.DB.prepare("UPDATE news_narration SET state='voice',script=?,error=NULL WHERE story_id=?").bind(JSON.stringify(value),id),env.DB.prepare('DELETE FROM runtime WHERE key=?').bind('narration_script_feedback:'+id)]);return{state:'script-ready',...(recovered?{reused:true,source:'revalidated-response'}:{})};
    }
    const narration=JSON.parse(row.script);
    if(stage==='voice'){
