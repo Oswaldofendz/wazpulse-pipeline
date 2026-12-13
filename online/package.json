@@ -1,0 +1,24 @@
+{
+  "name": "wacapital-online",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "build:footage": "node scripts/build-footage-assets.mjs",
+    "check:footage": "node scripts/check-footage-assets.mjs",
+    "test:encoder": "node scripts/check-reel-encoder.mjs"
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "devDependencies": {
+    "miniflare": "5.20261023.3-beta",
+    "playwright-core": "1.66.0",
+    "wrangler": "4.156.0"
+  },
+  "dependencies": {
+    "@cloudflare/playwright": "^1.3.6",
+    "twitter-text": "^3.1.0"
+  }
+}

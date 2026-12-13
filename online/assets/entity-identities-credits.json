@@ -1,0 +1,18 @@
+[
+  {
+    "id": "binance",
+    "name": "Binance",
+    "author": "Binance",
+    "license": "Public domain",
+    "source": "https://commons.wikimedia.org/wiki/File:Binance_Logo.svg",
+    "changes": "Composición editorial y recorte mediante CSS; geometría original conservada"
+  },
+  {
+    "id": "spacex",
+    "name": "SpaceX",
+    "author": "SpaceX",
+    "license": "Public domain",
+    "source": "https://commons.wikimedia.org/wiki/File:SpaceX_logo_black.svg",
+    "changes": "Composición editorial y recorte mediante CSS; geometría original conservada"
+  }
+]

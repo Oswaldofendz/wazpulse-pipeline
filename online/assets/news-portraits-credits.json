@@ -1,0 +1,50 @@
+[
+  {
+    "name": "Elon Musk",
+    "author": "NASA/Kim Shiflett",
+    "license": "Public domain",
+    "licenseUrl": "https://creativecommons.org/publicdomain/mark/1.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Elon_Musk_at_the_SpaceX_CRS-8_post-launch_press_conference_(25711174644)_(cropped).jpg",
+    "changes": "Recorte de presentación mediante CSS; foto de archivo de 2016"
+  },
+  {
+    "name": "Richard Teng",
+    "author": "Binance",
+    "license": "CC BY 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+    "source": "https://commons.wikimedia.org/wiki/File:RichardTeng_BBW2023_Istanbul1.jpg",
+    "changes": "Recorte de presentación mediante CSS; imagen de archivo de 2023"
+  },
+  {
+    "name": "Jerome Powell",
+    "author": "Federalreserve",
+    "license": "Public domain",
+    "licenseUrl": "https://creativecommons.org/publicdomain/mark/1.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Jerome_H._Powell,_Federal_Reserve_Chair.jpg",
+    "changes": "Recorte de presentación mediante CSS; imagen de archivo"
+  },
+  {
+    "name": "Warren Buffett",
+    "author": "USA International Trade Administration",
+    "license": "Public domain",
+    "licenseUrl": "https://creativecommons.org/publicdomain/mark/1.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Warren_Buffett_at_the_2015_SelectUSA_Investment_Summit_(cropped).jpg",
+    "changes": "Recorte de presentación mediante CSS; imagen de archivo"
+  },
+  {
+    "name": "Jensen Huang",
+    "author": "Peter Dasilva",
+    "license": "CC BY 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Jensen_Huang_(cropped)_(2024).jpg",
+    "changes": "Recorte de presentación mediante CSS; imagen de archivo"
+  },
+  {
+    "name": "Bernie Sanders",
+    "author": "United States Congress",
+    "license": "Public domain",
+    "licenseUrl": "https://creativecommons.org/publicdomain/mark/1.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Bernie_Sanders.jpg",
+    "changes": "Recorte de presentación mediante CSS; imagen de archivo"
+  }
+]
