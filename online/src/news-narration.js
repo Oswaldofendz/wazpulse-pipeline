@@ -63,7 +63,7 @@ export async function synthesizeNarration(env,text,speaker='aquila',{request,onS
 }
 export function createNarration(env,{now=Date.now,script=generateNarrative,fetcher=fetch,speak=synthesizeNarration,transcribe}={}){
  const db=store(env.DB),cache=narrationCache(env,{now});
- const scriptKey=async(story,plan)=>'news_script_cache:'+await digest(JSON.stringify({title:story.title,excerpt:story.snippet,source:plan.source,version:plan.version||'legacy',edit:plan.edit,...(plan.edit==='creator-v1'?{writingPolicy:scriptPolicy(plan),...(plan.scriptPolicy?{scriptTemperature:plan.scriptTemperature}: {})}:{}),scenes:plan.scenes.map(s=>({title:s.title,detail:s.promptDetail||s.detail}))}));
+ const scriptKey=async(story,plan)=>'news_script_cache:'+await digest(JSON.stringify({title:story.title,excerpt:story.snippet,source:plan.source,version:plan.version||'legacy',edit:plan.edit,...(plan.edit==='creator-v1'?{writingPolicy:scriptPolicy(plan),...(plan.scriptGuards?{scriptGuards:plan.scriptGuards}:{}),...(plan.scriptPolicy?{scriptTemperature:plan.scriptTemperature}: {})}:{}),scenes:plan.scenes.map(s=>({title:s.title,detail:s.promptDetail||s.detail}))}));
  async function cachedScript(story,plan){
   const key=await scriptKey(story,plan),saved=await db.first('SELECT value FROM runtime WHERE key=?',key);
   // New requests follow the current writing policy. Audio/scripts already
